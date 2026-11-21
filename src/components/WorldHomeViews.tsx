@@ -4,6 +4,7 @@ import {
   COSMETICS,
   getActiveSeason,
   HOME_FURNITURE,
+  HOME_MASTERWORKS,
   HOME_ROOMS,
   HOME_TROPHIES,
   ITEMS,
@@ -17,7 +18,9 @@ import {
   getHeroMaxStreak,
   getHeroStatSum,
   getHomeBonuses,
+  getHomeMasterworkProgress,
   getMaxDomainLevel,
+  getNextAscensionCost,
   getRegionMastery,
   isRegionUnlocked,
   type RegionEncounterResult,
@@ -888,18 +891,23 @@ export function HomeSection({
   save,
   onUpgradeRoom,
   onBuyFurniture,
+  onBuyMasterwork,
+  onAscendHome,
   onRenameHome,
 }: {
   save: HeroSave;
   onUpgradeRoom: (roomId: HomeRoomId) => void;
   onBuyFurniture: (id: string) => void;
+  onBuyMasterwork?: (id: string) => void;
+  onAscendHome?: () => void;
   onRenameHome: (name: string) => void;
 }) {
   const t = getT(save.language);
+  const isDe = save.language === 'de';
   const [editingName, setEditingName] = useState(false);
   const [nameInput, setNameInput] = useState(save.home.houseName);
   const [focusedRoom, setFocusedRoom] = useState<HomeRoomId>('living');
-  const [studioTab, setStudioTab] = useState<'rooms' | 'decor' | 'trophies'>('rooms');
+  const [studioTab, setStudioTab] = useState<'rooms' | 'decor' | 'masterworks' | 'trophies'>('rooms');
   const [decorRoomFilter, setDecorRoomFilter] = useState<'all' | HomeRoomId>('all');
   const [previewFurnitureId, setPreviewFurnitureId] = useState<string | null>(null);
   const [inspected, setInspected] = useState<{
@@ -909,6 +917,8 @@ export function HomeSection({
     color: string;
   } | null>(null);
   const homeB = getHomeBonuses(save);
+  const mwProg = getHomeMasterworkProgress(save);
+  const mwSet = new Set(save.home.masterworks || []);
   const furn = new Set(save.home.furniture);
   const hasFurn = (id: string) => furn.has(id) || previewFurnitureId === id;
   const rooms = save.home.rooms;
@@ -1829,6 +1839,53 @@ export function HomeSection({
               </g>
             )}
 
+            {/* Grand Masterworks & Ascension Pixel Visuals */}
+            {mwSet.has('leyline-foundation') && (
+              <g>
+                <rect x="44" y="244" width="264" height="5" fill="#1e3a5f" />
+                {[56, 88, 120, 152, 184, 216, 248, 280].map((rx) => (
+                  <rect key={rx} x={rx} y="245" width="12" height="3" fill="#38bdf8" />
+                ))}
+              </g>
+            )}
+            {mwSet.has('celestial-spire') && (
+              <g>
+                <rect x="171" y="2" width="10" height="14" fill="#6d28d9" />
+                <polygon points="169,6 176,0 183,6" fill="#c084fc" />
+                <rect x="174" y="5" width="4" height="6" fill="#e0f2fe" />
+              </g>
+            )}
+            {mwSet.has('phoenix-hearthstone') && (
+              <g>
+                <rect x="247" y="10" width="10" height="5" fill="#fb923c" />
+                <rect x="249" y="7" width="6" height="4" fill="#fde047" />
+              </g>
+            )}
+            {mwSet.has('moonlight-greenhouse') && (
+              <g>
+                <rect x="310" y="136" width="88" height="2" fill="#5ce09e" />
+                <rect x="310" y="138" width="2" height="26" fill="#5ce09e" />
+                <rect x="396" y="138" width="2" height="26" fill="#5ce09e" />
+                <rect x="312" y="138" width="84" height="26" fill="#5ce09e" opacity="0.1" />
+              </g>
+            )}
+            {mwSet.has('grand-vault') && (
+              <g>
+                <rect x="280" y="226" width="18" height="14" fill="#b45309" />
+                <rect x="280" y="226" width="18" height="3" fill="#fbbf24" />
+                <rect x="287" y="230" width="4" height="4" fill="#fef08a" />
+              </g>
+            )}
+            {mwProg.ascensionLevel > 0 && (
+              <g>
+                <rect x="8" y="12" width="58" height="14" fill="#2a1f14" />
+                <rect x="9" y="13" width="56" height="12" fill="#47321b" />
+                <text x="37" y="22" textAnchor="middle" fill="#fde047" fontSize="7.5" fontWeight="800">
+                  TIER {mwProg.ascensionLevel}
+                </text>
+              </g>
+            )}
+
             {/* Active Room Highlight Frame */}
             {focusedRoom === 'library' && (
               <rect x="48" y="58" width="126" height="54" fill="none" stroke={roomColors.library} strokeWidth="1.5" strokeDasharray="4 3" />
@@ -2007,8 +2064,17 @@ export function HomeSection({
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-1.5 rounded-full bg-[#111114] p-1">
             {[
-              { id: 'rooms' as const, label: t.roomsExpansions, count: `${HOME_ROOMS.length}` },
+              { id: 'rooms' as const, label: t.roomsExpansions, count: `${mwProg.roomsLevel}/${mwProg.roomsMax}` },
               { id: 'decor' as const, label: t.furnitureDecor, count: `${save.home.furniture.length}/${HOME_FURNITURE.length}` },
+              {
+                id: 'masterworks' as const,
+                label: isDe ? 'Meisterwerke' : 'Grand Estates',
+                count: mwProg.baseComplete
+                  ? mwProg.allMasterworksDone
+                    ? `T${mwProg.ascensionLevel}`
+                    : `${mwProg.masterworksOwned}/${mwProg.masterworksTotal}`
+                  : '🔒',
+              },
               { id: 'trophies' as const, label: 'Trophies', count: `${save.home.trophies.length}/${Object.keys(HOME_TROPHIES).length}` },
             ].map((tab) => {
               const active = studioTab === tab.id;
@@ -2233,7 +2299,119 @@ export function HomeSection({
           </div>
         )}
 
-        {/* Tab 3: Trophies */}
+        {/* Tab 3: Grand Estates (Endgame Masterworks & Ascension) */}
+        {studioTab === 'masterworks' && (
+          <div className="space-y-4">
+            {!mwProg.baseComplete ? (
+              <div className="rounded-2xl border border-white/[0.08] bg-[#141418] p-5 text-center">
+                <Lock className="mx-auto mb-2.5 h-6 w-6 text-[#e8b84b]" />
+                <p className="text-sm font-bold text-[#f5f5f7]">
+                  {isDe ? 'Großbauwerke & Aufstieg freischalten' : 'Unlock Grand Estates & Sanctuary Ascension'}
+                </p>
+                <p className="mx-auto mt-1 max-w-md text-xs text-[#8e8e93]">
+                  {isDe
+                    ? 'Sobald alle 6 Räume Lv. 5 erreichen und alle 8 Möbelstücke platziert sind, öffnet sich das nächste Kapitel für dein Zuhause.'
+                    : 'Once all 6 rooms reach Lv. 5 and all 8 furniture items are placed, a new tier of endgame sanctuary upgrades unlocks.'}
+                </p>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-4 text-xs">
+                  <span className="font-mono-num text-[#f5f5f7]">
+                    {isDe ? 'Räume' : 'Rooms'}: {mwProg.roomsLevel}/{mwProg.roomsMax}
+                  </span>
+                  <span className="text-[#52525b]">·</span>
+                  <span className="font-mono-num text-[#f5f5f7]">
+                    {isDe ? 'Möbel' : 'Furniture'}: {mwProg.furnitureOwned}/{mwProg.furnitureTotal}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {HOME_MASTERWORKS.map((mw) => {
+                    const built = mwSet.has(mw.id);
+                    const finalCost = getDiscountedCost(save, mw.cost);
+                    return (
+                      <div
+                        key={mw.id}
+                        className={`flex flex-col justify-between rounded-2xl border p-4 transition ${
+                          built ? 'border-[#e8b84b]/35 bg-[#202024]' : 'border-white/[0.08] bg-[#141418]'
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <Sparkles className="h-4 w-4 shrink-0" style={{ color: mw.color }} />
+                              <p className="text-sm font-semibold text-[#f5f5f7]">
+                                {isDe ? mw.nameDe : mw.name}
+                              </p>
+                            </div>
+                            {built && (
+                              <span className="flex items-center gap-1 text-[11px] font-semibold text-[#5ce09e]">
+                                <Check className="h-3.5 w-3.5" />
+                                {isDe ? 'Gebaut' : 'Built'}
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-1.5 text-xs text-[#a1a1aa]">
+                            {isDe ? mw.descDe : mw.desc}
+                          </p>
+                        </div>
+                        {!built && onBuyMasterwork && (
+                          <button
+                            type="button"
+                            disabled={save.gold < finalCost}
+                            onClick={() => onBuyMasterwork(mw.id)}
+                            className="font-mono-num mt-3.5 min-h-[40px] w-full rounded-full bg-[#f5f5f7] px-4 py-2 text-xs font-semibold text-[#111114] transition hover:bg-white disabled:bg-[#27272c] disabled:text-[#636369]"
+                          >
+                            {isDe ? `Errichten · ${finalCost} Gold` : `Construct · ${finalCost} Gold`}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Infinite Sanctuary Ascension after all 5 Masterworks */}
+                {mwProg.allMasterworksDone && (
+                  <div className="rounded-2xl border border-[#e8b84b]/40 bg-[#1f1b14] p-4 sm:p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#e8b84b]">
+                          {isDe
+                            ? `Zuflucht-Aufstieg · Stufe ${mwProg.ascensionLevel}`
+                            : `Sanctuary Ascension · Prestige Tier ${mwProg.ascensionLevel}`}
+                        </p>
+                        <p className="mt-1 text-sm font-semibold text-[#f5f5f7]">
+                          {isDe
+                            ? 'Endloses Prestige-Wachstum für dein vollendetes Reich'
+                            : 'Repeatable endgame ascension for your completed estate'}
+                        </p>
+                        <p className="mt-1 text-xs text-[#c7b89c]">
+                          {isDe
+                            ? 'Jede Stufe gewährt dauerhaft +2 Alle Attribute, +4 Boss-Schaden, +3 XP/Quest, +3 Gold/Quest und +1 HP Heilung.'
+                            : 'Each tier permanently adds +2 All Stats, +4 Boss DMG, +3 XP/quest, +3 Gold/quest & +1 HP clean day heal.'}
+                        </p>
+                      </div>
+                      {onAscendHome && (
+                        <button
+                          type="button"
+                          disabled={save.gold < getNextAscensionCost(mwProg.ascensionLevel)}
+                          onClick={onAscendHome}
+                          className="font-mono-num min-h-[44px] rounded-full bg-[#e8b84b] px-5 py-2.5 text-xs font-bold text-[#141118] transition hover:brightness-110 disabled:bg-[#27272c] disabled:text-[#636369]"
+                        >
+                          {isDe
+                            ? `Aufsteigen (Stufe ${mwProg.ascensionLevel + 1}) · ${getNextAscensionCost(mwProg.ascensionLevel)}G`
+                            : `Ascend to Tier ${mwProg.ascensionLevel + 1} · ${getNextAscensionCost(mwProg.ascensionLevel)}G`}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Tab 4: Trophies */}
         {studioTab === 'trophies' && (
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {Object.entries(HOME_TROPHIES).map(([id, tr]) => {

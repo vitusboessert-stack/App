@@ -19,6 +19,7 @@ import {
   Sunrise,
   Sword,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   DOMAIN_META,
@@ -33,31 +34,37 @@ import {
   type TabId,
   type TaskPriority,
   type TimeOfDay,
+  type TodoResetMode,
 } from './types/arcana';
 import {
   activateCosmetic,
   addHabit,
   addLog,
+  ascendHome,
   buyCosmetic,
   buyHomeFurniture,
+  buyHomeMasterwork,
   buyItem,
   buyPetTreats,
   buyQuestItemWithDetail,
   calcStats,
   claimChallenge,
   claimDailyBoardBonus,
+  claimDailyChallenge,
   claimOnboardingWishPet,
   cloneSave,
   completeHabit,
   completeTodo,
   defaultSave,
+  ensureValidClassWeapon,
   equipGear,
   evaluateWeeklyBoss,
   exploreRegion,
   exportSaveJson,
   feedPet,
-  getBossForWins,
-  getBossMaxHp,
+  getBossRemainingDays,
+  getCurrentBossDef,
+  getCurrentBossMaxHp,
   getHabitRewardPreview,
   getIsoWeekKey,
   getOnboardingTasks,
@@ -70,6 +77,7 @@ import {
   isHabitDue,
   isSunday,
   joinChallenge,
+  joinDailyChallenge,
   loadSave,
   maxHp,
   maxMp,
@@ -81,7 +89,9 @@ import {
   resolveDays,
   setHabitPriority,
   setTodoPriority,
+  setTodoResetMode,
   submitWeeklyReview,
+  switchHeroClass,
   syncDailyQuestBoard,
   today,
   toggleQuestPin,
@@ -95,11 +105,12 @@ import {
   xpNeeded,
   type DayResolutionSummary,
 } from './engine/game';
+import { generateMerlinSpeech, type MerlinSpeech } from './engine/merlin';
 import { playSfx } from './engine/sound';
 import { getDomainLabel, getT, getTimeOfDayLabel } from './i18n/translations';
 import { Modals, type ActiveModal } from './components/Modals';
 import { OnboardingFlow } from './components/OnboardingFlow';
-import { BossSprite, HeroAvatar, QuestBoardIcon } from './components/PixelSprite';
+import { BossSprite, HeroAvatar, MerlinAvatar, QuestBoardIcon } from './components/PixelSprite';
 import { OfflineIndicator, PWAInstallButton } from './components/PwaControls';
 import { RealmViews } from './components/RealmViews';
 
@@ -123,6 +134,7 @@ export default function App() {
   const [realmSection, setRealmSection] = useState<RealmSection>('');
   const [timeFilter, setTimeFilter] = useState<'all' | TimeOfDay>('all');
   const [modal, setModal] = useState<ActiveModal>(null);
+  const [merlinSpeech, setMerlinSpeech] = useState<MerlinSpeech | null>(null);
   const [toast, setToast] = useState<string>('');
   const [undoSnapshot, setUndoSnapshot] = useState<HeroSave | null>(null);
   const toastTimer = useRef<number | null>(null);
@@ -211,6 +223,7 @@ export default function App() {
     persistSave(restored);
     setSave(restored);
     setUndoSnapshot(null);
+    setMerlinSpeech(null);
     notify(t.undone);
   };
 
@@ -280,6 +293,7 @@ export default function App() {
                 d.name = heroName;
                 d.avatar = avatar;
                 d.className = className;
+                ensureValidClassWeapon(d);
                 addLog(d, 'Updated hero via Merlin onboarding');
               });
             } else {
@@ -300,8 +314,24 @@ export default function App() {
 
   const completeHabitWithUndo = (habitId: string) => {
     const snapshot = cloneSave(save);
-    const res = mutate((d) => completeHabit(d, habitId));
-    if (res?.ok) {
+    const out = mutate((d) => {
+      const res = completeHabit(d, habitId);
+      if (!res.ok) return null;
+      const h = d.habits.find((x) => x.id === habitId);
+      const speech = generateMerlinSpeech(d, 'good-habit', {
+        title: h?.title || 'Habit',
+        streak: h?.streak,
+        priority: h?.priority,
+        timeOfDay: h?.timeOfDay,
+        leveledUp: res.leveledUp,
+        bossHpAfter: d.bossHp,
+        bossName: getCurrentBossDef(d).name,
+      });
+      return { res, speech };
+    });
+    if (out) {
+      const { res, speech } = out;
+      setMerlinSpeech(speech);
       playSfx(res.leveledUp ? 'level' : 'quest', save.soundEnabled);
       const extras = [
         res.specialStrike ? (lang === 'de' ? 'Spezialangriff!' : 'Special Attack!') : '',
@@ -338,8 +368,10 @@ export default function App() {
   };
 
   const activePet = save.pets.find((p) => p.id === save.activePetId) || null;
-  const currentBoss = getBossForWins(save.bossWins);
-  const currentBossMax = getBossMaxHp(save.bossWins);
+  const currentBoss = getCurrentBossDef(save);
+  const currentBossMax = getCurrentBossMaxHp(save);
+  const bossDaysLeft = getBossRemainingDays();
+  const bossRotIdx = save.bossRotationIndex ?? save.bossWins;
   const bossAffinity = getWeeklyBossAffinity(save);
   const heroStats = calcStats(save);
   const dueGoodCount = save.habits.filter((h) => isHabitDue(h) && h.kind === 'good').length;
@@ -820,6 +852,38 @@ export default function App() {
                 </div>
               )}
 
+              {/* Merlin Accountability & Motivation Card */}
+              {merlinSpeech && (
+                <div
+                  className={`flex items-start gap-3.5 rounded-2xl border p-4 shadow-lg ${
+                    merlinSpeech.kind === 'bad-habit-slip'
+                      ? 'border-[#e8b84b]/35 bg-[#1e1a14]'
+                      : 'border-[#9b7bf0]/35 bg-[#1a1822]'
+                  }`}
+                >
+                  <div className="grid h-16 w-12 shrink-0 place-items-center rounded-xl border border-white/[0.08] bg-[#111114] p-1">
+                    <MerlinAvatar speaking includeBackground={false} classNameWrapper="h-14 w-10" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-bold tracking-wide text-[#e8b84b]">
+                        Merlin · {merlinSpeech.title}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setMerlinSpeech(null)}
+                        aria-label="Dismiss Merlin"
+                        className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[#8e8e93] hover:bg-white/[0.08] hover:text-[#f5f5f7]"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <p className="mt-1 text-sm leading-relaxed text-[#f5f5f7]">{merlinSpeech.text}</p>
+                    <p className="mt-1.5 text-xs text-[#a1a1aa]">{merlinSpeech.tip}</p>
+                  </div>
+                </div>
+              )}
+
               {/* Habit Cards */}
               <div className="space-y-2">
                 {filteredDueHabits.length > 0 ? (
@@ -1012,10 +1076,24 @@ export default function App() {
                             type="button"
                             disabled={slipped}
                             onClick={() => {
-                              const ok = mutate((d) => recordSlip(d, h.id));
-                              if (ok) {
+                              const out = mutate((d) => {
+                                const ok = recordSlip(d, h.id);
+                                if (!ok) return null;
+                                const speech = generateMerlinSpeech(d, 'bad-habit-slip', {
+                                  title: h.title,
+                                  bossHpAfter: d.bossHp,
+                                  bossName: getCurrentBossDef(d).name,
+                                });
+                                return { ok, speech };
+                              });
+                              if (out?.ok) {
+                                setMerlinSpeech(out.speech);
                                 playSfx('slip', save.soundEnabled);
-                                notify('Slip logged · tomorrow is a fresh start');
+                                notify(
+                                  lang === 'de'
+                                    ? 'Ausrutscher notiert · Boss gestärkt · Merlin spricht'
+                                    : 'Slip logged · Boss strengthened · Merlin has a word'
+                                );
                               }
                             }}
                             aria-label={`Log slip on ${h.title}`}
@@ -1048,7 +1126,7 @@ export default function App() {
                 )}
               </div>
 
-              {/* Simple Raid Boss Bar — Just the boss and the basics */}
+              {/* Weekly Raid Boss Bar */}
               <div className="rounded-2xl border border-white/[0.07] bg-[#18181b] p-4">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <button
@@ -1060,11 +1138,12 @@ export default function App() {
                     className="flex min-w-0 flex-1 items-center gap-3 text-left"
                   >
                     <div className="h-14 w-18 shrink-0">
-                      <BossSprite wins={save.bossWins} className="h-full w-full" />
+                      <BossSprite wins={bossRotIdx} art={currentBoss.art} className="h-full w-full" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="text-[11px] font-semibold text-[#8e8e93]">
-                        Boss · #{save.bossWins + 1} · {save.damageQueued} DMG queued
+                        {lang === 'de' ? 'Wochen-Boss' : 'Weekly Boss'} · {bossDaysLeft}d · {save.damageQueued} DMG
+                        {(save.bossBonusMaxHp || 0) > 0 ? ` · +${save.bossBonusMaxHp} Fortified` : ''}
                       </p>
                       <p className="truncate text-sm font-semibold text-[#f5f5f7]">
                         {currentBoss.name}
@@ -1112,6 +1191,44 @@ export default function App() {
                     <Plus className="h-3.5 w-3.5" />
                     {t.newTodo}
                   </button>
+                </div>
+              </div>
+
+              {/* Daily To-Do Reset Info & Mode Switcher */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-[#18181b] px-4 py-3">
+                <div className="flex items-center gap-2.5 text-xs text-[#8e8e93]">
+                  <RotateCcw className="h-3.5 w-3.5 shrink-0 text-[#d1d1d6]" />
+                  <span>
+                    {lang === 'de'
+                      ? 'To-Dos werden täglich beim Tageswechsel zurückgesetzt:'
+                      : 'To-Dos reset automatically after each day:'}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1 rounded-full border border-white/[0.07] bg-[#111114] p-0.5">
+                  {(
+                    [
+                      ['clear-done', lang === 'de' ? 'Erledigte entfernen' : 'Clear Done'],
+                      ['uncheck-all', lang === 'de' ? 'Täglich zurücksetzen' : 'Uncheck Daily'],
+                      ['clear-all', lang === 'de' ? 'Alle leeren' : 'Clear All'],
+                    ] as [TodoResetMode, string][]
+                  ).map(([mode, label]) => {
+                    const active = (save.todoResetMode || 'clear-done') === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => {
+                          mutate((d) => setTodoResetMode(d, mode));
+                          notify(label);
+                        }}
+                        className={`min-h-[30px] rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                          active ? 'bg-[#f5f5f7] text-[#111113]' : 'text-[#8e8e93] hover:text-[#f5f5f7]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -1498,6 +1615,23 @@ export default function App() {
                   notify('Challenge reward claimed!');
                 }
               }}
+              onJoinDailyChallenge={(id) => {
+                if (mutate((d) => joinDailyChallenge(d, id))) {
+                  playSfx('quest', save.soundEnabled);
+                  notify(lang === 'de' ? 'Tages-Challenge angenommen · +15 Gold' : 'Daily challenge joined · +15 Gold');
+                }
+              }}
+              onClaimDailyChallenge={(id) => {
+                const res = mutate((d) => claimDailyChallenge(d, id));
+                if (res?.ok) {
+                  playSfx(res.leveledUp ? 'level' : 'quest', save.soundEnabled);
+                  notify(
+                    lang === 'de'
+                      ? `Tages-Challenge belohnt!${res.bonusTreats > 0 ? ` +${res.bonusTreats} Leckerli` : ''}`
+                      : `Daily Challenge claimed!${res.bonusTreats > 0 ? ` +${res.bonusTreats} Treats` : ''}`
+                  );
+                }
+              }}
               onUnlockSkillNode={(nodeId) => {
                 const res = mutate((d) => unlockSkillNode(d, nodeId));
                 if (res?.ok) {
@@ -1525,6 +1659,16 @@ export default function App() {
               onBuyHomeFurniture={(id) => {
                 const res = mutate((d) => buyHomeFurniture(d, id));
                 if (res?.ok) playSfx('equip', save.soundEnabled);
+                if (res?.msg) notify(res.msg);
+              }}
+              onBuyHomeMasterwork={(id) => {
+                const res = mutate((d) => buyHomeMasterwork(d, id));
+                if (res?.ok) playSfx('level', save.soundEnabled);
+                if (res?.msg) notify(res.msg);
+              }}
+              onAscendHome={() => {
+                const res = mutate((d) => ascendHome(d));
+                if (res?.ok) playSfx('level', save.soundEnabled);
                 if (res?.msg) notify(res.msg);
               }}
               onRenameHome={(name) => {
@@ -1725,11 +1869,7 @@ export default function App() {
         }}
         onSwitchClass={(cls) => {
           if (save.level < 10 && save.className !== cls) return;
-          mutate((d) => {
-            d.classProgress[d.className] = Math.max(d.classProgress[d.className] || 1, d.level);
-            d.className = cls;
-            addLog(d, `Switched class to ${cls}`);
-          });
+          mutate((d) => switchHeroClass(d, cls));
           setModal(null);
           notify(`Class changed to ${cls}`);
         }}

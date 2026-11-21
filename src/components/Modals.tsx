@@ -29,9 +29,11 @@ import {
   calcStats,
   formatPetPerkTags,
   getActivePet,
+  getBossForWins,
   getPetPerkEffects,
   getSkillTreeBonuses,
   inferDomain,
+  isGearAllowedForClass,
   isHabitDue,
   today,
   type DayResolutionSummary,
@@ -941,11 +943,18 @@ function EquipSelectModal({
   const activeId = (save.costumeMode ? save.costume : save.equipped)[slot];
   const candidates = save.owned
     .map((id) => ITEMS.find((i) => i.id === id))
-    .filter((i): i is NonNullable<typeof i> => Boolean(i && i.slot === slot));
+    .filter((i): i is NonNullable<typeof i> => Boolean(i && i.slot === slot && isGearAllowedForClass(i, save.className)));
 
   return (
     <div>
       <ModalHeader title={`${save.costumeMode ? 'Vanity ' : ''}${slot} Slot`} onClose={onClose} />
+      {slot === 'Weapon' && (
+        <p className="mb-3 text-xs text-[#8e8e93]">
+          {save.language === 'de'
+            ? `Nur ${save.className}-Waffen können ausgerüstet werden.`
+            : `Only ${save.className} weapons can be equipped.`}
+        </p>
+      )}
       <div className="space-y-2.5">
         {candidates.length > 0 ? (
           candidates.map((item) => {
@@ -980,7 +989,7 @@ function EquipSelectModal({
           })
         ) : (
           <p className="rounded-xl border border-dashed border-white/[0.1] p-5 text-center text-sm text-[#8e8e93]">
-            You do not own any {slot.toLowerCase()} gear yet. Visit the Market to buy equipment.
+            You do not own any {slot === 'Weapon' ? `${save.className} ` : ''}{slot.toLowerCase()} gear yet. Visit the Market to buy equipment.
           </p>
         )}
       </div>
@@ -1246,7 +1255,8 @@ function ResolutionSummaryModal({
             <div className="flex flex-col items-center gap-3 sm:flex-row">
               <div className="relative grid h-24 w-28 shrink-0 place-items-center">
                 <BossSprite
-                  wins={summary.bossWinsBefore}
+                  wins={summary.bossRotationBefore}
+                  art={getBossForWins(summary.bossRotationBefore).art}
                   className={`h-full w-full ${summary.damageDealt > 0 ? 'animate-boss-hit' : ''}`}
                 />
                 {summary.damageDealt > 0 && (
@@ -1312,6 +1322,50 @@ function ResolutionSummaryModal({
           </div>
         )}
 
+        {(summary.bossHealedAmount > 0 || summary.bossFortifiedAmount > 0) && (
+          <div className="rounded-xl border border-[#ff453a]/35 bg-[#2a1719] p-4 text-[#fecaca]">
+            <p className="font-semibold text-[#ff6961]">
+              {lang === 'de' ? 'Der Raid-Boss hat reagiert!' : 'The Raid Boss Grew Stronger!'}
+            </p>
+            <p className="mt-1 text-xs">
+              {summary.bossHealedAmount > 0 && (
+                <span>
+                  {lang === 'de'
+                    ? `+${summary.bossHealedAmount} HP geheilt`
+                    : `Regenerated +${summary.bossHealedAmount} HP`}
+                </span>
+              )}
+              {summary.bossHealedAmount > 0 && summary.bossFortifiedAmount > 0 ? ' · ' : ''}
+              {summary.bossFortifiedAmount > 0 && (
+                <span>
+                  {lang === 'de'
+                    ? `+${summary.bossFortifiedAmount} Bonus Max-HP erhalten`
+                    : `Fortified +${summary.bossFortifiedAmount} Bonus Max HP`}
+                </span>
+              )}
+              {' '}
+              {lang === 'de'
+                ? 'durch offene Gewohnheiten.'
+                : 'from unfinished daily habits.'}
+            </p>
+          </div>
+        )}
+
+        {summary.bossVanished && (
+          <div className="rounded-xl border border-[#c084fc]/35 bg-[#20192b] p-4 text-[#e9d5ff]">
+            <p className="font-semibold text-[#c084fc]">
+              {lang === 'de'
+                ? `${summary.bossVanished} ist verschwunden!`
+                : `${summary.bossVanished} Vanished!`}
+            </p>
+            <p className="mt-1 text-xs">
+              {lang === 'de'
+                ? 'Die Woche ist vorbei — ein neuer wöchentlicher Raid-Boss erwartet dich.'
+                : 'The week ended before defeat. A new weekly Raid Boss has appeared!'}
+            </p>
+          </div>
+        )}
+
         {summary.milestoneChestLoot && (
           <div className="rounded-xl border border-[#a78bfa]/45 bg-[#211b2e] p-4 text-[#ede9fe]">
             <p className="text-xs font-bold uppercase tracking-wider text-[#c4b5fd]">
@@ -1363,6 +1417,12 @@ function ResolutionSummaryModal({
             <div className="flex justify-between">
               <span className="text-[#8e8e93]">{lang === 'de' ? 'Heilgarten-Regeneration' : 'Healing Garden Regen'}</span>
               <span className="font-mono-num font-semibold text-[#30d158]">+{summary.healed} HP</span>
+            </div>
+          )}
+          {summary.todosResetCount > 0 && (
+            <div className="flex justify-between">
+              <span className="text-[#8e8e93]">{lang === 'de' ? 'To-Dos für heute zurückgesetzt' : 'To-Dos Refreshed for New Day'}</span>
+              <span className="font-mono-num font-semibold text-[#d1d1d6]">{summary.todosResetCount}</span>
             </div>
           )}
         </div>

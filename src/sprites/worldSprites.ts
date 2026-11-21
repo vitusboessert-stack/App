@@ -1,8 +1,11 @@
-import type { GearItem, OwnedPet } from '../types/arcana';
+import type { AchievementTier, GearItem, OwnedPet } from '../types/arcana';
 import { PixelGrid, SPRITE_INK, mixHex, shadeHex } from './PixelGrid';
 
-export function buildBossSprite(index: number): { width: number; height: number; rects: string } {
-  const kind = (['wyrm', 'golem', 'hydra'] as const)[index % 3];
+export type BossArtKind = 'wyrm' | 'golem' | 'hydra' | 'lich' | 'kraken' | 'titan' | 'reaper';
+
+export function buildBossSprite(index: number, art?: BossArtKind): { width: number; height: number; rects: string } {
+  const kinds: BossArtKind[] = ['wyrm', 'golem', 'hydra', 'lich', 'kraken', 'titan', 'reaper'];
+  const kind = art || kinds[Math.abs(index) % kinds.length];
   const g = new PixelGrid(64, 48);
 
   if (kind === 'wyrm') {
@@ -47,6 +50,83 @@ export function buildBossSprite(index: number): { width: number; height: number;
     g.box(26, 14, 4, 2, '#8cebff');
     g.box(35, 14, 4, 2, '#8cebff');
     g.box(21, 38, 22, 2, '#7ce4ff');
+  } else if (kind === 'lich') {
+    // The Ashen Timekeeper: floating horned arcane lich with hourglass phylactery
+    g.poly([[18, 41], [22, 21], [42, 21], [46, 41], [38, 38], [32, 43], [26, 38]], '#263852');
+    g.poly([[21, 39], [24, 22], [40, 22], [43, 39]], '#395782');
+    g.box(27, 23, 10, 16, '#1f2b40');
+    g.box(30, 25, 4, 10, '#64d2ff');
+    g.ellipse(32, 15, 7, 7, '#e2e8f0');
+    g.box(28, 19, 8, 4, '#cbd5e1');
+    g.poly([[25, 13], [19, 6], [27, 11]], '#64d2ff');
+    g.poly([[39, 13], [45, 6], [37, 11]], '#64d2ff');
+    g.box(28, 13, 3, 3, '#0f172a');
+    g.box(34, 13, 3, 3, '#0f172a');
+    g.box(29, 14, 2, 2, '#7ceeff');
+    g.box(35, 14, 2, 2, '#7ceeff');
+    // Floating hourglass staff & Frost runes
+    g.line(12, 40, 12, 14, '#7d93b5', 2);
+    g.box(9, 10, 6, 2, '#f5d47a');
+    g.box(9, 17, 6, 2, '#f5d47a');
+    g.poly([[10, 12], [14, 12], [12, 15]], '#64d2ff');
+    g.poly([[12, 14], [10, 17], [14, 17]], '#64d2ff');
+    g.ellipse(51, 20, 4, 4, '#244b66');
+    g.ellipse(51, 20, 2, 2, '#99f6ff');
+  } else if (kind === 'kraken') {
+    // The Abyssal Leviathan: deep-sea horror with bioluminescent crest & tentacles
+    for (const [tx1, ty1, tx2, ty2] of [
+      [18, 34, 7, 25],
+      [21, 37, 10, 42],
+      [46, 34, 57, 25],
+      [43, 37, 54, 42],
+      [27, 38, 22, 44],
+      [37, 38, 42, 44],
+    ] as const) {
+      g.line(tx1, ty1, tx2, ty2, '#286e5c', 3);
+      g.set(tx2, ty2, '#5ce09e');
+    }
+    g.ellipse(32, 22, 13, 14, '#205749');
+    g.ellipse(30, 18, 9, 10, '#2e7d68');
+    g.poly([[23, 11], [16, 17], [22, 18]], '#3aa687');
+    g.poly([[41, 11], [48, 17], [42, 18]], '#3aa687');
+    g.box(24, 23, 5, 3, '#102922');
+    g.box(35, 23, 5, 3, '#102922');
+    g.box(25, 24, 3, 2, '#7affc2');
+    g.box(36, 24, 3, 2, '#7affc2');
+    g.set(32, 13, '#aefce0');
+    g.set(32, 16, '#5ce09e');
+    g.box(28, 30, 8, 2, '#e2f7ec');
+  } else if (kind === 'titan') {
+    // The Ironward Colossus: magma-forged siege titan
+    g.box(6, 16, 10, 16, '#523c35');
+    g.box(8, 18, 5, 11, '#856256');
+    g.box(48, 16, 10, 16, '#523c35');
+    g.box(51, 18, 5, 11, '#856256');
+    g.box(17, 14, 30, 28, '#42302b');
+    g.box(20, 17, 24, 22, '#63483f');
+    g.poly([[23, 9], [25, 5], [39, 5], [41, 9], [41, 16], [23, 16]], '#755449');
+    g.box(26, 11, 12, 3, '#1f110d');
+    g.box(27, 12, 4, 2, '#ff8d3b');
+    g.box(33, 12, 4, 2, '#ff8d3b');
+    g.poly([[25, 22], [39, 22], [36, 33], [28, 33]], '#26140f');
+    g.ellipse(32, 27, 4, 4, '#ff7726');
+    g.ellipse(32, 27, 2, 2, '#fff099');
+    g.box(19, 36, 26, 3, '#fb923c');
+  } else if (kind === 'reaper') {
+    // The Eclipse Harbinger: hooded shadow phantom wielding astral scythe
+    g.line(48, 43, 46, 9, '#7a5942', 2);
+    g.poly([[46, 9], [28, 7], [22, 13], [36, 14], [46, 14]], '#c9d7e8');
+    g.line(23, 12, 45, 9, '#ffffff', 1);
+    g.poly([[18, 42], [23, 18], [41, 18], [45, 42], [36, 38], [32, 44], [26, 39]], '#2c1b3b');
+    g.poly([[21, 39], [25, 20], [38, 20], [41, 39]], '#472a61');
+    g.poly([[23, 19], [27, 9], [37, 9], [41, 19]], '#3b2252');
+    g.box(26, 13, 12, 6, '#140b1c');
+    g.box(28, 15, 3, 2, '#f07dff');
+    g.box(34, 15, 3, 2, '#f07dff');
+    g.set(29, 15, '#ffffff');
+    g.set(35, 15, '#ffffff');
+    g.ellipse(29, 28, 3, 4, '#9b4dca');
+    g.ellipse(29, 28, 1, 2, '#ffd6ff');
   } else {
     g.ellipse(32, 34, 16, 9, '#3e6b5b');
     g.ellipse(30, 32, 10, 6, '#59947b');
@@ -492,11 +572,17 @@ export type AchievementBadgeId =
   | 'pets'
   | 'guild'
   | 'challenge'
-  | 'equipped';
+  | 'equipped'
+  | 'focus'
+  | 'map'
+  | 'gold'
+  | 'master'
+  | 'star';
 
 export function buildAchievementBadge(
   badge: AchievementBadgeId,
-  unlocked: boolean
+  unlocked: boolean,
+  tier?: AchievementTier
 ): { width: number; height: number; rects: string } {
   const g = new PixelGrid(24, 24);
   const isOnboarding = badge.startsWith('onb-');
@@ -520,52 +606,59 @@ export function buildAchievementBadge(
     g.line(12, 20, 19, 13, rimDark, 1);
 
     if (badge === 'onb-create') {
-      // Pixel Pencil inside shield
       g.line(8, 15, 15, 8, glyph, 2);
       g.set(16, 7, glyphHi);
       g.set(8, 16, '#d9d2be');
     } else if (badge === 'onb-complete') {
-      // Pixel Check Box inside shield
       g.box(8, 8, 8, 8, rimDark);
       g.box(9, 9, 6, 6, face);
       g.line(9, 12, 11, 14, unlocked ? '#74f0ad' : glyphHi, 1);
       g.line(11, 14, 15, 10, unlocked ? '#74f0ad' : glyphHi, 1);
     } else if (badge === 'onb-hatch') {
-      // Pixel Pet Egg inside shield
       g.ellipse(12, 12, 4, 5, glyph);
       g.ellipse(11, 10, 2, 3, glyphHi);
       g.set(10, 13, unlocked ? '#5cd6a6' : rimDark);
       g.set(13, 11, unlocked ? '#5cd6a6' : rimDark);
     } else if (badge === 'onb-feed') {
-      // Pixel Berry / Treat inside shield
       g.box(11, 7, 2, 2, unlocked ? '#68d98a' : glyphHi);
       g.ellipse(12, 12, 4, 4, unlocked ? '#f07188' : glyph);
       g.set(10, 11, unlocked ? '#ffc2ce' : glyphHi);
     } else {
-      // Pixel Armor & Plus inside shield
       g.box(7, 9, 5, 6, glyph);
       g.set(9, 11, rimDark);
       g.box(14, 10, 4, 2, glyphHi);
       g.box(15, 9, 2, 4, glyphHi);
     }
   } else {
-    // Circular Pixel Medal Coin (Stone '?' when locked; rich gold/arcane coin when unlocked)
-    const coinRim = unlocked ? '#e6ba4c' : '#857e72';
-    const coinHi = unlocked ? '#fff0a8' : '#aba396';
-    const coinFace = unlocked ? '#ba8529' : '#b8b0a2';
-    const coinShade = unlocked ? '#875b17' : '#696259';
+    const tierPalettes = {
+      Basic: { rim: '#c7b89c', hi: '#f2ead7', face: '#8a7a60', shade: '#594e3c' },
+      Rare: { rim: '#60a5fa', hi: '#cce7ff', face: '#275ca6', shade: '#173766' },
+      Epic: { rim: '#c084fc', hi: '#f0dbff', face: '#6d30a8', shade: '#431a6b' },
+      Legendary: { rim: '#fb923c', hi: '#ffe5a3', face: '#b85314', shade: '#6e2d08' },
+    };
+    const pal = tier ? tierPalettes[tier] : tierPalettes.Basic;
+    const coinRim = unlocked ? pal.rim : '#787268';
+    const coinHi = unlocked ? pal.hi : '#9e978b';
+    const coinFace = unlocked ? pal.face : '#4a4640';
+    const coinShade = unlocked ? pal.shade : '#2e2b27';
 
-    g.ellipse(12, 12, 9, 9, coinRim);
-    g.ellipse(12, 12, 7, 7, coinFace);
-    g.line(7, 5, 15, 5, coinHi, 1);
-    g.line(8, 19, 16, 19, coinShade, 1);
+    if (tier === 'Legendary') {
+      // Octagonal Champion Medal for Legendary achievements
+      g.poly([[8, 3], [16, 3], [21, 8], [21, 16], [16, 21], [8, 21], [3, 16], [3, 8]], coinRim);
+      g.poly([[9, 5], [15, 5], [19, 9], [19, 15], [15, 19], [9, 19], [5, 15], [5, 9]], coinFace);
+      g.line(9, 4, 15, 4, coinHi, 1);
+    } else {
+      g.ellipse(12, 12, 9, 9, coinRim);
+      g.ellipse(12, 12, 7, 7, coinFace);
+      g.line(7, 5, 15, 5, coinHi, 1);
+      g.line(8, 19, 16, 19, coinShade, 1);
+    }
 
     if (!unlocked) {
-      // Classic Pixel '?' emblem matching Inspo screenshot
-      g.box(10, 7, 4, 2, '#fff5e0');
-      g.box(13, 9, 2, 2, '#fff5e0');
-      g.box(11, 11, 2, 3, '#fff5e0');
-      g.box(11, 15, 2, 2, '#fff5e0');
+      g.box(10, 7, 4, 2, '#d8d2c7');
+      g.box(13, 9, 2, 2, '#d8d2c7');
+      g.box(11, 11, 2, 3, '#d8d2c7');
+      g.box(11, 15, 2, 2, '#d8d2c7');
       g.box(9, 8, 1, 2, coinShade);
     } else if (badge === 'boss') {
       g.line(8, 16, 16, 8, '#eef6ff', 2);
@@ -603,6 +696,25 @@ export function buildAchievementBadge(
       g.box(9, 8, 6, 5, '#fff3ad');
       g.box(11, 13, 2, 3, '#fff3ad');
       g.box(9, 16, 6, 1, '#fff3ad');
+    } else if (badge === 'focus') {
+      g.box(9, 7, 6, 2, '#ffe58f');
+      g.poly([[10, 9], [14, 9], [12, 12]], '#9ef2ff');
+      g.poly([[12, 12], [10, 15], [14, 15]], '#9ef2ff');
+      g.box(9, 15, 6, 2, '#ffe58f');
+    } else if (badge === 'map') {
+      g.ellipse(12, 12, 4, 4, '#8ee8b5');
+      g.box(11, 7, 2, 10, '#ffffff');
+      g.box(7, 11, 10, 2, '#ffffff');
+    } else if (badge === 'gold') {
+      g.ellipse(12, 12, 4, 4, '#ffe066');
+      g.box(11, 9, 2, 6, '#b87b14');
+    } else if (badge === 'master') {
+      g.poly([[12, 6], [17, 11], [15, 17], [9, 17], [7, 11]], '#fff3ad');
+      g.box(11, 11, 2, 4, '#ff7747');
+    } else if (badge === 'star') {
+      g.box(11, 6, 2, 12, '#ffffff');
+      g.box(6, 11, 12, 2, '#ffffff');
+      g.box(9, 9, 6, 6, '#ffe57f');
     } else {
       g.poly([[12, 7], [16, 10], [15, 15], [12, 17], [9, 15], [8, 10]], '#8ce8ff');
       g.set(11, 10, '#ffffff');
@@ -620,17 +732,40 @@ export function buildItemSprite(sprite: GearItem['sprite']): {
 } {
   const g = new PixelGrid(32, 32);
 
-  if (sprite === 'sword' || sprite === 'copper-sword' || sprite === 'moonblade') {
+  if (sprite === 'sword' || sprite === 'copper-sword' || sprite === 'moonblade' || sprite === 'claymore') {
     const blade =
-      sprite === 'moonblade' ? '#85b9ed' : sprite === 'copper-sword' ? '#d48255' : '#b7c7d9';
+      sprite === 'moonblade'
+        ? '#85b9ed'
+        : sprite === 'copper-sword'
+          ? '#d48255'
+          : sprite === 'claymore'
+            ? '#524f69'
+            : '#b7c7d9';
     const edge =
-      sprite === 'moonblade' ? '#e8f7ff' : sprite === 'copper-sword' ? '#ffc49e' : '#eef5fc';
+      sprite === 'moonblade'
+        ? '#e8f7ff'
+        : sprite === 'copper-sword'
+          ? '#ffc49e'
+          : sprite === 'claymore'
+            ? '#c084fc'
+            : '#eef5fc';
     const guard =
-      sprite === 'moonblade' ? '#70d9ff' : sprite === 'copper-sword' ? '#e0b863' : '#dbb25c';
-    g.line(8, 24, 24, 8, blade, 3);
+      sprite === 'moonblade'
+        ? '#70d9ff'
+        : sprite === 'copper-sword'
+          ? '#e0b863'
+          : sprite === 'claymore'
+            ? '#f0c45d'
+            : '#dbb25c';
+    g.line(8, 24, 24, 8, blade, sprite === 'claymore' ? 4 : 3);
     g.line(9, 23, 25, 7, edge, 1);
     g.line(8, 19, 13, 24, guard, 2);
     g.line(5, 27, 9, 23, '#6b4931', 2);
+  } else if (sprite === 'halberd') {
+    g.line(6, 27, 23, 8, '#785134', 2);
+    g.poly([[18, 8], [26, 5], [25, 14], [20, 12]], '#9eb2c9');
+    g.line(23, 6, 26, 6, '#eef6ff', 1);
+    g.poly([[23, 8], [27, 4], [25, 9]], '#dce8f5');
   } else if (sprite === 'greataxe') {
     g.line(6, 26, 23, 9, '#6e4930', 2);
     g.poly([[16, 7], [26, 7], [25, 18], [18, 13]], '#e08943');
@@ -641,25 +776,88 @@ export function buildItemSprite(sprite: GearItem['sprite']): {
     g.line(10, 22, 26, 6, '#ffffff', 1);
     g.box(8, 21, 5, 2, '#d9b559');
     g.line(5, 27, 9, 23, '#a62e46', 2);
-  } else if (sprite === 'dagger') {
-    g.line(10, 22, 22, 10, '#7c6aa6', 2);
-    g.line(11, 21, 23, 9, '#d8cef5', 1);
+  } else if (sprite === 'dagger' || sprite === 'dirk' || sprite === 'kris') {
+    const blade = sprite === 'kris' ? '#49526b' : sprite === 'dirk' ? '#8c99ab' : '#7c6aa6';
+    const edge = sprite === 'kris' ? '#86f0be' : sprite === 'dirk' ? '#dce6f2' : '#d8cef5';
+    const hilt = sprite === 'kris' ? '#e0b85c' : '#a3405f';
+    g.line(10, 22, 22, 10, blade, 2);
+    g.line(11, 21, 23, 9, edge, 1);
+    if (sprite === 'kris') {
+      g.set(16, 15, '#ffffff');
+      g.set(19, 12, '#86f0be');
+    }
     g.line(9, 19, 13, 23, '#3c364d', 2);
-    g.line(7, 25, 10, 22, '#a3405f', 2);
-  } else if (sprite === 'staff' || sprite === 'wand' || sprite === 'froststaff') {
-    const shaft = sprite === 'froststaff' ? '#c2d8eb' : '#8c613e';
+    g.line(7, 25, 10, 22, hilt, 2);
+  } else if (sprite === 'twinblades') {
+    g.line(6, 22, 18, 10, '#8ba3bd', 2);
+    g.line(7, 21, 18, 10, '#eef7ff', 1);
+    g.line(14, 25, 26, 13, '#5ec299', 2);
+    g.line(15, 24, 26, 13, '#b8ffe0', 1);
+    g.box(6, 21, 3, 3, '#d9b559');
+    g.box(14, 24, 3, 3, '#d9b559');
+  } else if (
+    sprite === 'staff' ||
+    sprite === 'wand' ||
+    sprite === 'froststaff' ||
+    sprite === 'oakwand' ||
+    sprite === 'emberstaff' ||
+    sprite === 'archstaff' ||
+    sprite === 'scepter' ||
+    sprite === 'wardstaff' ||
+    sprite === 'crozier' ||
+    sprite === 'lumenstaff'
+  ) {
+    const shaft =
+      sprite === 'froststaff'
+        ? '#c2d8eb'
+        : sprite === 'scepter' || sprite === 'crozier' || sprite === 'lumenstaff'
+          ? '#d6b462'
+          : sprite === 'wardstaff'
+            ? '#688c5c'
+            : '#8c613e';
     const orbOuter =
-      sprite === 'wand' ? '#6b469c' : sprite === 'froststaff' ? '#4f8dc4' : '#584182';
+      sprite === 'wand' || sprite === 'archstaff'
+        ? '#6b469c'
+        : sprite === 'froststaff'
+          ? '#4f8dc4'
+          : sprite === 'emberstaff'
+            ? '#b84228'
+            : sprite === 'scepter' || sprite === 'lumenstaff' || sprite === 'crozier'
+              ? '#4b8f73'
+              : sprite === 'wardstaff'
+                ? '#3d8759'
+                : sprite === 'oakwand'
+                  ? '#5c7a52'
+                  : '#584182';
     const orbInner =
-      sprite === 'wand' ? '#ff9ee0' : sprite === 'froststaff' ? '#a6f4ff' : '#72ebe8';
+      sprite === 'wand' || sprite === 'archstaff'
+        ? '#ff9ee0'
+        : sprite === 'froststaff'
+          ? '#a6f4ff'
+          : sprite === 'emberstaff'
+            ? '#ffb547'
+            : sprite === 'scepter' || sprite === 'lumenstaff' || sprite === 'crozier'
+              ? '#9cf7c8'
+              : sprite === 'wardstaff'
+                ? '#a7f589'
+                : sprite === 'oakwand'
+                  ? '#a3e8b5'
+                  : '#72ebe8';
     g.line(7, 26, 21, 12, shaft, 2);
-    g.ellipse(22, 10, 4, 4, orbOuter);
-    g.ellipse(22, 10, 3, 3, orbInner);
+    g.ellipse(22, 10, sprite === 'oakwand' ? 3 : 4, sprite === 'oakwand' ? 3 : 4, orbOuter);
+    g.ellipse(22, 10, sprite === 'oakwand' ? 2 : 3, sprite === 'oakwand' ? 2 : 3, orbInner);
     g.set(21, 9, '#ffffff');
-    if (sprite === 'froststaff') {
+    if (sprite === 'froststaff' || sprite === 'archstaff' || sprite === 'lumenstaff') {
       g.set(22, 5, '#ffffff');
       g.set(27, 10, '#ffffff');
     }
+  } else if (sprite === 'mace') {
+    g.line(7, 25, 19, 13, '#7a5233', 2);
+    g.ellipse(21, 11, 5, 5, '#d9b559');
+    g.ellipse(20, 10, 3, 3, '#fff0a8');
+    g.set(25, 8, '#fff7cf');
+    g.set(25, 14, '#fff7cf');
+    g.set(18, 6, '#fff7cf');
   } else if (sprite === 'scythe') {
     g.line(8, 27, 21, 7, '#594238', 2);
     g.poly([[19, 6], [27, 9], [25, 18], [22, 12], [17, 10]], '#8c9eb5');
@@ -672,11 +870,21 @@ export function buildItemSprite(sprite: GearItem['sprite']): {
     g.line(18, 15, 20, 13, '#d93644', 3);
     g.box(7, 21, 5, 2, '#5cc474');
     g.line(5, 27, 9, 23, '#b82836', 2);
-  } else if (sprite === 'bow') {
-    g.poly([[11, 5], [7, 12], [7, 20], [11, 27], [13, 25], [10, 19], [10, 13], [13, 7]], '#9e6f40');
+  } else if (sprite === 'bow' || sprite === 'shortbow' || sprite === 'longbow') {
+    const wood = sprite === 'longbow' ? '#589c74' : sprite === 'shortbow' ? '#b88856' : '#9e6f40';
+    const tip = sprite === 'longbow' ? '#b8ffe0' : '#cfe2ed';
+    g.poly([[11, 5], [7, 12], [7, 20], [11, 27], [13, 25], [10, 19], [10, 13], [13, 7]], wood);
     g.line(13, 6, 13, 26, '#e6dec8', 1);
     g.line(9, 16, 25, 16, '#d9d0b4', 1);
-    g.poly([[23, 14], [27, 16], [23, 18]], '#cfe2ed');
+    g.poly([[23, 14], [27, 16], [23, 18]], tip);
+  } else if (sprite === 'crossbow' || sprite === 'arbalest') {
+    const frame = sprite === 'arbalest' ? '#c9a44b' : '#8f6236';
+    const bolt = sprite === 'arbalest' ? '#9be8ff' : '#dce8f5';
+    g.line(7, 23, 22, 10, '#6e4930', 3);
+    g.poly([[11, 8], [21, 8], [24, 18], [21, 19], [18, 11], [11, 11]], frame);
+    g.line(12, 11, 21, 19, '#e6dec8', 1);
+    g.line(15, 16, 26, 7, bolt, 2);
+    g.set(26, 6, '#ffffff');
   } else if (sprite === 'shield' || sprite === 'buckler' || sprite === 'dragonshield') {
     if (sprite === 'buckler') {
       g.ellipse(16, 16, 9, 9, '#7a8a9e');

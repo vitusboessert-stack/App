@@ -12,6 +12,7 @@ import {
   buildHeroSpriteLayers,
   buildMerlinSpriteLayers,
 } from '../sprites/heroSprite';
+import type { AchievementTier } from '../types/arcana';
 import {
   buildAchievementBadge,
   buildBossSprite,
@@ -24,6 +25,7 @@ import {
   buildPetSprite,
   buildSkillBadge,
   type AchievementBadgeId,
+  type BossArtKind,
   type ChallengeBadgeId,
 } from '../sprites/worldSprites';
 
@@ -142,12 +144,14 @@ export function MerlinAvatar({
 
 export function BossSprite({
   wins,
+  art,
   className = '',
 }: {
   wins: number;
+  art?: BossArtKind;
   className?: string;
 }) {
-  const sprite = useMemo(() => buildBossSprite(wins), [wins]);
+  const sprite = useMemo(() => buildBossSprite(wins, art), [wins, art]);
 
   return (
     <svg
@@ -239,13 +243,15 @@ export function GearIcon({
 export function AchievementBadgeIcon({
   badge,
   unlocked,
+  tier,
   className = '',
 }: {
   badge: AchievementBadgeId;
   unlocked: boolean;
+  tier?: AchievementTier;
   className?: string;
 }) {
-  const icon = useMemo(() => buildAchievementBadge(badge, unlocked), [badge, unlocked]);
+  const icon = useMemo(() => buildAchievementBadge(badge, unlocked, tier), [badge, unlocked, tier]);
 
   return (
     <svg

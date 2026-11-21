@@ -7,9 +7,11 @@ import {
   CLASS_SKILLS,
   CLASSES,
   COSMETICS,
+  DAILY_CHALLENGE_POOL,
   EQUIP_SLOTS,
   getActiveSeason,
   HOME_FURNITURE,
+  HOME_MASTERWORKS,
   HOME_ROOMS,
   ITEMS,
   LIFE_DOMAINS,
@@ -25,10 +27,13 @@ import {
   type AvatarConfig,
   type AppLanguage,
   type ClassName,
+  type DailyChallengeEntry,
+  type DailyChallengesState,
   type DailyQuestBoard,
   type DailyQuestEntry,
   type DailyStatsRecord,
   type FocusSessionState,
+  type GearItem,
   type HabitItem,
   type HabitKind,
   type HabitRhythm,
@@ -43,6 +48,7 @@ import {
   type TaskPriority,
   type TimeOfDay,
   type TodoItem,
+  type TodoResetMode,
   type WeeklyBossState,
   type WeeklyReviewState,
   type WorldRegionDef,
@@ -88,13 +94,46 @@ export const maxHp = (level: number) => 50 + 2 * Math.floor(level / 5);
 export const maxMp = (level: number) => 20 + 2 * Math.floor(level / 5);
 export const xpNeeded = (level: number) => 50 + level * 25;
 
-export function getBossForWins(wins: number) {
-  return BOSSES[wins % BOSSES.length];
+const STARTER_WEAPON_BY_CLASS: Record<ClassName, string> = {
+  Knight: 'training-sword',
+  Mage: 'apprentice-wand',
+  Healer: 'acolyte-scepter',
+  Rogue: 'rusty-dirk',
+  Bowman: 'oak-shortbow',
+};
+
+export function getStarterWeaponId(cls: ClassName): string {
+  return STARTER_WEAPON_BY_CLASS[cls] || 'training-sword';
 }
 
-export function getBossMaxHp(wins: number): number {
-  const boss = getBossForWins(wins);
-  return boss.hp + Math.floor(wins / 3) * 35;
+export function isGearAllowedForClass(item: GearItem, cls: ClassName): boolean {
+  return !item.allowedClasses || item.allowedClasses.includes(cls);
+}
+
+export function getClassUsableWeapons(cls: ClassName): GearItem[] {
+  return ITEMS.filter((item) => item.slot === 'Weapon' && isGearAllowedForClass(item, cls));
+}
+
+export function getBossForWins(indexOrWins: number) {
+  return BOSSES[Math.abs(indexOrWins) % BOSSES.length];
+}
+
+export function getBossMaxHp(wins: number, indexOverride?: number, bonusMaxHp = 0): number {
+  const boss = getBossForWins(indexOverride ?? wins);
+  return boss.hp + Math.floor(wins / 3) * 35 + Math.max(0, bonusMaxHp);
+}
+
+export function getCurrentBossDef(s: HeroSave) {
+  return getBossForWins(s.bossRotationIndex ?? s.bossWins ?? 0);
+}
+
+export function getCurrentBossMaxHp(s: HeroSave): number {
+  return getBossMaxHp(s.bossWins || 0, s.bossRotationIndex ?? s.bossWins ?? 0, s.bossBonusMaxHp || 0);
+}
+
+export function getBossRemainingDays(dateStr = today()): number {
+  const dow = new Date(`${dateStr}T12:00:00`).getDay() || 7;
+  return Math.max(1, 8 - dow);
 }
 
 export function inferDomain(title: string): LifeDomain {
@@ -150,6 +189,8 @@ function defaultHomeState(): HomeState {
     rooms: { living: 1, library: 0, training: 0, garden: 0, trophy: 0, basement: 0 },
     furniture: [],
     trophies: [],
+    masterworks: [],
+    ascensionLevel: 0,
   };
 }
 
@@ -170,11 +211,43 @@ function defaultWeeklyReviewState(): WeeklyReviewState {
   };
 }
 
+function pickDailyChallengesForDate(d: string): DailyChallengesState {
+  let hash = 2166136261;
+  for (let i = 0; i < d.length; i++) {
+    hash ^= d.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const pool = [...DAILY_CHALLENGE_POOL];
+  // Deterministic Fisher-Yates shuffle
+  for (let i = pool.length - 1; i > 0; i--) {
+    hash = Math.imul(hash ^ (hash >>> 15), 2246822507) >>> 0;
+    const j = hash % (i + 1);
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const picked: DailyChallengeEntry[] = [];
+  const usedKinds = new Set<string>();
+  for (const def of pool) {
+    if (picked.length >= 3) break;
+    if (usedKinds.has(def.kind)) continue;
+    usedKinds.add(def.kind);
+    picked.push({
+      id: def.id,
+      progress: 0,
+      joined: false,
+      done: false,
+      claimed: false,
+    });
+  }
+  return { date: d, entries: picked };
+}
+
 export function defaultSave(
   name = 'Adventurer',
   cls: ClassName = 'Knight',
   avatar: Partial<AvatarConfig> = {}
 ): HeroSave {
+  const starterWeapon = getStarterWeaponId(cls);
+  const weekKey = getIsoWeekKey();
   return {
     version: 2,
     name: name.trim() || 'Adventurer',
@@ -204,9 +277,9 @@ export function defaultSave(
     petsFedCount: 0,
     pets: [],
     activePetId: null,
-    owned: ['training-sword'],
+    owned: [starterWeapon],
     gearPurchasedCount: 0,
-    equipped: { Weapon: 'training-sword' },
+    equipped: { Weapon: starterWeapon },
     costumeMode: false,
     costume: {},
     classProgress: Object.fromEntries(CLASSES.map((c) => [c, 1])) as Record<ClassName, number>,
@@ -229,7 +302,7 @@ export function defaultSave(
     dailyBoard: { date: today(), quests: [], bonusClaimed: false },
     world: defaultWorldState(),
     skillTree: defaultSkillTreeState(),
-    weeklyBoss: createWeeklyBossForWeek(getIsoWeekKey()),
+    weeklyBoss: createWeeklyBossForWeek(weekKey),
     home: defaultHomeState(),
     focus: defaultFocusState(),
     dailyHistory: {},
@@ -237,6 +310,15 @@ export function defaultSave(
     language: 'en',
     routineCombosDate: today(),
     routineCombosDone: [],
+    merlinSeenQuotes: [],
+    bossWeekKey: weekKey,
+    bossRotationIndex: 0,
+    bossBonusMaxHp: 0,
+    bossEnrageCount: 0,
+    bossHealedTotal: 0,
+    dailyChallenges: pickDailyChallengesForDate(today()),
+    dailyChallengesCompletedCount: 0,
+    todoResetMode: 'clear-done',
   };
 }
 
@@ -384,6 +466,8 @@ export function hydrate(raw: Partial<HeroSave> & Record<string, unknown>): HeroS
       rooms: migratedHomeRooms,
       furniture: Array.isArray(raw.home?.furniture) ? raw.home.furniture : [],
       trophies: Array.isArray(raw.home?.trophies) ? raw.home.trophies : [],
+      masterworks: Array.isArray(raw.home?.masterworks) ? raw.home.masterworks : [],
+      ascensionLevel: typeof raw.home?.ascensionLevel === 'number' ? raw.home.ascensionLevel : 0,
     },
     focus: {
       active: raw.focus?.active || null,
@@ -404,10 +488,25 @@ export function hydrate(raw: Partial<HeroSave> & Record<string, unknown>): HeroS
     language: (raw.language === 'de' ? 'de' : 'en') as AppLanguage,
     routineCombosDate: raw.routineCombosDate || today(),
     routineCombosDone: Array.isArray(raw.routineCombosDone) ? raw.routineCombosDone : [],
+    merlinSeenQuotes: Array.isArray(raw.merlinSeenQuotes) ? raw.merlinSeenQuotes : [],
+    bossWeekKey: typeof raw.bossWeekKey === 'string' && raw.bossWeekKey ? raw.bossWeekKey : getIsoWeekKey(),
+    bossRotationIndex: typeof raw.bossRotationIndex === 'number' ? raw.bossRotationIndex : Number(raw.bossWins) || 0,
+    bossBonusMaxHp: typeof raw.bossBonusMaxHp === 'number' ? raw.bossBonusMaxHp : 0,
+    bossEnrageCount: typeof raw.bossEnrageCount === 'number' ? raw.bossEnrageCount : 0,
+    bossHealedTotal: typeof raw.bossHealedTotal === 'number' ? raw.bossHealedTotal : 0,
+    dailyChallenges: raw.dailyChallenges?.date ? raw.dailyChallenges : pickDailyChallengesForDate(today()),
+    dailyChallengesCompletedCount: typeof raw.dailyChallengesCompletedCount === 'number' ? raw.dailyChallengesCompletedCount : 0,
+    todoResetMode:
+      raw.todoResetMode === 'uncheck-all' || raw.todoResetMode === 'clear-all'
+        ? raw.todoResetMode
+        : 'clear-done',
   };
 
+  ensureValidClassWeapon(merged);
   syncDailyQuestBoard(merged);
+  syncDailyChallenges(merged);
   ensureWeeklyBoss(merged);
+  ensureRaidBossWeek(merged);
   return merged;
 }
 
@@ -615,29 +714,73 @@ export function unlockSkillNode(s: HeroSave, nodeId: string): { ok: boolean; msg
 }
 
 // ============================================================
-// PERSONAL HOME (SOLO SANCTUARY)
+// PERSONAL HOME (SOLO SANCTUARY & MASTERWORKS)
 // ============================================================
+export function isHomeBaseComplete(s: HeroSave): boolean {
+  const h = s.home || defaultHomeState();
+  const roomsDone = HOME_ROOMS.every((r) => (h.rooms[r.id] || 0) >= r.maxLevel);
+  const furnDone = HOME_FURNITURE.every((f) => (h.furniture || []).includes(f.id));
+  return roomsDone && furnDone;
+}
+
+export function getHomeMasterworkProgress(s: HeroSave) {
+  const h = s.home || defaultHomeState();
+  const roomsLevel = HOME_ROOMS.reduce((sum, r) => sum + (h.rooms[r.id] || 0), 0);
+  const roomsMax = HOME_ROOMS.reduce((sum, r) => sum + r.maxLevel, 0);
+  const furnitureOwned = HOME_FURNITURE.filter((f) => (h.furniture || []).includes(f.id)).length;
+  const furnitureTotal = HOME_FURNITURE.length;
+  const masterworksOwned = HOME_MASTERWORKS.filter((m) => (h.masterworks || []).includes(m.id)).length;
+  const masterworksTotal = HOME_MASTERWORKS.length;
+  const baseComplete = roomsLevel >= roomsMax && furnitureOwned >= furnitureTotal;
+  const allMasterworksDone = masterworksOwned >= masterworksTotal;
+  const ascensionLevel = h.ascensionLevel || 0;
+  return {
+    roomsLevel,
+    roomsMax,
+    furnitureOwned,
+    furnitureTotal,
+    baseComplete,
+    masterworksOwned,
+    masterworksTotal,
+    allMasterworksDone,
+    ascensionLevel,
+  };
+}
+
+export function getNextAscensionCost(ascensionLevel: number): number {
+  return 350 + ascensionLevel * 150;
+}
+
 export function getHomeBonuses(s: HeroSave) {
   const h = s.home || defaultHomeState();
   const rooms = h.rooms;
   const furn = new Set(h.furniture || []);
+  const mw = new Set(h.masterworks || []);
+  const asc = h.ascensionLevel || 0;
   const trophyBonus = (rooms.trophy || 0) >= 3 ? 1 : 0;
+  const mwAllStatBonus = (mw.has('leyline-foundation') ? 2 : 0) + asc * 2;
 
   return {
     stats: {
-      str: (rooms.training || 0) + trophyBonus,
-      def: (rooms.trophy || 0) + trophyBonus,
-      int: (furn.has('scholar-desk') ? 1 : 0) + trophyBonus,
-      agi: (rooms.basement || 0) + (furn.has('moon-planter') ? 1 : 0) + trophyBonus,
+      str: (rooms.training || 0) + trophyBonus + mwAllStatBonus,
+      def: (rooms.trophy || 0) + trophyBonus + mwAllStatBonus,
+      int: (furn.has('scholar-desk') ? 1 : 0) + trophyBonus + (mw.has('celestial-spire') ? 2 : 0) + mwAllStatBonus,
+      agi: (rooms.basement || 0) + (furn.has('moon-planter') ? 1 : 0) + trophyBonus + mwAllStatBonus,
     },
-    bonusGoldPerQuest: Math.max(0, (rooms.living || 0) - 1) * 2,
-    bonusXpPerQuest: (rooms.library || 0) * 2,
-    questXpMult: 1 + (furn.has('star-telescope') ? 0.15 : 0),
-    focusXpMult: 1 + (rooms.library || 0) * 0.1 + (furn.has('star-telescope') ? 0.1 : 0),
-    bonusBossDmg: (rooms.training || 0) * 2 + (rooms.basement || 0) * 2 + (furn.has('iron-dummy') ? 3 : 0),
-    cleanHealHp: (rooms.garden || 0) + (furn.has('oak-hearth') ? 1 : 0),
-    cleanHealMp: (rooms.basement || 0) + (furn.has('alchemy-cauldron') ? 3 : 0),
-    boardBonusGold: (furn.has('woven-rug') ? 2 : 0) + (furn.has('barrel-rack') ? 2 : 0),
+    bonusGoldPerQuest: Math.max(0, (rooms.living || 0) - 1) * 2 + (mw.has('phoenix-hearthstone') ? 5 : 0) + asc * 3,
+    bonusXpPerQuest: (rooms.library || 0) * 2 + (mw.has('celestial-spire') ? 5 : 0) + asc * 3,
+    questXpMult: 1 + (furn.has('star-telescope') ? 0.15 : 0) + (mw.has('moonlight-greenhouse') ? 0.2 : 0),
+    focusXpMult: 1 + (rooms.library || 0) * 0.1 + (furn.has('star-telescope') ? 0.1 : 0) + (mw.has('moonlight-greenhouse') ? 0.15 : 0),
+    bonusBossDmg:
+      (rooms.training || 0) * 2 +
+      (rooms.basement || 0) * 2 +
+      (furn.has('iron-dummy') ? 3 : 0) +
+      (mw.has('leyline-foundation') ? 10 : 0) +
+      (mw.has('grand-vault') ? 12 : 0) +
+      asc * 4,
+    cleanHealHp: (rooms.garden || 0) + (furn.has('oak-hearth') ? 1 : 0) + (mw.has('phoenix-hearthstone') ? 3 : 0) + asc,
+    cleanHealMp: (rooms.basement || 0) + (furn.has('alchemy-cauldron') ? 3 : 0) + (mw.has('moonlight-greenhouse') ? 4 : 0),
+    boardBonusGold: (furn.has('woven-rug') ? 2 : 0) + (furn.has('barrel-rack') ? 2 : 0) + (mw.has('grand-vault') ? 15 : 0),
   };
 }
 
@@ -679,6 +822,39 @@ export function buyHomeFurniture(s: HeroSave, furnitureId: string): { ok: boolea
   s.home.furniture.push(furnitureId);
   addLog(s, `Placed ${item.name} in ${s.home.houseName}`);
   return { ok: true, msg: `${item.name} placed in your home!` };
+}
+
+export function buyHomeMasterwork(s: HeroSave, masterworkId: string): { ok: boolean; msg: string } {
+  if (!isHomeBaseComplete(s)) {
+    return { ok: false, msg: 'Complete all rooms (Lv. 5) and furniture first!' };
+  }
+  const mw = HOME_MASTERWORKS.find((m) => m.id === masterworkId);
+  if (!mw) return { ok: false, msg: 'Masterwork not found' };
+  if (!s.home.masterworks) s.home.masterworks = [];
+  if (s.home.masterworks.includes(masterworkId)) return { ok: false, msg: 'Already forged!' };
+  const cost = getDiscountedCost(s, mw.cost);
+  if (s.gold < cost) return { ok: false, msg: `Need ${cost} Gold` };
+  s.gold -= cost;
+  consumeShopDiscount(s);
+  s.home.masterworks.push(masterworkId);
+  addLog(s, `Constructed Grand Masterwork: ${mw.name}`);
+  return { ok: true, msg: `${mw.name} constructed!` };
+}
+
+export function ascendHome(s: HeroSave): { ok: boolean; msg: string; level: number } {
+  const prog = getHomeMasterworkProgress(s);
+  if (!prog.baseComplete || !prog.allMasterworksDone) {
+    return { ok: false, msg: 'Construct all 5 Grand Masterworks first!', level: prog.ascensionLevel };
+  }
+  const cost = getNextAscensionCost(prog.ascensionLevel);
+  if (s.gold < cost) {
+    return { ok: false, msg: `Need ${cost} Gold`, level: prog.ascensionLevel };
+  }
+  s.gold -= cost;
+  const nextLvl = prog.ascensionLevel + 1;
+  s.home.ascensionLevel = nextLvl;
+  addLog(s, `Ascended ${s.home.houseName} to Prestige Tier ${nextLvl}!`);
+  return { ok: true, msg: `Sanctuary Ascended to Tier ${nextLvl}!`, level: nextLvl };
 }
 
 export function renameHome(s: HeroSave, name: string): void {
@@ -747,6 +923,13 @@ export function earnRewards(s: HeroSave, xp = 0, gold = 0, msg = ''): boolean {
   return leveledUp;
 }
 
+export function syncDailyChallenges(s: HeroSave, d = today()): DailyChallengesState {
+  if (!s.dailyChallenges || s.dailyChallenges.date !== d || !Array.isArray(s.dailyChallenges.entries) || s.dailyChallenges.entries.length === 0) {
+    s.dailyChallenges = pickDailyChallengesForDate(d);
+  }
+  return s.dailyChallenges;
+}
+
 function addChallengeProgress(s: HeroSave, kind: string, amount = 1) {
   for (const challenge of CHALLENGES) {
     const c = s.challenges[challenge.id];
@@ -755,6 +938,17 @@ function addChallengeProgress(s: HeroSave, kind: string, amount = 1) {
     if (c.progress === challenge.target) {
       c.done = true;
       addLog(s, `Challenge ${challenge.name} is ready to claim!`);
+    }
+  }
+  const dc = syncDailyChallenges(s);
+  for (const entry of dc.entries) {
+    if (!entry.joined || entry.done || entry.claimed) continue;
+    const def = DAILY_CHALLENGE_POOL.find((x) => x.id === entry.id);
+    if (!def || def.kind !== kind) continue;
+    entry.progress = Math.min(def.target, entry.progress + amount);
+    if (entry.progress >= def.target) {
+      entry.done = true;
+      addLog(s, `Daily Challenge "${def.name}" complete! Claim your reward.`);
     }
   }
 }
@@ -1145,6 +1339,8 @@ export function completeHabit(
     `${h.title} (${priority}) completed · +${xpGain} XP +${goldGain} Gold`
   );
   addChallengeProgress(s, 'habit');
+  if (priority === 'A') addChallengeProgress(s, 'priorityA');
+  addChallengeProgress(s, 'bossDmg', dmgGain);
   if (s.habitChecks + s.todoChecks >= 25) unlockTrophy(s, 'focus-adept');
   syncDailyQuestBoard(s);
 
@@ -1160,6 +1356,89 @@ export function completeHabit(
   };
 }
 
+export function ensureRaidBossWeek(
+  s: HeroSave,
+  targetDay = today()
+): { vanished: boolean; prevBossName?: string; nextBossName?: string } {
+  const wk = getIsoWeekKey(targetDay);
+  if (!s.bossWeekKey) {
+    s.bossWeekKey = wk;
+    return { vanished: false };
+  }
+  if (s.bossWeekKey === wk) {
+    return { vanished: false };
+  }
+
+  const prevBoss = getCurrentBossDef(s);
+  const vanished = s.bossHp > 0;
+  s.bossRotationIndex = (s.bossRotationIndex ?? s.bossWins ?? 0) + 1;
+  s.bossBonusMaxHp = 0;
+  s.bossEnrageCount = 0;
+  s.bossHealedTotal = 0;
+  const nextBoss = getCurrentBossDef(s);
+  s.bossHp = getCurrentBossMaxHp(s);
+  s.bossWeekKey = wk;
+
+  if (vanished) {
+    s.combatLog.unshift({
+      id: uid(),
+      day: targetDay,
+      text: `${prevBoss.name} vanished as the week ended! ${nextBoss.name} takes the field.`,
+      type: 'hurt',
+    });
+    s.combatLog = s.combatLog.slice(0, 50);
+    addLog(s, `${prevBoss.name} vanished undefeated — new weekly boss: ${nextBoss.name}`);
+  }
+  return { vanished, prevBossName: prevBoss.name, nextBossName: nextBoss.name };
+}
+
+export function applyBossPunishment(
+  s: HeroSave,
+  amount: number,
+  reason: string,
+  day = today()
+): { healedAmount: number; fortifiedAmount: number; bossName: string } {
+  const boss = getCurrentBossDef(s);
+  const maxBefore = getCurrentBossMaxHp(s);
+  let healedAmount = 0;
+  let fortifiedAmount = 0;
+
+  if (s.bossHp < maxBefore) {
+    healedAmount = Math.min(amount, maxBefore - s.bossHp);
+    s.bossHp += healedAmount;
+    s.bossHealedTotal = (s.bossHealedTotal || 0) + healedAmount;
+    const overflow = amount - healedAmount;
+    if (overflow > 0) {
+      fortifiedAmount = overflow;
+      s.bossBonusMaxHp = (s.bossBonusMaxHp || 0) + overflow;
+      s.bossHp += overflow;
+      s.bossEnrageCount = (s.bossEnrageCount || 0) + 1;
+    }
+  } else {
+    fortifiedAmount = amount;
+    s.bossBonusMaxHp = (s.bossBonusMaxHp || 0) + amount;
+    s.bossHp += amount;
+    s.bossEnrageCount = (s.bossEnrageCount || 0) + 1;
+  }
+
+  const msg =
+    healedAmount > 0 && fortifiedAmount > 0
+      ? `${boss.name} healed +${healedAmount} HP & fortified +${fortifiedAmount} Max HP (${reason})`
+      : healedAmount > 0
+        ? `${boss.name} regenerated +${healedAmount} HP (${reason})`
+        : `${boss.name} grew stronger: +${fortifiedAmount} Max HP (${reason})`;
+
+  s.combatLog.unshift({
+    id: uid(),
+    day,
+    text: msg,
+    type: 'heal',
+  });
+  s.combatLog = s.combatLog.slice(0, 50);
+
+  return { healedAmount, fortifiedAmount, bossName: boss.name };
+}
+
 export function recordSlip(s: HeroSave, id: string): boolean {
   const h = s.habits.find((x) => x.id === id);
   const d = today();
@@ -1169,7 +1448,11 @@ export function recordSlip(s: HeroSave, id: string): boolean {
   h.streak = 0;
   s.hp = Math.max(0, s.hp - penalty);
   ensureDailyRecord(s, d).hpLost += penalty;
-  addLog(s, `A slip on ${h.title} (−${penalty} HP). Tomorrow is a fresh chance.`);
+  const pun = applyBossPunishment(s, 18, h.title, d);
+  addLog(
+    s,
+    `A slip on ${h.title} (−${penalty} HP). ${pun.bossName} ${pun.healedAmount > 0 ? `+${pun.healedAmount} HP` : `+${pun.fortifiedAmount} Max HP`}.`
+  );
   return true;
 }
 
@@ -1308,6 +1591,8 @@ export function completeTodo(
     `${t.title} (${priority}) finished · +${xpGain} XP +${goldGain} Gold`
   );
   addChallengeProgress(s, 'todo');
+  if (priority === 'A') addChallengeProgress(s, 'priorityA');
+  addChallengeProgress(s, 'bossDmg', dmgGain);
   if (s.habitChecks + s.todoChecks >= 25) unlockTrophy(s, 'focus-adept');
   syncDailyQuestBoard(s);
 
@@ -1418,6 +1703,7 @@ export function exploreRegion(
       region.rewardGold,
       `Explored ${region.name}! +${region.rewardXp} XP +${region.rewardGold} Gold${region.rewardEgg ? ' +1 Egg' : ''}`
     );
+    addChallengeProgress(s, 'explore', 1);
     return {
       ok: true,
       msg: `Explored ${region.name}: +${region.rewardXp} XP · +${region.rewardGold} Gold${region.rewardEgg ? ' · +1 Egg!' : ''}`,
@@ -1545,6 +1831,7 @@ export function exploreRegion(
     };
   }
 
+  addChallengeProgress(s, 'explore', 1);
   return {
     ok: true,
     msg: `${encounter.titleEn}: ${encounter.rewardSummary}`,
@@ -1631,6 +1918,9 @@ export function completeFocusSession(
     const res = completeTodo(s, active.questRefId);
     questCompleted = res.ok;
   }
+
+  addChallengeProgress(s, 'focus', active.durationMin);
+  addChallengeProgress(s, 'bossDmg', bossDmg);
 
   const leveledUp = earnRewards(
     s,
@@ -1827,6 +2117,41 @@ export function claimChallenge(s: HeroSave, id: string): { ok: boolean; leveledU
   return { ok: true, leveledUp };
 }
 
+export function joinDailyChallenge(s: HeroSave, id: string): boolean {
+  const dc = syncDailyChallenges(s);
+  const entry = dc.entries.find((e) => e.id === id);
+  const def = DAILY_CHALLENGE_POOL.find((d) => d.id === id);
+  if (!entry || !def || entry.joined) return false;
+  entry.joined = true;
+  earnRewards(s, 0, def.joinGold, `Accepted Daily Challenge: ${def.name} · +${def.joinGold} Gold`);
+  return true;
+}
+
+export function claimDailyChallenge(
+  s: HeroSave,
+  id: string
+): { ok: boolean; leveledUp: boolean; bonusTreats: number } {
+  const dc = syncDailyChallenges(s);
+  const entry = dc.entries.find((e) => e.id === id);
+  const def = DAILY_CHALLENGE_POOL.find((d) => d.id === id);
+  if (!entry || !def || !entry.done || entry.claimed) {
+    return { ok: false, leveledUp: false, bonusTreats: 0 };
+  }
+  entry.claimed = true;
+  s.dailyChallengesCompletedCount = (s.dailyChallengesCompletedCount || 0) + 1;
+  const bonusTreats = def.bonusTreats || 0;
+  if (bonusTreats > 0) {
+    s.petFood += bonusTreats;
+  }
+  const leveledUp = earnRewards(
+    s,
+    def.completionXP,
+    def.completionGold,
+    `Daily Challenge Complete: ${def.name} · +${def.completionXP} XP +${def.completionGold}G${bonusTreats > 0 ? ` +${bonusTreats} Treats` : ''}`
+  );
+  return { ok: true, leveledUp, bonusTreats };
+}
+
 export function getPetStageLabel(level: number, lang?: AppLanguage): string {
   if (level >= 10) return lang === 'de' ? 'Erhaben' : 'Ascended';
   if (level >= 5) return lang === 'de' ? 'Erwacht' : 'Awakened';
@@ -1983,8 +2308,8 @@ export function claimOnboardingWishPet(
   return { ok: true, pet: wishPet, leveledUp };
 }
 
-export function getDailyDealGear(d = today()) {
-  const pool = ITEMS.filter((g) => !g.seasonal && g.cost > 0);
+export function getDailyDealGear(d = today(), cls?: ClassName) {
+  const pool = ITEMS.filter((g) => !g.seasonal && g.cost > 0 && (!cls || isGearAllowedForClass(g, cls)));
   let hash = 0;
   for (let i = 0; i < d.length; i++) {
     hash = (hash * 31 + d.charCodeAt(i)) >>> 0;
@@ -2001,7 +2326,7 @@ export function getMarketItemPrice(
   if (!item) {
     return { finalCost: 0, baseCost: 0, isDailyDeal: false, hasMerchantDiscount: false };
   }
-  const dailyDeal = getDailyDealGear(d);
+  const dailyDeal = getDailyDealGear(d, s.className);
   const isDailyDeal = !item.seasonal && dailyDeal.id === item.id;
   const dealPrice = isDailyDeal ? Math.max(1, Math.round(item.cost * 0.75)) : item.cost;
   const finalCost = getDiscountedCost(s, dealPrice);
@@ -2016,7 +2341,7 @@ export function getMarketItemPrice(
 
 export function getMerlinMarketQuote(s: HeroSave, lang: AppLanguage = 'en'): string {
   const heroMaxHp = maxHp(s.level);
-  const currentBoss = getBossForWins(s.bossWins);
+  const currentBoss = getCurrentBossDef(s);
   const isDe = lang === 'de';
 
   if (s.hp <= Math.floor(heroMaxHp * 0.4)) {
@@ -2049,10 +2374,40 @@ export function getMerlinMarketQuote(s: HeroSave, lang: AppLanguage = 'en'): str
     : `Welcome to my stall, ${s.name}. Today’s pinned Daily Deal is 25% off!`;
 }
 
+export function ensureValidClassWeapon(s: HeroSave): void {
+  const starterId = getStarterWeaponId(s.className);
+  if (!s.owned.includes(starterId)) {
+    s.owned.unshift(starterId);
+  }
+  const eqWeapon = s.equipped.Weapon ? ITEMS.find((x) => x.id === s.equipped.Weapon) : undefined;
+  if (!eqWeapon || !isGearAllowedForClass(eqWeapon, s.className)) {
+    const allowedOwned = ITEMS.filter(
+      (x) => x.slot === 'Weapon' && s.owned.includes(x.id) && isGearAllowedForClass(x, s.className)
+    ).sort((a, b) => b.cost - a.cost);
+    s.equipped.Weapon = allowedOwned[0]?.id || starterId;
+  }
+  const cosWeapon = s.costume.Weapon ? ITEMS.find((x) => x.id === s.costume.Weapon) : undefined;
+  if (cosWeapon && !isGearAllowedForClass(cosWeapon, s.className)) {
+    delete s.costume.Weapon;
+  }
+}
+
+export function switchHeroClass(s: HeroSave, cls: ClassName): void {
+  s.classProgress[s.className] = Math.max(s.classProgress[s.className] || 1, s.level);
+  s.className = cls;
+  ensureValidClassWeapon(s);
+  addLog(s, `Switched class to ${cls}`);
+}
+
+export function setTodoResetMode(s: HeroSave, mode: TodoResetMode): void {
+  s.todoResetMode = mode;
+}
+
 export function buyItem(s: HeroSave, id: string): boolean {
   const i = ITEMS.find((x) => x.id === id);
   if (!i || s.owned.includes(id)) return false;
   if (i.seasonal && i.seasonal !== getActiveSeason()) return false;
+  if (!isGearAllowedForClass(i, s.className)) return false;
   const { finalCost } = getMarketItemPrice(s, id);
   if (s.gold < finalCost) return false;
   s.gold -= finalCost;
@@ -2066,6 +2421,7 @@ export function buyItem(s: HeroSave, id: string): boolean {
 export function equipGear(s: HeroSave, id: string, cosmetic = false): boolean {
   const item = ITEMS.find((x) => x.id === id);
   if (!item || !s.owned.includes(id)) return false;
+  if (!isGearAllowedForClass(item, s.className)) return false;
   if (cosmetic) {
     s.costume[item.slot] = id;
   } else {
@@ -2132,9 +2488,14 @@ export interface DayResolutionSummary {
   bossDefeated: string | null;
   bossNameBefore: string;
   bossWinsBefore: number;
+  bossRotationBefore: number;
   bossHpBefore: number;
   bossHpAfter: number;
   bossMaxHpBefore: number;
+  bossHealedAmount: number;
+  bossFortifiedAmount: number;
+  bossVanished: string | null;
+  todosResetCount: number;
   milestoneChestLoot: string | null;
   leveledUp: boolean;
   fainted: boolean;
@@ -2146,9 +2507,10 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
   if (elapsed <= 0) return null;
 
   const bossWinsBefore = s.bossWins;
-  const bossNameBefore = getBossForWins(bossWinsBefore).name;
+  const bossRotationBefore = s.bossRotationIndex ?? bossWinsBefore;
+  const bossNameBefore = getCurrentBossDef(s).name;
   const bossHpBefore = s.bossHp;
-  const bossMaxHpBefore = getBossMaxHp(bossWinsBefore);
+  const bossMaxHpBefore = getCurrentBossMaxHp(s);
 
   const clamped = Math.min(elapsed, 366);
   const st = calcStats(s);
@@ -2160,6 +2522,9 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
   let cleanBonusGold = 0;
   let cleanXpEarned = 0;
   let bossDefeated: string | null = null;
+  let bossHealedAmount = 0;
+  let bossFortifiedAmount = 0;
+  let bossVanished: string | null = null;
   let milestoneChestLoot: string | null = null;
   let leveledUp = false;
 
@@ -2222,9 +2587,13 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
         type: 'hit',
       });
       if (s.bossHp === 0) {
-        const vanquished = getBossForWins(s.bossWins);
+        const vanquished = getCurrentBossDef(s);
         bossDefeated = vanquished.name;
         s.bossWins++;
+        s.bossRotationIndex = (s.bossRotationIndex ?? (s.bossWins - 1)) + 1;
+        s.bossBonusMaxHp = 0;
+        s.bossEnrageCount = 0;
+        s.bossHealedTotal = 0;
         s.eggs++;
         unlockTrophy(s, 'boss-slayer');
         if (s.guild.name) s.guild.xp += 45;
@@ -2235,7 +2604,9 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
 
         // Boss Milestone Chest every 3rd victory
         if (s.bossWins % 3 === 0) {
-          const unownedGear = ITEMS.filter((g) => !g.seasonal && g.cost > 0 && !s.owned.includes(g.id));
+          const unownedGear = ITEMS.filter(
+            (g) => !g.seasonal && g.cost > 0 && !s.owned.includes(g.id) && isGearAllowedForClass(g, s.className)
+          );
           if (unownedGear.length > 0) {
             const picked = unownedGear[Math.floor(Math.random() * unownedGear.length)];
             s.owned.push(picked.id);
@@ -2256,8 +2627,8 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
           });
         }
 
-        const nextBoss = getBossForWins(s.bossWins);
-        s.bossHp = getBossMaxHp(s.bossWins);
+        const nextBoss = getCurrentBossDef(s);
+        s.bossHp = getCurrentBossMaxHp(s);
         s.combatLog.unshift({
           id: uid(),
           day,
@@ -2274,8 +2645,38 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
         text: `Missed ${missed.length} quest(s): ${defend} HP lost`,
         type: 'hurt',
       });
+      const pun = applyBossPunishment(s, missed.length * 15, `${missed.length} unfinished habit(s)`, day);
+      bossHealedAmount += pun.healedAmount;
+      bossFortifiedAmount += pun.fortifiedAmount;
     }
     s.combatLog = s.combatLog.slice(0, 50);
+  }
+
+  // Daily To-Do Reset
+  let todosResetCount = 0;
+  const resetMode = s.todoResetMode || 'clear-done';
+  if (resetMode === 'clear-all') {
+    todosResetCount = s.todos.length;
+    s.todos = [];
+  } else if (resetMode === 'uncheck-all') {
+    for (const t of s.todos) {
+      if (t.done) {
+        t.done = false;
+        todosResetCount++;
+      }
+    }
+  } else {
+    const beforeCount = s.todos.length;
+    s.todos = s.todos.filter((t) => !t.done);
+    todosResetCount = beforeCount - s.todos.length;
+  }
+  if (todosResetCount > 0) {
+    addLog(s, `Daily To-Do reset: ${todosResetCount} task(s) refreshed for the new day.`);
+  }
+
+  const weekRollover = ensureRaidBossWeek(s, targetDay);
+  if (weekRollover.vanished && weekRollover.prevBossName) {
+    bossVanished = weekRollover.prevBossName;
   }
 
   const bossHpAfter = bossDefeated ? 0 : s.bossHp;
@@ -2283,6 +2684,7 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
   s.damageQueued = 0;
   s.lastDay = targetDay;
   syncDailyQuestBoard(s);
+  syncDailyChallenges(s, targetDay);
   ensureWeeklyBoss(s);
 
   let fainted = false;
@@ -2310,9 +2712,14 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
     bossDefeated,
     bossNameBefore,
     bossWinsBefore,
+    bossRotationBefore,
     bossHpBefore,
     bossHpAfter,
     bossMaxHpBefore,
+    bossHealedAmount,
+    bossFortifiedAmount,
+    bossVanished,
+    todosResetCount,
     milestoneChestLoot,
     leveledUp,
     fainted,
@@ -2353,7 +2760,9 @@ export function buyQuestItemWithDetail(s: HeroSave, id: string): { ok: boolean; 
   consumeShopDiscount(s);
 
   if (id === 'mystery-chest') {
-    const pool = ITEMS.filter((g) => !g.seasonal && g.cost > 0 && !s.owned.includes(g.id));
+    const pool = ITEMS.filter(
+      (g) => !g.seasonal && g.cost > 0 && !s.owned.includes(g.id) && isGearAllowedForClass(g, s.className)
+    );
     if (pool.length > 0) {
       const picked = pool[Math.floor(Math.random() * pool.length)];
       s.owned.push(picked.id);

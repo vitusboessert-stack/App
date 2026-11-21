@@ -33,6 +33,7 @@ import {
   CLASS_GLYPHS,
   CLASS_SKILLS,
   COSMETICS,
+  DAILY_CHALLENGE_POOL,
   EQUIP_SLOTS,
   getActiveSeason,
   getPetRarityStyle,
@@ -40,6 +41,7 @@ import {
   PETS,
   QUEST_SHOP,
   WORLD_REGIONS,
+  type AchievementTier,
   type AppLanguage,
   type EquipSlot,
   type HeroSave,
@@ -51,8 +53,9 @@ import {
   calcStats,
   formatPetPerkTags,
   getActivePet,
-  getBossForWins,
-  getBossMaxHp,
+  getBossRemainingDays,
+  getCurrentBossDef,
+  getCurrentBossMaxHp,
   getDailyDealGear,
   getDiscountedCost,
   getHomeBonuses,
@@ -63,9 +66,12 @@ import {
   getPetStageLabel,
   getPetStatBonus,
   getSkillTreeBonuses,
+  isGearAllowedForClass,
   isSunday,
   maxHp,
   maxMp,
+  syncDailyChallenges,
+  today,
   xpNeeded,
   type RegionEncounterResult,
 } from '../engine/game';
@@ -106,11 +112,15 @@ interface RealmViewsProps {
   onOpenResolveDay: () => void;
   onJoinChallenge: (id: string) => void;
   onClaimChallenge: (id: string) => void;
+  onJoinDailyChallenge: (id: string) => void;
+  onClaimDailyChallenge: (id: string) => void;
   onUnlockSkillNode: (nodeId: string) => void;
   onTravelRegion: (regionId: string) => void;
   onExploreRegion: (regionId: string) => RegionEncounterResult | undefined;
   onUpgradeHomeRoom: (roomId: HomeRoomId) => void;
   onBuyHomeFurniture: (id: string) => void;
+  onBuyHomeMasterwork: (id: string) => void;
+  onAscendHome: () => void;
   onRenameHome: (name: string) => void;
   onEvaluateWeeklyBoss: () => void;
   onSaveWeeklyReview: (goals: string[]) => void;
@@ -365,6 +375,8 @@ export function RealmViews(props: RealmViewsProps) {
           save={save}
           onUpgradeRoom={props.onUpgradeHomeRoom}
           onBuyFurniture={props.onBuyHomeFurniture}
+          onBuyMasterwork={props.onBuyHomeMasterwork}
+          onAscendHome={props.onAscendHome}
           onRenameHome={props.onRenameHome}
         />
       )}
@@ -403,7 +415,13 @@ export function RealmViews(props: RealmViewsProps) {
         />
       )}
       {section === 'Challenges' && (
-        <ChallengesSection save={save} onJoin={props.onJoinChallenge} onClaim={props.onClaimChallenge} />
+        <ChallengesSection
+          save={save}
+          onJoin={props.onJoinChallenge}
+          onClaim={props.onClaimChallenge}
+          onJoinDaily={props.onJoinDailyChallenge}
+          onClaimDaily={props.onClaimDailyChallenge}
+        />
       )}
       {section === 'Market' && (
         <MarketSection
@@ -589,6 +607,7 @@ function EquipmentSection({
   onEquipItem: (id: string) => void;
 }) {
   const st = calcStats(save);
+  const de = save.language === 'de';
   const activeMap = save.costumeMode ? save.costume : save.equipped;
 
   return (
@@ -610,7 +629,9 @@ function EquipmentSection({
                 Costume Mode {save.costumeMode ? '(Vanity Active)' : '(Battle Gear Visible)'}
               </p>
               <p className="mt-0.5 text-xs text-[#8e8e93]">
-                Equipped items render directly onto your pixel avatar.
+                {de
+                  ? `Nur ${save.className}-Waffen können ausgerüstet werden.`
+                  : `Equipped items render on your hero · Only ${save.className} weapons can be equipped.`}
               </p>
               <p className="font-mono-num mt-2 text-xs font-semibold text-[#d1d1d6]">
                 STR {st.str} · DEF {st.def} · INT {st.int} · AGI {st.agi}
@@ -665,10 +686,13 @@ function EquipmentSection({
             const item = ITEMS.find((i) => i.id === id);
             if (!item) return null;
             const equippedHere = activeMap[item.slot] === item.id;
+            const classCompatible = isGearAllowedForClass(item, save.className);
             return (
               <div
                 key={item.id}
-                className="flex items-center gap-3.5 rounded-2xl border border-white/[0.07] bg-[#18181b] p-3"
+                className={`flex items-center gap-3.5 rounded-2xl border border-white/[0.07] bg-[#18181b] p-3 ${
+                  classCompatible ? '' : 'opacity-65'
+                }`}
               >
                 <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#111114] p-1">
                   <GearIcon sprite={item.sprite} className="h-full w-full" />
@@ -680,19 +704,26 @@ function EquipmentSection({
                     {Object.entries(item.stats)
                       .map(([k, v]) => `+${v} ${k.toUpperCase()}`)
                       .join(' · ')}
+                    {item.allowedClasses ? ` · ${item.allowedClasses.join('/')}` : ''}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onEquipItem(item.id)}
-                  className={`min-h-[36px] rounded-full px-4 py-1.5 text-xs font-semibold whitespace-nowrap ${
-                    equippedHere
-                      ? 'bg-[#f5f5f7] text-[#111113]'
-                      : 'border border-white/[0.08] bg-[#202024] text-[#f5f5f7] hover:bg-[#2a2a30]'
-                  }`}
-                >
-                  {equippedHere ? 'Equipped' : 'Equip'}
-                </button>
+                {classCompatible ? (
+                  <button
+                    type="button"
+                    onClick={() => onEquipItem(item.id)}
+                    className={`min-h-[36px] rounded-full px-4 py-1.5 text-xs font-semibold whitespace-nowrap ${
+                      equippedHere
+                        ? 'bg-[#f5f5f7] text-[#111113]'
+                        : 'border border-white/[0.08] bg-[#202024] text-[#f5f5f7] hover:bg-[#2a2a30]'
+                    }`}
+                  >
+                    {equippedHere ? 'Equipped' : 'Equip'}
+                  </button>
+                ) : (
+                  <span className="shrink-0 text-xs font-semibold text-[#8e8e93]">
+                    {item.allowedClasses?.join('/')} Only
+                  </span>
+                )}
               </div>
             );
           })}
@@ -1321,21 +1352,31 @@ function BossSection({
   save: HeroSave;
   onOpenResolve: () => void;
 }) {
-  const boss = getBossForWins(save.bossWins);
-  const maxBossHp = getBossMaxHp(save.bossWins);
+  const de = save.language === 'de';
+  const boss = getCurrentBossDef(save);
+  const maxBossHp = getCurrentBossMaxHp(save);
+  const daysLeft = getBossRemainingDays();
+  const rotIdx = save.bossRotationIndex ?? save.bossWins;
 
   return (
     <div className="space-y-4">
-      {/* Simple Raid Boss Card */}
+      {/* Weekly Raid Boss Card */}
       <div className="rounded-2xl border border-white/[0.08] bg-[#18181b] p-6 text-center">
         <p className="text-xs font-semibold uppercase tracking-wider text-[#e3a4a9]">
-          Raid Boss · Encounter {save.bossWins + 1}
+          {de
+            ? `Wochen-Raid · Begegnung ${save.bossWins + 1} · Noch ${daysLeft} Tag${daysLeft === 1 ? '' : 'e'}`
+            : `Weekly Raid · Encounter ${save.bossWins + 1} · ${daysLeft}d left`}
         </p>
         <div className="mx-auto my-4 h-36 max-w-xs">
-          <BossSprite wins={save.bossWins} className="h-full w-full" />
+          <BossSprite wins={rotIdx} art={boss.art} className="h-full w-full" />
         </div>
         <h2 className="text-2xl font-bold tracking-[-0.02em] text-[#f5f5f7]">{boss.name}</h2>
         <p className="mt-1 text-sm text-[#8e8e93]">{boss.subtitle}</p>
+        <p className="mt-1.5 text-xs text-[#8e8e93]">
+          {de
+            ? 'Verschwindet am Montag, falls unbesiegt. Ausrutscher & offene Gewohnheiten heilen oder verstärken ihn!'
+            : 'Vanishes next Monday if undefeated · Slips & missed habits heal or fortify it!'}
+        </p>
 
         <div className="mx-auto mt-5 max-w-md">
           <div className="mb-1.5 flex justify-between text-xs">
@@ -1346,6 +1387,26 @@ function BossSection({
           </div>
           <MeterBar value={save.bossHp} max={maxBossHp} color="bg-gradient-to-r from-[#ff453a] to-[#ff6961]" />
         </div>
+
+        {((save.bossBonusMaxHp || 0) > 0 || (save.bossHealedTotal || 0) > 0) && (
+          <div className="mx-auto mt-4 flex max-w-md flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-xl border border-[#ff453a]/30 bg-[#2a1719] px-3.5 py-2 text-xs text-[#fca5a5]">
+            {(save.bossBonusMaxHp || 0) > 0 && (
+              <span className="font-mono-num font-semibold">
+                {de ? `+${save.bossBonusMaxHp} Max-HP gestärkt` : `+${save.bossBonusMaxHp} Bonus Max HP`}
+              </span>
+            )}
+            {(save.bossHealedTotal || 0) > 0 && (
+              <span className="font-mono-num font-semibold">
+                {de ? `+${save.bossHealedTotal} HP regeneriert` : `+${save.bossHealedTotal} HP regenerated`}
+              </span>
+            )}
+            {(save.bossEnrageCount || 0) > 0 && (
+              <span className="font-mono-num text-[#f87171]">
+                {de ? `(${save.bossEnrageCount}x Wut)` : `(${save.bossEnrageCount}x Enraged)`}
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-3 gap-3">
@@ -1388,8 +1449,16 @@ function BossSection({
                 key={c.id}
                 className="flex items-center gap-3 rounded-xl border border-white/[0.07] bg-[#18181b] p-3.5"
               >
-                <span className="text-base font-bold text-[#e8b84b]">
-                  {c.type === 'victory' ? '✦' : c.type === 'hurt' ? '−' : '⚔'}
+                <span
+                  className={`text-base font-bold ${
+                    c.type === 'victory'
+                      ? 'text-[#30d158]'
+                      : c.type === 'heal' || c.type === 'hurt'
+                        ? 'text-[#ff6961]'
+                        : 'text-[#e8b84b]'
+                  }`}
+                >
+                  {c.type === 'victory' ? '✦' : c.type === 'heal' ? '+' : c.type === 'hurt' ? '−' : '⚔'}
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-[#f5f5f7]">{c.text}</p>
@@ -1412,90 +1481,198 @@ function ChallengesSection({
   save,
   onJoin,
   onClaim,
+  onJoinDaily,
+  onClaimDaily,
 }: {
   save: HeroSave;
   onJoin: (id: string) => void;
   onClaim: (id: string) => void;
+  onJoinDaily: (id: string) => void;
+  onClaimDaily: (id: string) => void;
 }) {
-  return (
-    <div className="space-y-4">
-      <p className="text-sm text-[#8e8e93]">
-        Join any challenge for a 20 Gold bonus and earn its signature badge upon completion.
-      </p>
-      {CHALLENGES.map((c) => {
-        const st = save.challenges[c.id];
-        const progress = st?.progress || 0;
-        const badgeCompleted = Boolean(st?.done || st?.claimed);
-        return (
-          <div key={c.id} className="rounded-2xl border border-white/[0.07] bg-[#18181b] p-5">
-            <div className="flex items-start gap-4">
-              <div
-                className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl border bg-[#111114] p-1.5"
-                style={{
-                  borderColor: badgeCompleted ? `${c.color}66` : 'rgba(255,255,255,0.08)',
-                }}
-              >
-                <ChallengeBadgeIcon
-                  id={c.id as ChallengeBadgeId}
-                  completed={badgeCompleted}
-                  className="h-12 w-12"
-                />
-              </div>
+  const de = save.language === 'de';
+  const dailyState = syncDailyChallenges(save);
 
-              <div className="min-w-0 flex-1">
+  return (
+    <div className="space-y-6">
+      {/* Daily Rotating Challenges */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
+          <div>
+            <h2 className="text-base font-semibold text-[#f5f5f7]">
+              {de ? 'Tägliche Herausforderungen' : "Today's Daily Challenges"}
+            </h2>
+            <p className="text-xs text-[#8e8e93]">
+              {de
+                ? 'Jeden Tag 3 neue Quests · Jederzeit annehmen & heute abschließen'
+                : '3 fresh challenges every day · Join & complete before midnight'}
+            </p>
+          </div>
+          <span className="font-mono-num text-xs font-semibold text-[#8e8e93]">
+            {save.dailyChallengesCompletedCount || 0} {de ? 'abgeschlossen' : 'completed'}
+          </span>
+        </div>
+
+        <div className="space-y-2.5">
+          {dailyState.entries.map((entry) => {
+            const def = DAILY_CHALLENGE_POOL.find((d) => d.id === entry.id);
+            if (!def) return null;
+            return (
+              <div key={def.id} className="rounded-2xl border border-white/[0.08] bg-[#18181b] p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <h3 className="text-base font-semibold text-[#f5f5f7]">{c.name}</h3>
-                    <p
-                      className="text-[11px] font-semibold uppercase tracking-wider"
-                      style={{ color: c.color }}
-                    >
-                      Badge · {c.badgeName}
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: def.color }}
+                        aria-hidden="true"
+                      />
+                      <h3 className="text-sm font-semibold text-[#f5f5f7]">
+                        {de ? def.nameDe : def.name}
+                      </h3>
+                    </div>
+                    <p className="mt-1 text-xs text-[#8e8e93]">
+                      {de ? def.descDe : def.desc}
                     </p>
                   </div>
                   <span className="font-mono-num text-xs font-semibold text-[#e8b84b]">
-                    +{c.completionXP} XP · +{c.completionGold} Gold
+                    +{def.completionXP} XP · +{def.completionGold}G
+                    {def.bonusTreats ? ` · +${def.bonusTreats} Treats` : ''}
                   </span>
                 </div>
-                <p className="mt-1.5 text-xs text-[#8e8e93]">{c.desc}</p>
+
+                <div className="my-3">
+                  <MeterBar
+                    value={entry.progress}
+                    max={def.target}
+                    color="bg-gradient-to-r from-[#d49b2a] to-[#f5c249]"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-3">
+                  <span className="font-mono-num text-xs text-[#8e8e93]">
+                    {entry.progress} / {def.target}
+                  </span>
+                  {!entry.joined ? (
+                    <button
+                      type="button"
+                      onClick={() => onJoinDaily(def.id)}
+                      className="min-h-[38px] rounded-full bg-[#f5f5f7] px-4 py-1.5 text-xs font-semibold text-[#111113] hover:bg-white"
+                    >
+                      {de ? `Annehmen +${def.joinGold}G` : `Join +${def.joinGold}G`}
+                    </button>
+                  ) : entry.claimed ? (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#30d158]">
+                      <Check className="h-3.5 w-3.5" />
+                      {de ? 'Eingelöst' : 'Claimed'}
+                    </span>
+                  ) : entry.done ? (
+                    <button
+                      type="button"
+                      onClick={() => onClaimDaily(def.id)}
+                      className="min-h-[38px] rounded-full bg-[#30d158] px-4 py-1.5 text-xs font-semibold text-[#092110] hover:bg-[#4cd96e]"
+                    >
+                      {de ? 'Belohnung abholen' : 'Claim Reward'}
+                    </button>
+                  ) : (
+                    <span className="text-xs font-semibold text-[#8e8e93]">
+                      {de ? 'Läuft…' : 'In Progress'}
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Lifetime Realm Mastery Challenges */}
+      <div className="space-y-3">
+        <div className="px-1">
+          <h2 className="text-base font-semibold text-[#f5f5f7]">
+            {de ? 'Reichs-Meisterungs-Challenges' : 'Realm Mastery Challenges'}
+          </h2>
+          <p className="text-xs text-[#8e8e93]">
+            {de
+              ? 'Tritt langfristigen Herausforderungen für +20 Gold bei und verdiene das Siegel-Abzeichen.'
+              : 'Join any long-term challenge for +20 Gold and earn its signature badge upon completion.'}
+          </p>
+        </div>
+        {CHALLENGES.map((c) => {
+          const st = save.challenges[c.id];
+          const progress = st?.progress || 0;
+          const badgeCompleted = Boolean(st?.done || st?.claimed);
+          return (
+            <div key={c.id} className="rounded-2xl border border-white/[0.07] bg-[#18181b] p-5">
+              <div className="flex items-start gap-4">
+                <div
+                  className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl border bg-[#111114] p-1.5"
+                  style={{
+                    borderColor: badgeCompleted ? `${c.color}66` : 'rgba(255,255,255,0.08)',
+                  }}
+                >
+                  <ChallengeBadgeIcon
+                    id={c.id as ChallengeBadgeId}
+                    completed={badgeCompleted}
+                    className="h-12 w-12"
+                  />
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <h3 className="text-base font-semibold text-[#f5f5f7]">{c.name}</h3>
+                      <p
+                        className="text-[11px] font-semibold uppercase tracking-wider"
+                        style={{ color: c.color }}
+                      >
+                        Badge · {c.badgeName}
+                      </p>
+                    </div>
+                    <span className="font-mono-num text-xs font-semibold text-[#e8b84b]">
+                      +{c.completionXP} XP · +{c.completionGold} Gold
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-xs text-[#8e8e93]">{c.desc}</p>
+                </div>
+              </div>
+
+              <div className="my-3.5">
+                <MeterBar value={progress} max={c.target} color="bg-gradient-to-r from-[#d49b2a] to-[#f5c249]" />
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-mono-num text-xs text-[#8e8e93]">
+                  {progress} / {c.target}
+                </span>
+                {!st ? (
+                  <button
+                    type="button"
+                    onClick={() => onJoin(c.id)}
+                    className="min-h-[38px] rounded-full bg-[#f5f5f7] px-4 py-1.5 text-xs font-semibold text-[#111113] hover:bg-white"
+                  >
+                    Join +20 Gold
+                  </button>
+                ) : st.claimed ? (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#30d158]">
+                    <Check className="h-3.5 w-3.5" />
+                    Badge Earned · Claimed
+                  </span>
+                ) : st.done ? (
+                  <button
+                    type="button"
+                    onClick={() => onClaim(c.id)}
+                    className="min-h-[38px] rounded-full bg-[#30d158] px-4 py-1.5 text-xs font-semibold text-[#092110] hover:bg-[#4cd96e]"
+                  >
+                    Claim Badge &amp; Reward
+                  </button>
+                ) : (
+                  <span className="text-xs font-semibold text-[#8e8e93]">In Progress</span>
+                )}
               </div>
             </div>
-
-            <div className="my-3.5">
-              <MeterBar value={progress} max={c.target} color="bg-gradient-to-r from-[#d49b2a] to-[#f5c249]" />
-            </div>
-            <div className="flex items-center justify-between gap-3">
-              <span className="font-mono-num text-xs text-[#8e8e93]">
-                {progress} / {c.target}
-              </span>
-              {!st ? (
-                <button
-                  type="button"
-                  onClick={() => onJoin(c.id)}
-                  className="min-h-[36px] rounded-full bg-[#f5f5f7] px-4 py-1.5 text-xs font-semibold text-[#111113] hover:bg-white"
-                >
-                  Join +20 Gold
-                </button>
-              ) : st.claimed ? (
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#30d158]">
-                  <Check className="h-3.5 w-3.5" />
-                  Badge Earned · Claimed
-                </span>
-              ) : st.done ? (
-                <button
-                  type="button"
-                  onClick={() => onClaim(c.id)}
-                  className="min-h-[36px] rounded-full bg-[#30d158] px-4 py-1.5 text-xs font-semibold text-[#092110] hover:bg-[#4cd96e]"
-                >
-                  Claim Badge &amp; Reward
-                </button>
-              ) : (
-                <span className="text-xs font-semibold text-[#8e8e93]">In Progress</span>
-              )}
-            </div>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -1531,9 +1708,10 @@ function MarketSection({
   const [categoryFilter, setCategoryFilter] = useState<MarketFilter>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [hideOwned, setHideOwned] = useState(false);
+  const [classOnly, setClassOnly] = useState(true);
 
   const lang = save.language || 'en';
-  const dailyDeal = getDailyDealGear();
+  const dailyDeal = getDailyDealGear(today(), save.className);
   const dailyDealPrice = getMarketItemPrice(save, dailyDeal.id);
   const dailyDealOwned = save.owned.includes(dailyDeal.id);
   const dailyDealEquipped = save.equipped[dailyDeal.slot] === dailyDeal.id;
@@ -1568,12 +1746,14 @@ function MarketSection({
     if (item.seasonal) return false;
     if (categoryFilter !== 'All' && !isSlotFilter) return false;
     if (isSlotFilter && item.slot !== categoryFilter) return false;
+    if (classOnly && !isGearAllowedForClass(item, save.className)) return false;
     if (hideOwned && save.owned.includes(item.id)) return false;
     if (!normalizedQuery) return true;
     return (
       item.name.toLowerCase().includes(normalizedQuery) ||
       item.slot.toLowerCase().includes(normalizedQuery) ||
-      item.rarity.toLowerCase().includes(normalizedQuery)
+      item.rarity.toLowerCase().includes(normalizedQuery) ||
+      (item.allowedClasses ? item.allowedClasses.join(' ').toLowerCase().includes(normalizedQuery) : false)
     );
   });
 
@@ -1581,6 +1761,7 @@ function MarketSection({
     if (item.seasonal !== activeSeason) return false;
     if (categoryFilter !== 'All' && categoryFilter !== 'Seasonal' && !isSlotFilter) return false;
     if (isSlotFilter && item.slot !== categoryFilter) return false;
+    if (classOnly && !isGearAllowedForClass(item, save.className)) return false;
     if (hideOwned && save.owned.includes(item.id)) return false;
     if (!normalizedQuery) return true;
     return (
@@ -1876,7 +2057,18 @@ function MarketSection({
             />
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setClassOnly((v) => !v)}
+              className={`min-h-[36px] rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
+                classOnly
+                  ? 'bg-[#30d158] text-[#092110]'
+                  : 'border border-white/[0.08] bg-[#202024] text-[#8e8e93] hover:text-[#f5f5f7]'
+              }`}
+            >
+              {classOnly ? `${save.className} Only` : 'All Classes'}
+            </button>
             <button
               type="button"
               onClick={() => setHideOwned((v) => !v)}
@@ -1963,12 +2155,13 @@ function MarketSection({
                 const owned = save.owned.includes(item.id);
                 const equipped = save.equipped[item.slot] === item.id;
                 const price = getMarketItemPrice(save, item.id);
+                const allowed = isGearAllowedForClass(item, save.className);
                 return (
                   <div
                     key={item.id}
                     className={`flex items-center gap-3.5 rounded-2xl border bg-[#18181b] p-3.5 ${
                       price.isDailyDeal && !owned ? 'border-[#a78bfa]/40' : 'border-white/[0.07]'
-                    }`}
+                    } ${allowed ? '' : 'opacity-70'}`}
                   >
                     <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[#111114] p-1">
                       <GearIcon sprite={item.sprite} className="h-full w-full" />
@@ -1984,6 +2177,7 @@ function MarketSection({
                       </div>
                       <p className="font-mono-num truncate text-xs text-[#8e8e93]">
                         {item.slot} · {item.rarity}
+                        {item.allowedClasses ? ` · ${item.allowedClasses.join('/')}` : ''}
                       </p>
                       <p className="font-mono-num mt-0.5 truncate text-[11px] text-[#30d158]">
                         {Object.entries(item.stats)
@@ -1991,7 +2185,11 @@ function MarketSection({
                           .join(' · ')}
                       </p>
                     </div>
-                    {owned ? (
+                    {!allowed ? (
+                      <span className="shrink-0 rounded-full border border-white/[0.08] bg-[#202024] px-3 py-1.5 text-[11px] font-semibold text-[#8e8e93]">
+                        {item.allowedClasses?.join('/')} Only
+                      </span>
+                    ) : owned ? (
                       <button
                         type="button"
                         onClick={() => onEquipItem(item.id)}
@@ -2116,8 +2314,14 @@ function MarketSection({
                   const owned = save.owned.includes(item.id);
                   const equipped = save.equipped[item.slot] === item.id;
                   const cost = getDiscountedCost(save, item.cost);
+                  const allowed = isGearAllowedForClass(item, save.className);
                   return (
-                    <div key={item.id} className="flex items-center gap-3.5 rounded-2xl border border-white/[0.07] bg-[#18181b] p-3.5">
+                    <div
+                      key={item.id}
+                      className={`flex items-center gap-3.5 rounded-2xl border border-white/[0.07] bg-[#18181b] p-3.5 ${
+                        allowed ? '' : 'opacity-70'
+                      }`}
+                    >
                       <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[#111114] p-1">
                         <GearIcon sprite={item.sprite} className="h-full w-full" />
                       </div>
@@ -2125,6 +2329,7 @@ function MarketSection({
                         <p className="truncate text-sm font-semibold text-[#f5f5f7]">{item.name}</p>
                         <p className="font-mono-num truncate text-xs text-[#8e8e93]">
                           {item.slot} · Seasonal
+                          {item.allowedClasses ? ` · ${item.allowedClasses.join('/')}` : ''}
                         </p>
                         <p className="font-mono-num mt-0.5 truncate text-[11px] text-[#30d158]">
                           {Object.entries(item.stats)
@@ -2132,7 +2337,11 @@ function MarketSection({
                             .join(' · ')}
                         </p>
                       </div>
-                      {owned ? (
+                      {!allowed ? (
+                        <span className="shrink-0 rounded-full border border-white/[0.08] bg-[#202024] px-3 py-1.5 text-[11px] font-semibold text-[#8e8e93]">
+                          {item.allowedClasses?.join('/')} Only
+                        </span>
+                      ) : owned ? (
                         <button
                           type="button"
                           onClick={() => onEquipItem(item.id)}
@@ -2249,7 +2458,16 @@ function MarketSection({
   );
 }
 
+const TIER_COLORS: Record<AchievementTier, string> = {
+  Basic: '#a1a1aa',
+  Rare: '#60a5fa',
+  Epic: '#c084fc',
+  Legendary: '#fb923c',
+};
+
 function AchievementsSection({ save }: { save: HeroSave }) {
+  const [tierFilter, setTierFilter] = useState<'All' | AchievementTier>('All');
+  const de = save.language === 'de';
   const onboarding = getOnboardingTasks(save);
   const onboardingBadgeMap: Record<string, { badge: AchievementBadgeId; doneText: string; todoText: string }> = {
     'create-task': {
@@ -2281,84 +2499,263 @@ function AchievementsSection({ save }: { save: HeroSave }) {
   const onboardingDoneCount = onboarding.filter((t) => t.done).length;
 
   const maxStreak = save.habits.reduce((m, h) => Math.max(m, h.streak || 0), 0);
-  const basicList: {
+  const roomLevelsSum = Object.values(save.home.rooms).reduce((a, b) => a + b, 0);
+  const exploredRegionsCount = save.world?.exploredRegions?.length || 1;
+  const focusMin = save.focus?.totalMinutes || 0;
+  const skillNodesCount = save.skillTree?.unlockedNodes?.length || 0;
+  const dailyDone = save.dailyChallengesCompletedCount || 0;
+  const lifetimeChallengesClaimed = Object.values(save.challenges).filter((c) => c.claimed).length;
+  const equippedCount = Object.keys(save.equipped).length;
+  const masterworksCount = save.home.masterworks?.length || 0;
+  const maxPetLevel = save.pets.reduce((m, p) => Math.max(m, p.level || 1), 0);
+
+  const tieredList: {
     id: string;
+    tier: AchievementTier;
     badge: AchievementBadgeId;
     title: string;
     desc: string;
     unlocked: boolean;
   }[] = [
+    // BASIC
     {
-      id: 'streak',
+      id: 'basic-streak-3',
+      tier: 'Basic',
       badge: 'streak',
-      title: `${maxStreak} Streak Achievement${maxStreak === 1 ? '' : 's'}`,
-      desc: `Reached ${maxStreak} / 7 day streak on a habit`,
-      unlocked: maxStreak >= 7,
+      title: de ? 'Erster Funke (3er-Serie)' : 'Spark of Discipline',
+      desc: de ? `Erreiche eine 3-Tage-Serie (${maxStreak} / 3).` : `Reach a 3-day habit streak (${maxStreak} / 3).`,
+      unlocked: maxStreak >= 3,
     },
     {
-      id: 'clean',
+      id: 'basic-clean-3',
+      tier: 'Basic',
       badge: 'clean',
-      title: `${save.cleanDays} Clean Day${save.cleanDays === 1 ? '' : 's'}`,
-      desc: `Completed ${save.cleanDays} / 3 clean day rollovers`,
+      title: de ? 'Klare Tage (3)' : 'Clear Skies',
+      desc: de ? `${save.cleanDays} / 3 Tage ohne Ausrutscher gemeistert.` : `Completed ${save.cleanDays} / 3 clean day rollovers.`,
       unlocked: save.cleanDays >= 3,
     },
     {
-      id: 'boss',
-      badge: 'boss',
-      title: 'Boss Slayer',
-      desc: save.bossWins > 0 ? `Defeated ${save.bossWins} Raid Boss(es).` : 'Defeat your first Raid Boss.',
-      unlocked: save.bossWins > 0,
-    },
-    {
-      id: 'lvl5',
+      id: 'basic-lvl5',
+      tier: 'Basic',
       badge: 'lvl5',
-      title: 'Seasoned Hero',
-      desc: save.level >= 5 ? 'Reached Hero Level 5.' : `Hero Level ${save.level} / 5.`,
+      title: de ? 'Erfahrener Held' : 'Seasoned Hero',
+      desc: save.level >= 5 ? (de ? 'Helden-Level 5 erreicht.' : 'Reached Hero Level 5.') : `Hero Level ${save.level} / 5.`,
       unlocked: save.level >= 5,
     },
     {
-      id: 'lvl10',
+      id: 'basic-pets-2',
+      tier: 'Basic',
+      badge: 'pets',
+      title: de ? 'Gefährten-Sammler' : 'Companion Keeper',
+      desc: de ? `${save.pets.length} / 2 Begleiter gesammelt.` : `Collected ${save.pets.length} / 2 companions.`,
+      unlocked: save.pets.length >= 2,
+    },
+    {
+      id: 'basic-home-1',
+      tier: 'Basic',
+      badge: 'guild',
+      title: de ? 'Erste Renovierung' : 'Sanctuary Builder',
+      desc:
+        roomLevelsSum > 1 || save.home.furniture.length > 0
+          ? de
+            ? `${save.home.houseName} ausgebaut.`
+            : `Upgraded ${save.home.houseName}.`
+          : de
+            ? 'Baue einen Raum oder platziere ein Möbelstück.'
+            : 'Upgrade a room or place furniture in My Home.',
+      unlocked: roomLevelsSum > 1 || save.home.furniture.length > 0,
+    },
+    {
+      id: 'basic-equipped-3',
+      tier: 'Basic',
+      badge: 'equipped',
+      title: de ? 'Gerüsteter Abenteurer' : 'Equipped Adventurer',
+      desc: de ? `${equippedCount} / 3 Ausrüstungsslots belegt.` : `Equipped ${equippedCount} / 3 gear slots.`,
+      unlocked: equippedCount >= 3,
+    },
+
+    // RARE
+    {
+      id: 'rare-streak-7',
+      tier: 'Rare',
+      badge: 'streak',
+      title: de ? 'Wochen-Flamme (7 Tage)' : 'Weeklong Flame',
+      desc: de ? `Erreiche eine 7-Tage-Serie (${maxStreak} / 7).` : `Reach a 7-day habit streak (${maxStreak} / 7).`,
+      unlocked: maxStreak >= 7,
+    },
+    {
+      id: 'rare-boss-1',
+      tier: 'Rare',
+      badge: 'boss',
+      title: de ? 'Boss-Bezwinger' : 'Boss Slayer',
+      desc:
+        save.bossWins > 0
+          ? de
+            ? `${save.bossWins} Raid-Boss(e) besiegt.`
+            : `Defeated ${save.bossWins} Raid Boss(es).`
+          : de
+            ? 'Besiege deinen ersten wöchentlichen Raid-Boss.'
+            : 'Defeat your first Weekly Raid Boss.',
+      unlocked: save.bossWins >= 1,
+    },
+    {
+      id: 'rare-lvl10',
+      tier: 'Rare',
       badge: 'lvl10',
-      title: 'Awakened Class',
-      desc: save.level >= 10 ? 'Unlocked Class Skills at Level 10.' : `Hero Level ${save.level} / 10.`,
+      title: de ? 'Erwachte Klasse' : 'Awakened Class',
+      desc:
+        save.level >= 10
+          ? de
+            ? 'Klassen-Fähigkeiten auf Level 10 freigeschaltet.'
+            : 'Unlocked Class Skills at Level 10.'
+          : `Hero Level ${save.level} / 10.`,
       unlocked: save.level >= 10,
     },
     {
-      id: 'pets',
-      badge: 'pets',
-      title: 'Companion Keeper',
-      desc: `Collected ${save.pets.length} / 3 unique companions.`,
-      unlocked: save.pets.length >= 3,
-    },
-    {
-      id: 'guild',
-      badge: 'guild',
-      title: 'Sanctuary Builder',
-      desc:
-        Object.values(save.home.rooms).reduce((a, b) => a + b, 0) > 1 || save.home.furniture.length > 0
-          ? `Upgraded ${save.home.houseName}.`
-          : 'Upgrade a room or place furniture in My Home.',
-      unlocked:
-        Object.values(save.home.rooms).reduce((a, b) => a + b, 0) > 1 || save.home.furniture.length > 0,
-    },
-    {
-      id: 'challenge',
+      id: 'rare-challenge-1',
+      tier: 'Rare',
       badge: 'challenge',
-      title: 'Challenge Champion',
-      desc: Object.values(save.challenges).some((c) => c.claimed)
-        ? 'Completed and claimed a Realm Challenge.'
-        : 'Finish any Realm Challenge.',
-      unlocked: Object.values(save.challenges).some((c) => c.claimed),
+      title: de ? 'Challenge-Sieger' : 'Challenge Champion',
+      desc:
+        lifetimeChallengesClaimed > 0
+          ? de
+            ? 'Eine Reichs-Challenge abgeschlossen.'
+            : 'Completed and claimed a Realm Challenge.'
+          : de
+            ? 'Schließe eine Reichs-Challenge ab.'
+            : 'Finish any Realm Challenge.',
+      unlocked: lifetimeChallengesClaimed >= 1,
     },
     {
-      id: 'equipped',
+      id: 'rare-daily-3',
+      tier: 'Rare',
+      badge: 'star',
+      title: de ? 'Tages-Herausforderer' : 'Daily Challenger',
+      desc: de ? `${dailyDone} / 3 Tages-Challenges gemeistert.` : `Completed ${dailyDone} / 3 daily challenges.`,
+      unlocked: dailyDone >= 3,
+    },
+    {
+      id: 'rare-map-3',
+      tier: 'Rare',
+      badge: 'map',
+      title: de ? 'Späher des Reichs' : 'Realm Scout',
+      desc: de ? `${exploredRegionsCount} / 3 Regionen erkundet.` : `Explored ${exploredRegionsCount} / 3 world regions.`,
+      unlocked: exploredRegionsCount >= 3,
+    },
+
+    // EPIC
+    {
+      id: 'epic-streak-14',
+      tier: 'Epic',
+      badge: 'streak',
+      title: de ? 'Eiserne Beständigkeit (14T)' : 'Ironclad Rhythm',
+      desc: de ? `Erreiche eine 14-Tage-Serie (${maxStreak} / 14).` : `Reach a 14-day habit streak (${maxStreak} / 14).`,
+      unlocked: maxStreak >= 14,
+    },
+    {
+      id: 'epic-boss-3',
+      tier: 'Epic',
+      badge: 'boss',
+      title: de ? 'Raid-Veteran (3 Siege)' : 'Raid Veteran',
+      desc: de ? `${save.bossWins} / 3 Raid-Bosse besiegt.` : `Defeated ${save.bossWins} / 3 Raid Bosses.`,
+      unlocked: save.bossWins >= 3,
+    },
+    {
+      id: 'epic-focus-120',
+      tier: 'Epic',
+      badge: 'focus',
+      title: de ? 'Tiefer Fokus (120 Min.)' : 'Deep Focus Adept',
+      desc: de ? `${focusMin} / 120 Fokus-Minuten gesammelt.` : `Logged ${focusMin} / 120 Focus minutes.`,
+      unlocked: focusMin >= 120,
+    },
+    {
+      id: 'epic-quests-50',
+      tier: 'Epic',
+      badge: 'gold',
+      title: de ? 'Quests-Meister (50)' : 'Questmaster',
+      desc:
+        de
+          ? `${save.habitChecks + save.todoChecks} / 50 Quests abgeschlossen.`
+          : `Completed ${save.habitChecks + save.todoChecks} / 50 quests.`,
+      unlocked: save.habitChecks + save.todoChecks >= 50,
+    },
+    {
+      id: 'epic-home-15',
+      tier: 'Epic',
+      badge: 'guild',
+      title: de ? 'Baumeister (15 Raum-Stufen)' : 'Manor Architect',
+      desc: de ? `${roomLevelsSum} / 15 Raum-Ausbaustufen erreicht.` : `Reached ${roomLevelsSum} / 15 total room levels.`,
+      unlocked: roomLevelsSum >= 15,
+    },
+    {
+      id: 'epic-pet-5',
+      tier: 'Epic',
+      badge: 'pets',
+      title: de ? 'Gefährten-Flüsterer' : 'Companion Whisperer',
+      desc:
+        de
+          ? `Erreiche Pet-Level 5 (aktuell Lv. ${maxPetLevel}).`
+          : `Train a companion to Lv. 5 (best Lv. ${maxPetLevel}).`,
+      unlocked: maxPetLevel >= 5,
+    },
+
+    // LEGENDARY
+    {
+      id: 'legendary-streak-30',
+      tier: 'Legendary',
+      badge: 'streak',
+      title: de ? 'Unbrechbare Legende (30T)' : 'Unbreakable Legend',
+      desc: de ? `Erreiche eine 30-Tage-Serie (${maxStreak} / 30).` : `Forge a 30-day habit streak (${maxStreak} / 30).`,
+      unlocked: maxStreak >= 30,
+    },
+    {
+      id: 'legendary-boss-7',
+      tier: 'Legendary',
+      badge: 'boss',
+      title: de ? 'Drachentöter des Reichs' : 'Sovereign Bossbreaker',
+      desc: de ? `${save.bossWins} / 7 Raid-Bosse bezwungen.` : `Vanquished ${save.bossWins} / 7 Raid Bosses.`,
+      unlocked: save.bossWins >= 7,
+    },
+    {
+      id: 'legendary-lvl20',
+      tier: 'Legendary',
+      badge: 'lvl10',
+      title: de ? 'Aufstieg des Champions (Lv. 20)' : 'Paragon of Arcana',
+      desc: `Hero Level ${save.level} / 20.`,
+      unlocked: save.level >= 20,
+    },
+    {
+      id: 'legendary-masterwork',
+      tier: 'Legendary',
+      badge: 'master',
+      title: de ? 'Großmeister-Anwesen' : 'Grand Estate Patron',
+      desc:
+        de
+          ? `Errichte mindestens 1 Großwerk (${masterworksCount} / 1).`
+          : `Construct at least 1 Grand Masterwork (${masterworksCount} / 1).`,
+      unlocked: masterworksCount >= 1 || (save.home.ascensionLevel || 0) > 0,
+    },
+    {
+      id: 'legendary-skilltree-8',
+      tier: 'Legendary',
+      badge: 'star',
+      title: de ? 'Weiser des Talentbaums' : 'Skill Tree Savant',
+      desc: de ? `${skillNodesCount} / 8 Talente freigeschaltet.` : `Unlocked ${skillNodesCount} / 8 skill tree nodes.`,
+      unlocked: skillNodesCount >= 8,
+    },
+    {
+      id: 'legendary-arsenal-10',
+      tier: 'Legendary',
       badge: 'equipped',
-      title: 'Equipped Adventurer',
-      desc: `Equipped ${Object.keys(save.equipped).length} / 3 gear slots.`,
-      unlocked: Object.keys(save.equipped).length >= 3,
+      title: de ? 'Relikt-Sammler (10)' : 'Arsenal Legend',
+      desc: de ? `${save.owned.length} / 10 Ausrüstungsteile gesammelt.` : `Collected ${save.owned.length} / 10 gear pieces.`,
+      unlocked: save.owned.length >= 10,
     },
   ];
-  const basicDoneCount = basicList.filter((b) => b.unlocked).length;
+
+  const tiers: AchievementTier[] = ['Basic', 'Rare', 'Epic', 'Legendary'];
+  const totalUnlocked = tieredList.filter((a) => a.unlocked).length;
+  const visibleTiered = tierFilter === 'All' ? tieredList : tieredList.filter((a) => a.tier === tierFilter);
 
   return (
     <div className="space-y-6">
@@ -2367,7 +2764,7 @@ function AchievementsSection({ save }: { save: HeroSave }) {
         <div className="mb-3 flex items-center justify-between px-1">
           <h2 className="text-sm font-semibold text-[#f5f5f7]">Onboarding Achievements</h2>
           <span className="font-mono-num grid h-6 min-w-[24px] place-items-center rounded-full border border-white/[0.08] bg-[#18181b] px-2 text-xs font-semibold text-[#d1d1d6]">
-            {onboardingDoneCount}
+            {onboardingDoneCount} / {onboarding.length}
           </span>
         </div>
         <div className="space-y-2">
@@ -2399,27 +2796,70 @@ function AchievementsSection({ save }: { save: HeroSave }) {
         </div>
       </div>
 
-      {/* Basic Achievements */}
+      {/* Tiered Realm Achievements (Basic / Rare / Epic / Legendary) */}
       <div>
-        <div className="mb-3 flex items-center justify-between px-1">
-          <h2 className="text-sm font-semibold text-[#f5f5f7]">Basic Achievements</h2>
-          <span className="font-mono-num grid h-6 min-w-[24px] place-items-center rounded-full border border-white/[0.08] bg-[#18181b] px-2 text-xs font-semibold text-[#d1d1d6]">
-            {basicDoneCount}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
+          <h2 className="text-sm font-semibold text-[#f5f5f7]">
+            {de ? 'Erfolge nach Seltenheit' : 'Tiered Achievements'}
+          </h2>
+          <span className="font-mono-num text-xs font-semibold text-[#d1d1d6]">
+            {totalUnlocked} / {tieredList.length}
           </span>
         </div>
+
+        {/* Tier Filter + Counters */}
+        <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {tiers.map((tier) => {
+            const tierItems = tieredList.filter((x) => x.tier === tier);
+            const tierDone = tierItems.filter((x) => x.unlocked).length;
+            const active = tierFilter === tier;
+            return (
+              <button
+                key={tier}
+                type="button"
+                onClick={() => setTierFilter(active ? 'All' : tier)}
+                style={{
+                  borderColor: active ? TIER_COLORS[tier] : 'rgba(255,255,255,0.07)',
+                }}
+                className={`flex min-h-[44px] items-center justify-between rounded-xl border px-3 py-2 text-left transition-colors ${
+                  active ? 'bg-[#24242a]' : 'bg-[#18181b] hover:bg-[#202024]'
+                }`}
+              >
+                <span className="text-xs font-semibold" style={{ color: TIER_COLORS[tier] }}>
+                  {tier}
+                </span>
+                <span className="font-mono-num text-xs font-semibold text-[#d1d1d6]">
+                  {tierDone}/{tierItems.length}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
         <div className="space-y-2">
-          {basicList.map((a) => (
+          {visibleTiered.map((a) => (
             <div
               key={a.id}
+              style={{
+                borderColor: a.unlocked ? `${TIER_COLORS[a.tier]}55` : 'rgba(255,255,255,0.06)',
+              }}
               className={`flex items-center gap-4 rounded-2xl border p-3.5 transition-colors ${
-                a.unlocked
-                  ? 'border-[#d4ab5a]/35 bg-[#202024]'
-                  : 'border-white/[0.05] bg-[#18181b] opacity-75'
+                a.unlocked ? 'bg-[#202024]' : 'bg-[#18181b] opacity-75'
               }`}
             >
-              <AchievementBadgeIcon badge={a.badge} unlocked={a.unlocked} className="h-12 w-12 shrink-0" />
+              <AchievementBadgeIcon
+                badge={a.badge}
+                unlocked={a.unlocked}
+                tier={a.tier}
+                className="h-12 w-12 shrink-0"
+              />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-[#f5f5f7]">{a.title}</p>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="text-sm font-semibold text-[#f5f5f7]">{a.title}</p>
+                  <span className="text-[11px] font-semibold" style={{ color: TIER_COLORS[a.tier] }}>
+                    {a.tier}
+                  </span>
+                </div>
                 <p className="mt-0.5 text-xs text-[#8e8e93]">{a.desc}</p>
               </div>
             </div>

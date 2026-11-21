@@ -360,15 +360,20 @@ function drawWeaponSprite(g: PixelGrid, weaponId: string): void {
     g.box(11, 39, 6, 2, '#c99b49');
     g.box(13, 41, 2, 3, '#6e4c34');
     g.box(13, 44, 3, 2, '#e3be6b');
-  } else if (weaponId === 'moonblade') {
-    g.line(14, 41, 4, 16, '#6ca4de', 3);
-    g.line(13, 40, 4, 16, '#dcf2ff', 1);
-    g.line(11, 35, 6, 21, '#94eeff', 1);
-    g.set(4, 15, '#ffffff');
-    g.box(10, 38, 8, 2, '#dbe6f5');
-    g.box(13, 38, 2, 2, '#62e0ff');
+  } else if (weaponId === 'iron-halberd') {
+    g.line(13, 52, 8, 17, '#755033', 2);
+    g.poly([[4, 17], [10, 15], [10, 25], [5, 23]], '#9eb2c9');
+    g.poly([[7, 15], [9, 11], [10, 16]], '#edf5fc');
+  } else if (weaponId === 'moonblade' || weaponId === 'obsidian-claymore') {
+    const isClaymore = weaponId === 'obsidian-claymore';
+    g.line(14, 41, 4, 15, isClaymore ? '#524f69' : '#6ca4de', 3);
+    g.line(13, 40, 4, 15, isClaymore ? '#d09eff' : '#dcf2ff', 1);
+    g.line(11, 35, 6, 20, isClaymore ? '#9e6be8' : '#94eeff', 1);
+    g.set(4, 14, '#ffffff');
+    g.box(10, 38, 8, 2, isClaymore ? '#e8c468' : '#dbe6f5');
+    g.box(13, 38, 2, 2, isClaymore ? '#c084fc' : '#62e0ff');
     g.box(13, 40, 2, 4, '#3e395e');
-    g.box(12, 44, 4, 2, '#73dcff');
+    g.box(12, 44, 4, 2, isClaymore ? '#f0c45d' : '#73dcff');
   } else if (weaponId === 'sunflare-axe') {
     g.line(14, 48, 7, 20, '#6e4930', 2);
     g.poly([[3, 18], [10, 17], [11, 27], [4, 25]], '#e08943');
@@ -379,12 +384,54 @@ function drawWeaponSprite(g: PixelGrid, weaponId: string): void {
     g.line(13, 40, 4, 15, '#ffffff', 1);
     g.box(11, 39, 5, 2, '#d9b559');
     g.box(13, 41, 2, 4, '#a62e46');
-  } else if (weaponId === 'runestaff' || weaponId === 'celestial-wand' || weaponId === 'frost-staff') {
-    const shaft = weaponId === 'frost-staff' ? '#b8d4eb' : '#7a5233';
+  } else if (
+    weaponId === 'runestaff' ||
+    weaponId === 'celestial-wand' ||
+    weaponId === 'frost-staff' ||
+    weaponId === 'apprentice-wand' ||
+    weaponId === 'ember-rod' ||
+    weaponId === 'astral-archstaff' ||
+    weaponId === 'acolyte-scepter' ||
+    weaponId === 'olive-wardstaff' ||
+    weaponId === 'seraph-crozier' ||
+    weaponId === 'lumen-relic-staff'
+  ) {
+    const shaft =
+      weaponId === 'frost-staff'
+        ? '#b8d4eb'
+        : weaponId === 'acolyte-scepter' || weaponId === 'seraph-crozier' || weaponId === 'lumen-relic-staff'
+          ? '#d6b462'
+          : weaponId === 'olive-wardstaff'
+            ? '#648a58'
+            : '#7a5233';
     const orbOuter =
-      weaponId === 'celestial-wand' ? '#6b469c' : weaponId === 'frost-staff' ? '#4f8dc4' : '#503978';
+      weaponId === 'celestial-wand' || weaponId === 'astral-archstaff'
+        ? '#6b469c'
+        : weaponId === 'frost-staff'
+          ? '#4f8dc4'
+          : weaponId === 'ember-rod'
+            ? '#b84228'
+            : weaponId === 'acolyte-scepter' || weaponId === 'seraph-crozier' || weaponId === 'lumen-relic-staff'
+              ? '#4b8f73'
+              : weaponId === 'olive-wardstaff'
+                ? '#3d8759'
+                : weaponId === 'apprentice-wand'
+                  ? '#5c7a52'
+                  : '#503978';
     const orbInner =
-      weaponId === 'celestial-wand' ? '#ff9ee0' : weaponId === 'frost-staff' ? '#a6f4ff' : '#5be3e6';
+      weaponId === 'celestial-wand' || weaponId === 'astral-archstaff'
+        ? '#ff9ee0'
+        : weaponId === 'frost-staff'
+          ? '#a6f4ff'
+          : weaponId === 'ember-rod'
+            ? '#ffb547'
+            : weaponId === 'acolyte-scepter' || weaponId === 'seraph-crozier' || weaponId === 'lumen-relic-staff'
+              ? '#9cf7c8'
+              : weaponId === 'olive-wardstaff'
+                ? '#a7f589'
+                : weaponId === 'apprentice-wand'
+                  ? '#a3e8b5'
+                  : '#5be3e6';
     g.line(13, 54, 11, 21, shaft, 2);
     g.line(12, 53, 11, 22, mixHex(shaft, '#ffffff', 0.25), 1);
     g.box(10, 23, 3, 2, '#e0ba63');
@@ -392,20 +439,61 @@ function drawWeaponSprite(g: PixelGrid, weaponId: string): void {
     g.ellipse(11, 19, 2, 2, orbInner);
     g.set(10, 18, '#ffffff');
     g.set(7, 15, '#9bf5ff');
-  } else if (weaponId === 'shadowdagger') {
-    g.line(14, 40, 7, 28, '#5c4b82', 2);
-    g.line(13, 39, 7, 28, '#cfc2f5', 1);
-    g.set(9, 32, '#9d87d9');
+  } else if (weaponId === 'dawnlight-mace') {
+    g.line(13, 44, 9, 25, '#8c613e', 2);
+    g.ellipse(9, 22, 4, 4, '#d9b559');
+    g.ellipse(9, 22, 2, 2, '#fff5b8');
+  } else if (
+    weaponId === 'shadowdagger' ||
+    weaponId === 'rusty-dirk' ||
+    weaponId === 'viper-twinblades' ||
+    weaponId === 'nightfang-kris'
+  ) {
+    const blade =
+      weaponId === 'nightfang-kris'
+        ? '#455069'
+        : weaponId === 'rusty-dirk'
+          ? '#8c99ab'
+          : weaponId === 'viper-twinblades'
+            ? '#52a882'
+            : '#5c4b82';
+    const edge =
+      weaponId === 'nightfang-kris'
+        ? '#86f0be'
+        : weaponId === 'rusty-dirk'
+          ? '#dce6f2'
+          : weaponId === 'viper-twinblades'
+            ? '#b8ffe0'
+            : '#cfc2f5';
+    g.line(14, 40, 7, 27, blade, 2);
+    g.line(13, 39, 7, 27, edge, 1);
+    g.set(9, 31, edge);
     g.box(11, 39, 5, 2, '#3a3447');
-    g.box(13, 41, 2, 3, '#a63f5f');
-  } else if (weaponId === 'huntingbow') {
-    g.poly([[14, 21], [9, 27], [8, 39], [9, 49], [14, 55]], '#8f6236');
-    g.line(12, 23, 9, 38, '#bf8f58', 1);
+    g.box(13, 41, 2, 3, weaponId === 'nightfang-kris' ? '#e0b85c' : '#a63f5f');
+  } else if (
+    weaponId === 'huntingbow' ||
+    weaponId === 'oak-shortbow' ||
+    weaponId === 'windrunner-longbow'
+  ) {
+    const bowWood =
+      weaponId === 'windrunner-longbow'
+        ? '#589c74'
+        : weaponId === 'oak-shortbow'
+          ? '#b88856'
+          : '#8f6236';
+    g.poly([[14, 21], [9, 27], [8, 39], [9, 49], [14, 55]], bowWood);
+    g.line(12, 23, 9, 38, mixHex(bowWood, '#ffffff', 0.28), 1);
     g.box(8, 36, 2, 5, '#59422c');
     g.line(14, 22, 14, 54, '#ebe3cc', 1);
     g.line(8, 38, 18, 38, '#d9d2b8', 1);
     g.set(7, 38, '#e8f4fa');
     g.set(17, 37, '#cf5b5b');
+  } else if (weaponId === 'hunter-crossbow' || weaponId === 'starfall-arbalest') {
+    const arcColor = weaponId === 'starfall-arbalest' ? '#d9b559' : '#8f6236';
+    g.line(15, 41, 7, 31, '#6e4930', 2);
+    g.poly([[6, 26], [11, 28], [13, 36]], arcColor);
+    g.line(6, 27, 13, 36, '#ebe3cc', 1);
+    g.line(11, 35, 5, 27, weaponId === 'starfall-arbalest' ? '#9be8ff' : '#dce8f5', 1);
   } else if (weaponId === 'reaper-scythe') {
     g.line(13, 54, 9, 17, '#4d3930', 2);
     g.poly([[9, 16], [19, 18], [17, 26], [13, 21], [7, 19]], '#8c9eb5');

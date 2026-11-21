@@ -17,6 +17,8 @@ export type TabId = 'habits' | 'todos' | 'rewards' | 'realm';
 export type SeasonTheme = 'fall' | 'christmas';
 export type AppLanguage = 'en' | 'de';
 export type TimeOfDay = 'morning' | 'day' | 'evening' | 'any';
+export type TodoResetMode = 'clear-done' | 'uncheck-all' | 'clear-all';
+export type AchievementTier = 'Basic' | 'Rare' | 'Epic' | 'Legendary';
 
 export type RealmSection =
   | ''
@@ -243,6 +245,45 @@ export interface ChallengeProgress {
   claimed: boolean;
 }
 
+export type DailyChallengeKind =
+  | 'habit'
+  | 'todo'
+  | 'priorityA'
+  | 'clean'
+  | 'bossDmg'
+  | 'focus'
+  | 'explore';
+
+export interface DailyChallengeDef {
+  id: string;
+  name: string;
+  nameDe: string;
+  badgeName: string;
+  desc: string;
+  descDe: string;
+  target: number;
+  kind: DailyChallengeKind;
+  joinGold: number;
+  completionGold: number;
+  completionXP: number;
+  bonusTreats?: number;
+  color: string;
+  iconKey: 'focus' | 'quests' | 'streak' | 'boss';
+}
+
+export interface DailyChallengeEntry {
+  id: string;
+  progress: number;
+  joined: boolean;
+  done: boolean;
+  claimed: boolean;
+}
+
+export interface DailyChallengesState {
+  date: string;
+  entries: DailyChallengeEntry[];
+}
+
 export interface GuildState {
   name: string;
   xp: number;
@@ -310,6 +351,8 @@ export interface HomeState {
   rooms: Record<HomeRoomId, number>;
   furniture: string[];
   trophies: string[];
+  masterworks?: string[];
+  ascensionLevel?: number;
 }
 
 export interface ActiveFocusSession {
@@ -420,6 +463,15 @@ export interface HeroSave {
   language?: AppLanguage;
   routineCombosDate?: string;
   routineCombosDone?: ('morning' | 'day' | 'evening')[];
+  merlinSeenQuotes?: string[];
+  bossWeekKey?: string;
+  bossRotationIndex?: number;
+  bossBonusMaxHp?: number;
+  bossEnrageCount?: number;
+  bossHealedTotal?: number;
+  dailyChallenges?: DailyChallengesState;
+  dailyChallengesCompletedCount?: number;
+  todoResetMode?: TodoResetMode;
 }
 
 export type GearSpriteId =
@@ -427,11 +479,28 @@ export type GearSpriteId =
   | 'copper-sword'
   | 'moonblade'
   | 'greataxe'
+  | 'halberd'
+  | 'claymore'
   | 'staff'
   | 'wand'
+  | 'oakwand'
+  | 'emberstaff'
+  | 'archstaff'
+  | 'scepter'
+  | 'wardstaff'
+  | 'mace'
+  | 'crozier'
+  | 'lumenstaff'
   | 'dagger'
+  | 'dirk'
+  | 'twinblades'
   | 'katana'
+  | 'kris'
   | 'bow'
+  | 'shortbow'
+  | 'crossbow'
+  | 'longbow'
+  | 'arbalest'
   | 'scythe'
   | 'candycane'
   | 'froststaff'
@@ -478,6 +547,7 @@ export interface GearItem {
   stats: Partial<StatBlock>;
   sprite: GearSpriteId;
   seasonal?: SeasonTheme;
+  allowedClasses?: ClassName[];
 }
 
 export const STORE_KEY = 'arcana-v2-save';
@@ -589,16 +659,41 @@ export const PALETTES = {
 };
 
 export const ITEMS: GearItem[] = [
-  // Weapons
-  { id: 'training-sword', name: 'Training Sword', slot: 'Weapon', cost: 0, rarity: 'Common', stats: { str: 1 }, sprite: 'sword' },
-  { id: 'copper-broadsword', name: 'Copper Broadsword', slot: 'Weapon', cost: 28, rarity: 'Common', stats: { str: 3 }, sprite: 'copper-sword' },
-  { id: 'moonblade', name: 'Moonsteel Blade', slot: 'Weapon', cost: 65, rarity: 'Rare', stats: { str: 5, agi: 1 }, sprite: 'moonblade' },
-  { id: 'runestaff', name: 'Runebound Staff', slot: 'Weapon', cost: 75, rarity: 'Rare', stats: { int: 6 }, sprite: 'staff' },
-  { id: 'shadowdagger', name: 'Shadow Fang', slot: 'Weapon', cost: 78, rarity: 'Rare', stats: { agi: 5, str: 1 }, sprite: 'dagger' },
-  { id: 'huntingbow', name: 'Duskwood Bow', slot: 'Weapon', cost: 68, rarity: 'Rare', stats: { str: 3, agi: 3 }, sprite: 'bow' },
-  { id: 'sunflare-axe', name: 'Sunflare Greataxe', slot: 'Weapon', cost: 115, rarity: 'Epic', stats: { str: 7, def: 1 }, sprite: 'greataxe' },
-  { id: 'celestial-wand', name: 'Celestial Wand', slot: 'Weapon', cost: 110, rarity: 'Epic', stats: { int: 7, agi: 2 }, sprite: 'wand' },
-  { id: 'crimson-katana', name: 'Crimson Katana', slot: 'Weapon', cost: 120, rarity: 'Epic', stats: { agi: 5, str: 4 }, sprite: 'katana' },
+  // Knight Weapons (Swords, Greatswords, Halberds, Greataxes)
+  { id: 'training-sword', name: 'Training Sword', slot: 'Weapon', cost: 0, rarity: 'Common', stats: { str: 1 }, sprite: 'sword', allowedClasses: ['Knight'] },
+  { id: 'copper-broadsword', name: 'Copper Broadsword', slot: 'Weapon', cost: 28, rarity: 'Common', stats: { str: 3 }, sprite: 'copper-sword', allowedClasses: ['Knight'] },
+  { id: 'iron-halberd', name: 'Vanguard Halberd', slot: 'Weapon', cost: 48, rarity: 'Uncommon', stats: { str: 4, def: 1 }, sprite: 'halberd', allowedClasses: ['Knight'] },
+  { id: 'moonblade', name: 'Moonsteel Blade', slot: 'Weapon', cost: 65, rarity: 'Rare', stats: { str: 5, agi: 1 }, sprite: 'moonblade', allowedClasses: ['Knight'] },
+  { id: 'sunflare-axe', name: 'Sunflare Greataxe', slot: 'Weapon', cost: 115, rarity: 'Epic', stats: { str: 7, def: 1 }, sprite: 'greataxe', allowedClasses: ['Knight'] },
+  { id: 'obsidian-claymore', name: 'Obsidian Claymore', slot: 'Weapon', cost: 145, rarity: 'Epic', stats: { str: 8, def: 2 }, sprite: 'claymore', allowedClasses: ['Knight'] },
+
+  // Mage Weapons (Wands & Arcane Staffs)
+  { id: 'apprentice-wand', name: 'Apprentice Oak Wand', slot: 'Weapon', cost: 0, rarity: 'Common', stats: { int: 1 }, sprite: 'oakwand', allowedClasses: ['Mage'] },
+  { id: 'ember-rod', name: 'Embercaster Staff', slot: 'Weapon', cost: 34, rarity: 'Uncommon', stats: { int: 3, agi: 1 }, sprite: 'emberstaff', allowedClasses: ['Mage'] },
+  { id: 'runestaff', name: 'Runebound Staff', slot: 'Weapon', cost: 75, rarity: 'Rare', stats: { int: 6 }, sprite: 'staff', allowedClasses: ['Mage'] },
+  { id: 'celestial-wand', name: 'Celestial Wand', slot: 'Weapon', cost: 110, rarity: 'Epic', stats: { int: 7, agi: 2 }, sprite: 'wand', allowedClasses: ['Mage'] },
+  { id: 'astral-archstaff', name: 'Astral Archstaff', slot: 'Weapon', cost: 145, rarity: 'Epic', stats: { int: 9, agi: 1 }, sprite: 'archstaff', allowedClasses: ['Mage'] },
+
+  // Healer Weapons (Sacred Scepters, Maces & Prayer Staffs)
+  { id: 'acolyte-scepter', name: 'Acolyte Scepter', slot: 'Weapon', cost: 0, rarity: 'Common', stats: { int: 1 }, sprite: 'scepter', allowedClasses: ['Healer'] },
+  { id: 'olive-wardstaff', name: 'Verdant Wardstaff', slot: 'Weapon', cost: 36, rarity: 'Uncommon', stats: { int: 3, def: 1 }, sprite: 'wardstaff', allowedClasses: ['Healer'] },
+  { id: 'dawnlight-mace', name: 'Dawnlight Mace', slot: 'Weapon', cost: 72, rarity: 'Rare', stats: { int: 4, def: 2 }, sprite: 'mace', allowedClasses: ['Healer'] },
+  { id: 'seraph-crozier', name: 'Seraphic Crozier', slot: 'Weapon', cost: 118, rarity: 'Epic', stats: { int: 6, def: 3 }, sprite: 'crozier', allowedClasses: ['Healer'] },
+  { id: 'lumen-relic-staff', name: 'Lumen Spire Staff', slot: 'Weapon', cost: 142, rarity: 'Epic', stats: { int: 7, def: 3 }, sprite: 'lumenstaff', allowedClasses: ['Healer'] },
+
+  // Rogue Weapons (Daggers, Twinblades, Katanas, Krises)
+  { id: 'rusty-dirk', name: 'Shadowstone Dirk', slot: 'Weapon', cost: 0, rarity: 'Common', stats: { agi: 1 }, sprite: 'dirk', allowedClasses: ['Rogue'] },
+  { id: 'viper-twinblades', name: 'Viper Twinblades', slot: 'Weapon', cost: 42, rarity: 'Uncommon', stats: { agi: 3, str: 1 }, sprite: 'twinblades', allowedClasses: ['Rogue'] },
+  { id: 'shadowdagger', name: 'Shadow Fang', slot: 'Weapon', cost: 78, rarity: 'Rare', stats: { agi: 5, str: 1 }, sprite: 'dagger', allowedClasses: ['Rogue'] },
+  { id: 'crimson-katana', name: 'Crimson Katana', slot: 'Weapon', cost: 120, rarity: 'Epic', stats: { agi: 5, str: 4 }, sprite: 'katana', allowedClasses: ['Rogue'] },
+  { id: 'nightfang-kris', name: 'Nightfang Kris', slot: 'Weapon', cost: 145, rarity: 'Epic', stats: { agi: 7, str: 3 }, sprite: 'kris', allowedClasses: ['Rogue'] },
+
+  // Bowman Weapons (Bows & Crossbows)
+  { id: 'oak-shortbow', name: 'Pinewood Shortbow', slot: 'Weapon', cost: 0, rarity: 'Common', stats: { agi: 1 }, sprite: 'shortbow', allowedClasses: ['Bowman'] },
+  { id: 'hunter-crossbow', name: 'Scout Crossbow', slot: 'Weapon', cost: 40, rarity: 'Uncommon', stats: { str: 2, agi: 2 }, sprite: 'crossbow', allowedClasses: ['Bowman'] },
+  { id: 'huntingbow', name: 'Duskwood Bow', slot: 'Weapon', cost: 68, rarity: 'Rare', stats: { str: 3, agi: 3 }, sprite: 'bow', allowedClasses: ['Bowman'] },
+  { id: 'windrunner-longbow', name: 'Windrunner Longbow', slot: 'Weapon', cost: 112, rarity: 'Epic', stats: { agi: 6, str: 3 }, sprite: 'longbow', allowedClasses: ['Bowman'] },
+  { id: 'starfall-arbalest', name: 'Starfall Arbalest', slot: 'Weapon', cost: 145, rarity: 'Epic', stats: { str: 5, agi: 5 }, sprite: 'arbalest', allowedClasses: ['Bowman'] },
 
   // Off-hand
   { id: 'oakshield', name: 'Oak Shield', slot: 'Off-hand', cost: 30, rarity: 'Common', stats: { def: 3 }, sprite: 'shield' },
@@ -639,15 +734,15 @@ export const ITEMS: GearItem[] = [
   // Seasonal: Fall & Halloween (Active Oct–Nov)
   { id: 'pumpkin-helm', name: "Jack-o'-Lantern Helm", slot: 'Head', cost: 65, rarity: 'Seasonal', stats: { def: 4, str: 2 }, sprite: 'pumpkinhelm', seasonal: 'fall' },
   { id: 'witch-hat', name: 'Harvest Witch Hat', slot: 'Head', cost: 70, rarity: 'Seasonal', stats: { int: 5, agi: 1 }, sprite: 'witchhat', seasonal: 'fall' },
-  { id: 'reaper-scythe', name: 'Twilight Harvester Scythe', slot: 'Weapon', cost: 95, rarity: 'Seasonal', stats: { str: 5, agi: 4 }, sprite: 'scythe', seasonal: 'fall' },
+  { id: 'reaper-scythe', name: 'Twilight Harvester Scythe', slot: 'Weapon', cost: 95, rarity: 'Seasonal', stats: { str: 5, agi: 4 }, sprite: 'scythe', seasonal: 'fall', allowedClasses: ['Rogue'] },
   { id: 'pumpkin-lantern', name: 'Wisp Jack-o-Lantern', slot: 'Off-hand', cost: 55, rarity: 'Seasonal', stats: { int: 4, def: 1 }, sprite: 'lantern', seasonal: 'fall' },
   { id: 'bat-cloak', name: 'Midnight Batwing Cloak', slot: 'Back', cost: 75, rarity: 'Seasonal', stats: { agi: 4, int: 2 }, sprite: 'batcloak', seasonal: 'fall' },
   { id: 'autumn-cloak', name: 'Amber Leaf Coat', slot: 'Armor', cost: 72, rarity: 'Seasonal', stats: { def: 4, agi: 3 }, sprite: 'autumncoat', seasonal: 'fall' },
 
   // Seasonal: Christmas / Winter (Unlocks December 1)
   { id: 'santa-hat', name: 'Festive Crimson Hat', slot: 'Head', cost: 65, rarity: 'Seasonal', stats: { agi: 3, def: 3 }, sprite: 'santahat', seasonal: 'christmas' },
-  { id: 'candycane-blade', name: 'Peppermint Edge', slot: 'Weapon', cost: 85, rarity: 'Seasonal', stats: { str: 6, agi: 2 }, sprite: 'candycane', seasonal: 'christmas' },
-  { id: 'frost-staff', name: 'Northstar Scepter', slot: 'Weapon', cost: 95, rarity: 'Seasonal', stats: { int: 7, def: 1 }, sprite: 'froststaff', seasonal: 'christmas' },
+  { id: 'candycane-blade', name: 'Peppermint Edge', slot: 'Weapon', cost: 85, rarity: 'Seasonal', stats: { str: 6, agi: 2 }, sprite: 'candycane', seasonal: 'christmas', allowedClasses: ['Knight'] },
+  { id: 'frost-staff', name: 'Northstar Scepter', slot: 'Weapon', cost: 95, rarity: 'Seasonal', stats: { int: 7, def: 1 }, sprite: 'froststaff', seasonal: 'christmas', allowedClasses: ['Mage', 'Healer'] },
   { id: 'holiday-coat', name: 'Wintertide Fur Coat', slot: 'Armor', cost: 78, rarity: 'Seasonal', stats: { def: 5, int: 2 }, sprite: 'holidaycoat', seasonal: 'christmas' },
   { id: 'frost-cloak', name: 'Snowfall Cape', slot: 'Back', cost: 72, rarity: 'Seasonal', stats: { agi: 3, def: 3 }, sprite: 'frostcloak', seasonal: 'christmas' },
   { id: 'gift-charm', name: 'Golden Bell Charm', slot: 'Accessory', cost: 60, rarity: 'Seasonal', stats: { int: 3, agi: 3 }, sprite: 'bell', seasonal: 'christmas' },
@@ -661,6 +756,162 @@ export const EQUIP_SLOTS: EquipSlot[] = [
   'Back',
   'Eyewear',
   'Accessory',
+];
+
+export const DAILY_CHALLENGE_POOL: DailyChallengeDef[] = [
+  {
+    id: 'dc-habit-3',
+    name: 'Dawn Discipline',
+    nameDe: 'Morgendliche Disziplin',
+    badgeName: 'Dawn Crest',
+    desc: 'Complete 3 good habits today.',
+    descDe: 'Erledige heute 3 gute Gewohnheiten.',
+    target: 3,
+    kind: 'habit',
+    joinGold: 15,
+    completionGold: 45,
+    completionXP: 60,
+    color: '#a48aff',
+    iconKey: 'focus',
+  },
+  {
+    id: 'dc-habit-5',
+    name: 'Unbroken Momentum',
+    nameDe: 'Unaufhaltsam',
+    badgeName: 'Momentum Seal',
+    desc: 'Complete 5 good habits today.',
+    descDe: 'Erledige heute 5 gute Gewohnheiten.',
+    target: 5,
+    kind: 'habit',
+    joinGold: 15,
+    completionGold: 65,
+    completionXP: 85,
+    bonusTreats: 1,
+    color: '#a48aff',
+    iconKey: 'focus',
+  },
+  {
+    id: 'dc-priority-a',
+    name: 'Vanguard Priority',
+    nameDe: 'Priorität A-Schlag',
+    badgeName: 'Vanguard Crest',
+    desc: 'Finish 2 Priority-A quests today.',
+    descDe: 'Schließe heute 2 Quests mit Priorität A ab.',
+    target: 2,
+    kind: 'priorityA',
+    joinGold: 15,
+    completionGold: 55,
+    completionXP: 75,
+    color: '#fb923c',
+    iconKey: 'boss',
+  },
+  {
+    id: 'dc-todo-2',
+    name: 'Quest Sweeper',
+    nameDe: 'Aufgaben-Jäger',
+    badgeName: 'Questkeeper Seal',
+    desc: 'Check off 2 To-Dos today.',
+    descDe: 'Hake heute 2 To-Dos ab.',
+    target: 2,
+    kind: 'todo',
+    joinGold: 15,
+    completionGold: 45,
+    completionXP: 55,
+    color: '#e4b77d',
+    iconKey: 'quests',
+  },
+  {
+    id: 'dc-todo-4',
+    name: 'Clear the Slate',
+    nameDe: 'Klar Schiff',
+    badgeName: 'Ledger Seal',
+    desc: 'Check off 4 To-Dos today.',
+    descDe: 'Hake heute 4 To-Dos ab.',
+    target: 4,
+    kind: 'todo',
+    joinGold: 15,
+    completionGold: 65,
+    completionXP: 80,
+    bonusTreats: 1,
+    color: '#e4b77d',
+    iconKey: 'quests',
+  },
+  {
+    id: 'dc-boss-40',
+    name: 'Siege Breaker',
+    nameDe: 'Belagerungsbrecher',
+    badgeName: 'Siege Medallion',
+    desc: 'Queue 40 Boss DMG from quests today.',
+    descDe: 'Verursache heute 40 Boss-Schaden durch Quests.',
+    target: 40,
+    kind: 'bossDmg',
+    joinGold: 15,
+    completionGold: 60,
+    completionXP: 80,
+    color: '#e38496',
+    iconKey: 'boss',
+  },
+  {
+    id: 'dc-boss-75',
+    name: 'Wyrmbreaker Assault',
+    nameDe: 'Drachenbrecher-Sturm',
+    badgeName: 'Wyrmslayer Medallion',
+    desc: 'Queue 75 Boss DMG from quests today.',
+    descDe: 'Verursache heute 75 Boss-Schaden durch Quests.',
+    target: 75,
+    kind: 'bossDmg',
+    joinGold: 15,
+    completionGold: 80,
+    completionXP: 105,
+    bonusTreats: 2,
+    color: '#e38496',
+    iconKey: 'boss',
+  },
+  {
+    id: 'dc-clean-1',
+    name: 'Iron Will Oath',
+    nameDe: 'Eid des eisernen Willens',
+    badgeName: 'Oath Flame Crest',
+    desc: 'Resolve a day without missing a habit.',
+    descDe: 'Schließe einen Tag ohne verpasste Gewohnheiten ab.',
+    target: 1,
+    kind: 'clean',
+    joinGold: 15,
+    completionGold: 60,
+    completionXP: 80,
+    color: '#73cea5',
+    iconKey: 'streak',
+  },
+  {
+    id: 'dc-focus-25',
+    name: 'Deep Work Ritual',
+    nameDe: 'Fokus-Ritual',
+    badgeName: 'Hourglass Seal',
+    desc: 'Complete 25 minutes in Focus Mode.',
+    descDe: 'Schließe 25 Minuten im Fokus-Modus ab.',
+    target: 25,
+    kind: 'focus',
+    joinGold: 15,
+    completionGold: 55,
+    completionXP: 70,
+    color: '#60a5fa',
+    iconKey: 'focus',
+  },
+  {
+    id: 'dc-explore-1',
+    name: 'Frontier Scout',
+    nameDe: 'Grenzland-Späher',
+    badgeName: 'Wayfinder Crest',
+    desc: 'Scout a region encounter on the World Map.',
+    descDe: 'Kundschafte eine Region auf der Weltkarte aus.',
+    target: 1,
+    kind: 'explore',
+    joinGold: 15,
+    completionGold: 45,
+    completionXP: 60,
+    color: '#5ce09e',
+    iconKey: 'streak',
+  },
 ];
 
 export const CHALLENGES = [
@@ -813,8 +1064,12 @@ export const PETS: { name: string; rarity: PetRarity; weight: number; color: str
 
 export const BOSSES = [
   { name: 'THE HOLLOW WYRM', subtitle: 'The hunger beneath unfinished plans', hp: 220, color: '#d37479', art: 'wyrm' as const },
-  { name: 'THE OBSIDIAN ARCHIVIST', subtitle: 'A keeper of unanswered promises', hp: 320, color: '#91a7e2', art: 'golem' as const },
-  { name: 'THE NIGHTSHADE SOVEREIGN', subtitle: 'The shadow that grows when time is lost', hp: 430, color: '#a887d4', art: 'hydra' as const },
+  { name: 'THE OBSIDIAN ARCHIVIST', subtitle: 'A keeper of unanswered promises', hp: 260, color: '#91a7e2', art: 'golem' as const },
+  { name: 'THE NIGHTSHADE SOVEREIGN', subtitle: 'The shadow that grows when time is lost', hp: 310, color: '#a887d4', art: 'hydra' as const },
+  { name: 'THE ASHEN TIMEKEEPER', subtitle: 'An undying lich who hoards wasted hours', hp: 340, color: '#64d2ff', art: 'lich' as const },
+  { name: 'THE ABYSSAL LEVIATHAN', subtitle: 'Terror rising from tides of delay', hp: 370, color: '#5ce09e', art: 'kraken' as const },
+  { name: 'THE IRONWARD COLOSSUS', subtitle: 'Forged from broken routines and rust', hp: 400, color: '#fb923c', art: 'titan' as const },
+  { name: 'THE ECLIPSE HARBINGER', subtitle: 'Phantom reaper of slipping resolve', hp: 440, color: '#e879f9', art: 'reaper' as const },
 ];
 
 export const PRIORITY_CONFIG: Record<
@@ -1095,6 +1350,64 @@ export const HOME_TROPHIES: Record<string, { name: string; desc: string; color: 
   'world-explorer': { name: 'Cartographer Compass', desc: 'Explored 3 regions of the RPG World.', color: '#5ce09e' },
   'board-master': { name: 'Golden Seal', desc: 'Completed a full Daily Quest Board.', color: '#e8b84b' },
 };
+
+export interface HomeMasterworkDef {
+  id: string;
+  name: string;
+  nameDe: string;
+  desc: string;
+  descDe: string;
+  cost: number;
+  color: string;
+}
+
+export const HOME_MASTERWORKS: HomeMasterworkDef[] = [
+  {
+    id: 'leyline-foundation',
+    name: 'Leyline Rune Foundation',
+    nameDe: 'Leylinien-Runenfundament',
+    desc: '+2 All Stats & +10 Boss DMG permanently',
+    descDe: '+2 Alle Attribute & +10 Boss-Schaden dauerhaft',
+    cost: 160,
+    color: '#38bdf8',
+  },
+  {
+    id: 'celestial-spire',
+    name: 'Observatory Crystal Spire',
+    nameDe: 'Kristallturm-Observatorium',
+    desc: '+5 XP per quest & +2 INT permanently',
+    descDe: '+5 XP pro Quest & +2 INT dauerhaft',
+    cost: 200,
+    color: '#c084fc',
+  },
+  {
+    id: 'phoenix-hearthstone',
+    name: 'Phoenix Hearth Crest',
+    nameDe: 'Phönix-Herdfeuer',
+    desc: '+5 Gold per quest & +3 HP clean day heal',
+    descDe: '+5 Gold pro Quest & +3 HP Heilung am sauberen Tag',
+    cost: 220,
+    color: '#fb923c',
+  },
+  {
+    id: 'moonlight-greenhouse',
+    name: 'Moonlight Conservatory',
+    nameDe: 'Mondlicht-Wintergarten',
+    desc: '+20% Quest XP & +4 MP clean day restore',
+    descDe: '+20% Quest-XP & +4 MP Regeneration am sauberen Tag',
+    cost: 240,
+    color: '#5ce09e',
+  },
+  {
+    id: 'grand-vault',
+    name: 'Astral Treasury Vault',
+    nameDe: 'Astrale Schatzkammer',
+    desc: '+12 Boss DMG & +15 Board Gold bonus',
+    descDe: '+12 Boss-Schaden & +15 Tagesbrett-Goldbonus',
+    cost: 280,
+    color: '#e8b84b',
+  },
+];
 
 export const WEEKLY_BOSSES = [
   { name: 'THE IRON LEVIATHAN', title: 'Breaker of Routines', baseHp: 350, color: '#e05f72', art: 'wyrm' as const },
