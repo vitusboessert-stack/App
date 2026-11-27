@@ -4,13 +4,11 @@ export interface TranslationStrings {
   // Navigation & Top Bar
   navHabits: string;
   navTodos: string;
-  navRewards: string;
   navRealm: string;
   resolveDay: string;
   doneToday: string;
   newHabit: string;
   newTodo: string;
-  customReward: string;
   unlocksLv10: string;
 
   // Daily Quest Board & Pinning
@@ -43,21 +41,18 @@ export interface TranslationStrings {
   sundayReviewReady: string;
   sundayReviewDesc: string;
   openReview: string;
+  view: string;
+  sundayOnlyGoalsNotice: string;
 
   // Undo & Toast
   undo: string;
   undone: string;
 
-  // To-Dos & Rewards
+  // To-Dos & Empty States
   noHabitsTitle: string;
   noHabitsDesc: string;
   createHabitBtn: string;
   emptyTodos: string;
-  breakAllowanceUnit: string;
-  breakAllowanceDesc: string;
-  breakShop: string;
-  logBreakTime: string;
-  useMinutes: string;
 
   // Realm Sections & Labels
   realmTitle: string;
@@ -96,6 +91,7 @@ export interface TranslationStrings {
   regionsExplored: string;
   exploreChestBtn: string;
   scoutEncounterBtn: string;
+  challengeGuardianBtn: string;
   travelHere: string;
   campedHere: string;
   unlockReqMissing: string;
@@ -125,13 +121,11 @@ export interface TranslationStrings {
 const EN: TranslationStrings = {
   navHabits: 'Habits',
   navTodos: 'To-Dos',
-  navRewards: 'Rewards',
   navRealm: 'Realm',
   resolveDay: 'Resolve Day',
   doneToday: 'done today',
   newHabit: 'New Habit',
   newTodo: 'New To-Do',
-  customReward: 'Custom Reward',
   unlocksLv10: 'Unlocks at level 10',
 
   dailyBoardTitle: 'Daily Quest Board',
@@ -161,6 +155,8 @@ const EN: TranslationStrings = {
   sundayReviewReady: 'Sunday Weekly Review Ready',
   sundayReviewDesc: 'Review your week, claim boss chest & set 3 goals for next week.',
   openReview: 'Open Review',
+  view: 'View',
+  sundayOnlyGoalsNotice: 'Goals can only be edited on Sundays for the upcoming week.',
 
   undo: 'Undo',
   undone: 'Action undone',
@@ -169,11 +165,6 @@ const EN: TranslationStrings = {
   noHabitsDesc: 'Create a good habit to build or a bad habit to break.',
   createHabitBtn: '+ Create Habit',
   emptyTodos: 'Your To-Do list is clear. Add your next objective.',
-  breakAllowanceUnit: 'minutes',
-  breakAllowanceDesc: 'Available break allowance · manually tracked',
-  breakShop: 'Break Shop',
-  logBreakTime: 'Log Break Time',
-  useMinutes: 'Use',
 
   realmTitle: 'Realm',
   backToRealm: 'Back to Realm',
@@ -210,6 +201,7 @@ const EN: TranslationStrings = {
   regionsExplored: 'Regions Explored',
   exploreChestBtn: 'Explore & Claim Discovery Chest',
   scoutEncounterBtn: 'Scout Region Encounter',
+  challengeGuardianBtn: 'Challenge Guardian',
   travelHere: 'Travel Here',
   campedHere: 'Currently Camped Here',
   unlockReqMissing: 'Complete requirements above to unlock',
@@ -237,13 +229,11 @@ const EN: TranslationStrings = {
 const DE: TranslationStrings = {
   navHabits: 'Gewohnheiten',
   navTodos: 'Aufgaben',
-  navRewards: 'Belohnungen',
   navRealm: 'Reich',
   resolveDay: 'Tag abschließen',
   doneToday: 'heute erledigt',
   newHabit: 'Neue Gewohnheit',
   newTodo: 'Neue Aufgabe',
-  customReward: 'Eigene Belohnung',
   unlocksLv10: 'Ab Level 10',
 
   dailyBoardTitle: 'Daily Quest Board',
@@ -273,6 +263,8 @@ const DE: TranslationStrings = {
   sundayReviewReady: 'Sonntags-Rückblick bereit',
   sundayReviewDesc: 'Woche auswerten, Boss-Truhe sichern & 3 Ziele festlegen.',
   openReview: 'Rückblick öffnen',
+  view: 'Ansehen',
+  sundayOnlyGoalsNotice: 'Wochenziele können nur sonntags für die nächste Woche festgelegt werden.',
 
   undo: 'Rückgängig',
   undone: 'Aktion rückgängig gemacht',
@@ -281,11 +273,6 @@ const DE: TranslationStrings = {
   noHabitsDesc: 'Erstelle eine gute Gewohnheit zum Aufbauen oder eine schlechte zum Ablegen.',
   createHabitBtn: '+ Gewohnheit erstellen',
   emptyTodos: 'Deine Aufgabenliste ist leer. Füge dein nächstes Ziel hinzu.',
-  breakAllowanceUnit: 'Minuten',
-  breakAllowanceDesc: 'Verfügbares Pausenzeit-Guthaben · manuell erfasst',
-  breakShop: 'Pausen-Shop',
-  logBreakTime: 'Pausenzeit einlösen',
-  useMinutes: 'Nutzen:',
 
   realmTitle: 'Reich',
   backToRealm: 'Zurück zum Reich',
@@ -321,7 +308,8 @@ const DE: TranslationStrings = {
   currentCamp: 'Aktuelles Lager',
   regionsExplored: 'Regionen erkundet',
   exploreChestBtn: 'Erkunden & Entdeckertruhe öffnen',
-  scoutEncounterBtn: 'Gebiet erneut auskundschaften',
+  scoutEncounterBtn: 'Gebiet auskundschaften',
+  challengeGuardianBtn: 'Wächter herausfordern',
   travelHere: 'Hierhin reisen',
   campedHere: 'Aktuelles Lager',
   unlockReqMissing: 'Erfülle die Anforderungen oben zum Freischalten',

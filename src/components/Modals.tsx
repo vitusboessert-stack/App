@@ -26,7 +26,6 @@ import {
   type TodoItem,
 } from '../types/arcana';
 import {
-  calcStats,
   formatPetPerkTags,
   getActivePet,
   getBossForWins,
@@ -46,7 +45,6 @@ export type ActiveModal =
   | { type: 'habit-edit'; habit: HabitItem }
   | { type: 'todo-add' }
   | { type: 'todo-edit'; todo: TodoItem }
-  | { type: 'reward-add' }
   | { type: 'avatar-edit' }
   | { type: 'equip-select'; slot: EquipSlot }
   | { type: 'class-switch' }
@@ -84,7 +82,6 @@ interface ModalsProps {
   onDeleteHabit: (id: string) => void;
   onCreateTodo: (title: string, dueDate: string, priority: TaskPriority, domain: LifeDomain) => void;
   onUpdateTodo: (id: string, title: string, dueDate: string, priority: TaskPriority, domain: LifeDomain) => void;
-  onCreateReward: (title: string, minutes: number, cost: number) => void;
   onSaveAvatar: (avatar: AvatarConfig) => void;
   onEquipItem: (itemId: string) => void;
   onUnequipSlot: (slot: EquipSlot) => void;
@@ -163,8 +160,6 @@ export function Modals(props: ModalsProps) {
             }
           />
         )}
-
-        {modal.type === 'reward-add' && <RewardFormModal lang={lang} onClose={onClose} onSubmit={props.onCreateReward} />}
 
         {modal.type === 'avatar-edit' && (
           <AvatarEditModal save={save} onClose={onClose} onSave={props.onSaveAvatar} />
@@ -331,7 +326,7 @@ function HabitFormModal({
             }}
             placeholder={lang === 'de' ? 'z. B. 10 Seiten lesen' : 'e.g. Read 10 pages'}
             required
-            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-white/[0.1] bg-[#111114] px-3.5 py-2 text-sm text-[#f5f5f7] focus:border-white/30 focus:outline-none"
+            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-white/[0.1] bg-[#111114] px-3.5 py-2 text-base text-[#f5f5f7] focus:border-white/30 focus:outline-none sm:text-sm"
           />
         </div>
 
@@ -343,7 +338,7 @@ function HabitFormModal({
             <select
               value={kind}
               onChange={(e) => setKind(e.target.value as HabitKind)}
-              className="mt-1.5 min-h-[44px] w-full rounded-xl border border-white/[0.1] bg-[#111114] px-3 py-2 text-sm text-[#f5f5f7] focus:border-white/30 focus:outline-none"
+              className="mt-1.5 min-h-[44px] w-full rounded-xl border border-white/[0.1] bg-[#111114] px-3 py-2 text-base text-[#f5f5f7] focus:border-white/30 focus:outline-none sm:text-sm"
             >
               <option value="good">{lang === 'de' ? 'Gute Gewohnheit aufbauen' : 'Build a good habit'}</option>
               <option value="bad">{lang === 'de' ? 'Schlechte Gewohnheit ablegen' : 'Break a bad habit'}</option>
@@ -357,7 +352,7 @@ function HabitFormModal({
             <select
               value={rhythm}
               onChange={(e) => setRhythm(e.target.value as HabitRhythm)}
-              className="mt-1.5 min-h-[44px] w-full rounded-xl border border-white/[0.1] bg-[#111114] px-3 py-2 text-sm text-[#f5f5f7] focus:border-white/30 focus:outline-none"
+              className="mt-1.5 min-h-[44px] w-full rounded-xl border border-white/[0.1] bg-[#111114] px-3 py-2 text-base text-[#f5f5f7] focus:border-white/30 focus:outline-none sm:text-sm"
             >
               <option value="daily">{lang === 'de' ? 'Jeden Tag' : 'Every day'}</option>
               <option value="every">{lang === 'de' ? 'Alle N Tage' : 'Every N days'}</option>
@@ -430,7 +425,7 @@ function HabitFormModal({
                 setDomain(e.target.value as LifeDomain);
                 setDomainManual(true);
               }}
-              className="mt-1.5 min-h-[42px] w-full rounded-xl border border-white/[0.1] bg-[#111114] px-3 py-2 text-sm text-[#f5f5f7] focus:border-white/30 focus:outline-none"
+              className="mt-1.5 min-h-[42px] w-full rounded-xl border border-white/[0.1] bg-[#111114] px-3 py-2 text-base text-[#f5f5f7] focus:border-white/30 focus:outline-none sm:text-sm"
             >
               {LIFE_DOMAINS.map((d) => (
                 <option key={d} value={d}>
@@ -453,7 +448,7 @@ function HabitFormModal({
               max={7}
               value={everyDays}
               onChange={(e) => setEveryDays(Number(e.target.value) || 2)}
-              className="mt-1.5 min-h-[44px] w-32 rounded-xl border border-white/[0.1] bg-[#111114] px-3 py-2 text-sm text-[#f5f5f7]"
+              className="mt-1.5 min-h-[44px] w-32 rounded-xl border border-white/[0.1] bg-[#111114] px-3 py-2 text-base text-[#f5f5f7] sm:text-sm"
             />
           </div>
         )}
@@ -560,7 +555,7 @@ function TodoFormModal({
               if (!domainManual) setDomain(inferDomain(v));
             }}
             placeholder={lang === 'de' ? 'Ein Ziel, das du abschließen möchtest' : 'One objective you want to finish'}
-            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-white/[0.1] bg-[#111114] px-3.5 py-2 text-sm text-[#f5f5f7] focus:border-white/30 focus:outline-none"
+            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-white/[0.1] bg-[#111114] px-3.5 py-2 text-base text-[#f5f5f7] focus:border-white/30 focus:outline-none sm:text-sm"
           />
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -600,7 +595,7 @@ function TodoFormModal({
                 setDomain(e.target.value as LifeDomain);
                 setDomainManual(true);
               }}
-              className="mt-1.5 min-h-[42px] w-full rounded-xl border border-white/[0.1] bg-[#111114] px-3 py-2 text-sm text-[#f5f5f7] focus:border-white/30 focus:outline-none"
+              className="mt-1.5 min-h-[42px] w-full rounded-xl border border-white/[0.1] bg-[#111114] px-3 py-2 text-base text-[#f5f5f7] focus:border-white/30 focus:outline-none sm:text-sm"
             >
               {LIFE_DOMAINS.map((d) => (
                 <option key={d} value={d}>
@@ -618,7 +613,7 @@ function TodoFormModal({
             type="date"
             value={dueDate}
             onChange={(e) => setDueDate(e.target.value)}
-            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-white/[0.1] bg-[#111114] px-3.5 py-2 text-sm text-[#f5f5f7] focus:border-white/30 focus:outline-none"
+            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-white/[0.1] bg-[#111114] px-3.5 py-2 text-base text-[#f5f5f7] focus:border-white/30 focus:outline-none sm:text-sm"
           />
         </div>
         <button
@@ -632,85 +627,6 @@ function TodoFormModal({
   );
 }
 
-function RewardFormModal({
-  lang,
-  onClose,
-  onSubmit,
-}: {
-  lang: 'en' | 'de';
-  onClose: () => void;
-  onSubmit: (title: string, minutes: number, cost: number) => void;
-}) {
-  const [title, setTitle] = useState('');
-  const [minutes, setMinutes] = useState(20);
-  const [cost, setCost] = useState(35);
-
-  return (
-    <div>
-      <ModalHeader title={lang === 'de' ? 'Eigene Belohnung erstellen' : 'Create Custom Reward'} onClose={onClose} />
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (title.trim() && minutes >= 1 && cost >= 1) {
-            onSubmit(title.trim(), minutes, cost);
-          }
-        }}
-        className="space-y-4"
-      >
-        <div>
-          <label className="block text-xs font-semibold text-[#d1d1d6]">
-            {lang === 'de' ? 'Belohnung' : 'Reward Name'}
-          </label>
-          <input
-            type="text"
-            maxLength={60}
-            required
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder={lang === 'de' ? 'z. B. Gaming-Pause' : 'e.g. Gaming break'}
-            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-white/[0.1] bg-[#111114] px-3.5 py-2 text-sm text-[#f5f5f7]"
-          />
-        </div>
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-semibold text-[#d1d1d6]">
-              {lang === 'de' ? 'Minuten' : 'Minutes'}
-            </label>
-            <input
-              type="number"
-              min={1}
-              max={180}
-              required
-              value={minutes}
-              onChange={(e) => setMinutes(Number(e.target.value) || 1)}
-              className="mt-1.5 min-h-[44px] w-full rounded-xl border border-white/[0.1] bg-[#111114] px-3.5 py-2 text-sm text-[#f5f5f7]"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-[#d1d1d6]">
-              {lang === 'de' ? 'Gold-Kosten' : 'Gold Cost'}
-            </label>
-            <input
-              type="number"
-              min={1}
-              max={1000}
-              required
-              value={cost}
-              onChange={(e) => setCost(Number(e.target.value) || 1)}
-              className="mt-1.5 min-h-[44px] w-full rounded-xl border border-white/[0.1] bg-[#111114] px-3.5 py-2 text-sm text-[#f5f5f7]"
-            />
-          </div>
-        </div>
-        <button
-          type="submit"
-          className="min-h-[44px] w-full rounded-full bg-[#f5f5f7] px-5 py-2.5 text-sm font-semibold text-[#111113] hover:bg-white"
-        >
-          {lang === 'de' ? 'Belohnung erstellen' : 'Create Reward'}
-        </button>
-      </form>
-    </div>
-  );
-}
 
 const GRID_ATTRIBUTES: { key: keyof AvatarConfig; label: string; isSwatch?: boolean }[] = [
   { key: 'top', label: 'Shirt' },
@@ -1167,21 +1083,21 @@ function ResolvePreviewModal({
   const t = getT(lang);
   const d = today();
   const missed = save.habits.filter((h) => h.kind === 'good' && isHabitDue(h, d) && !h.doneDates.includes(d));
+  const forgivenMisses = missed.filter((h) => (h.consecutiveMisses || 0) === 0);
+  const doubleMisses = missed.filter((h) => (h.consecutiveMisses || 0) >= 1);
   const cleanBad = save.habits.filter((h) => h.kind === 'bad' && isHabitDue(h, d) && !h.slips.includes(d));
-  const st = calcStats(save);
   const petPerk = getPetPerkEffects(getActivePet(save));
   const skillB = getSkillTreeBonuses(save);
   const totalBlock = save.protection + petPerk.rolloverBlock + skillB.rolloverBlock;
-  const perMiss = Math.max(1, 3 - Math.floor(st.def / 5));
-  const incomingDmg = Math.max(0, missed.length * perMiss - totalBlock);
+  const incomingDmg = doubleMisses.length > 0 ? Math.max(0, doubleMisses.length * skillB.slipPenalty - totalBlock) : 0;
 
   return (
     <div>
       <ModalHeader title={lang === 'de' ? 'Tag abschließen & Kampf auswerten' : 'End Day & Resolve Battle'} onClose={onClose} />
       <p className="text-sm text-[#8e8e93]">
         {lang === 'de'
-          ? 'Beim Tagesabschluss greift dein Held den Raid-Boss an, erhält XP für gemiedene schlechte Gewohnheiten und verrechnet offene Quests.'
-          : 'Resolving the day strikes the Raid Boss with your queued damage, grants XP for resisted bad habits, and applies any missed-habit penalties.'}
+          ? 'Beim Tagesabschluss greift dein Held den Raid-Boss an. Regel „Never Miss Twice“: 1× Aussetzen kostet 0 HP; 2× in Folge zieht vollen Schaden ab und stärkt den Boss.'
+          : 'Resolving the day strikes the Raid Boss. Never Miss Twice: your 1st missed day is forgiven (0 HP), while 2+ consecutive misses deal full slip damage and strengthen the Boss.'}
       </p>
 
       <div className="mt-4 space-y-2.5 rounded-xl border border-white/[0.07] bg-[#111114] p-4 text-sm">
@@ -1195,10 +1111,22 @@ function ResolvePreviewModal({
             +{cleanBad.length * 12} XP · +{cleanBad.length * 3} Gold
           </span>
         </div>
+        {forgivenMisses.length > 0 && (
+          <div className="flex justify-between">
+            <span className="text-[#8e8e93]">
+              {lang === 'de' ? '1× verpasst (Never Miss Twice)' : '1st Miss Forgiven (Never Miss Twice)'} ({forgivenMisses.length})
+            </span>
+            <span className="font-mono-num font-semibold text-[#30d158]">0 HP · 0 Boss</span>
+          </div>
+        )}
         <div className="flex justify-between">
-          <span className="text-[#8e8e93]">{lang === 'de' ? 'Offene gute Gewohnheiten' : 'Unfinished Good Habits'} ({missed.length})</span>
+          <span className="text-[#8e8e93]">
+            {lang === 'de' ? '2× in Folge verpasst' : 'Missed 2+ Days in a Row'} ({doubleMisses.length})
+          </span>
           <span className={`font-mono-num font-semibold ${incomingDmg > 0 ? 'text-[#ff6961]' : 'text-[#30d158]'}`}>
-            {`-${incomingDmg} HP ${totalBlock > 0 ? `(${totalBlock} blocked)` : ''}`}
+            {doubleMisses.length > 0
+              ? `-${incomingDmg} HP · +${doubleMisses.length * 18} Boss${totalBlock > 0 ? ` (${totalBlock} blocked)` : ''}`
+              : '0 HP'}
           </span>
         </div>
       </div>
@@ -1401,6 +1329,16 @@ function ResolutionSummaryModal({
             <span className="text-[#8e8e93]">{lang === 'de' ? 'HP-Verlust' : 'HP Lost to Missed Quests'}</span>
             <span className="font-mono-num font-semibold text-[#ff6961]">{summary.damageTaken} HP</span>
           </div>
+          {summary.firstMissForgivenCount > 0 && (
+            <div className="flex justify-between">
+              <span className="text-[#8e8e93]">
+                {lang === 'de' ? 'Never Miss Twice (1. Aussetzen)' : 'Never Miss Twice (1st Miss)'}
+              </span>
+              <span className="font-mono-num font-semibold text-[#30d158]">
+                {summary.firstMissForgivenCount} · 0 HP
+              </span>
+            </div>
+          )}
           {summary.cleanXpEarned > 0 && (
             <div className="flex justify-between">
               <span className="text-[#8e8e93]">{lang === 'de' ? 'XP (Standhaftigkeit)' : 'Resisted Bad Habits XP'}</span>

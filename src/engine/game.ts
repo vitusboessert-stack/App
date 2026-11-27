@@ -1,7 +1,6 @@
 import {
   AVATAR_DEFAULT,
   BOSSES,
-  CHALLENGES,
   CITY_BUILDINGS,
   CLASS_BONUS,
   CLASS_SKILLS,
@@ -23,6 +22,8 @@ import {
   SKILL_TREE_NODES,
   STORE_KEY,
   WEEKLY_BOSSES,
+  WEEKLY_CHALLENGE_POOL,
+  WORLD_MAPS,
   WORLD_REGIONS,
   type AvatarConfig,
   type AppLanguage,
@@ -50,7 +51,10 @@ import {
   type TodoItem,
   type TodoResetMode,
   type WeeklyBossState,
+  type WeeklyChallengeEntry,
+  type WeeklyChallengesState,
   type WeeklyReviewState,
+  type WorldMapId,
   type WorldRegionDef,
   type WorldState,
 } from '../types/arcana';
@@ -241,6 +245,35 @@ function pickDailyChallengesForDate(d: string): DailyChallengesState {
   return { date: d, entries: picked };
 }
 
+function pickWeeklyChallengesForWeek(wk: string): WeeklyChallengesState {
+  let hash = 2166136261;
+  for (let i = 0; i < wk.length; i++) {
+    hash ^= wk.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const pool = [...WEEKLY_CHALLENGE_POOL];
+  for (let i = pool.length - 1; i > 0; i--) {
+    hash = Math.imul(hash ^ (hash >>> 15), 2246822507) >>> 0;
+    const j = hash % (i + 1);
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const picked: WeeklyChallengeEntry[] = [];
+  const usedKinds = new Set<string>();
+  for (const def of pool) {
+    if (picked.length >= 3) break;
+    if (usedKinds.has(def.kind)) continue;
+    usedKinds.add(def.kind);
+    picked.push({
+      id: def.id,
+      progress: 0,
+      joined: false,
+      done: false,
+      claimed: false,
+    });
+  }
+  return { weekKey: wk, entries: picked };
+}
+
 export function defaultSave(
   name = 'Adventurer',
   cls: ClassName = 'Knight',
@@ -318,6 +351,8 @@ export function defaultSave(
     bossHealedTotal: 0,
     dailyChallenges: pickDailyChallengesForDate(today()),
     dailyChallengesCompletedCount: 0,
+    weeklyChallenges: pickWeeklyChallengesForWeek(weekKey),
+    weeklyChallengesCompletedCount: 0,
     todoResetMode: 'clear-done',
   };
 }
@@ -370,6 +405,7 @@ export function hydrate(raw: Partial<HeroSave> & Record<string, unknown>): HeroS
           doneDates: Array.isArray(h.doneDates) ? h.doneDates : h.completedDates || [],
           slips: Array.isArray(h.slips) ? h.slips : [],
           streak: h.streak || 0,
+          consecutiveMisses: typeof h.consecutiveMisses === 'number' ? h.consecutiveMisses : 0,
         }))
       : [],
     todos: Array.isArray(raw.todos)
@@ -496,6 +532,8 @@ export function hydrate(raw: Partial<HeroSave> & Record<string, unknown>): HeroS
     bossHealedTotal: typeof raw.bossHealedTotal === 'number' ? raw.bossHealedTotal : 0,
     dailyChallenges: raw.dailyChallenges?.date ? raw.dailyChallenges : pickDailyChallengesForDate(today()),
     dailyChallengesCompletedCount: typeof raw.dailyChallengesCompletedCount === 'number' ? raw.dailyChallengesCompletedCount : 0,
+    weeklyChallenges: raw.weeklyChallenges?.weekKey ? raw.weeklyChallenges : pickWeeklyChallengesForWeek(getIsoWeekKey()),
+    weeklyChallengesCompletedCount: typeof raw.weeklyChallengesCompletedCount === 'number' ? raw.weeklyChallengesCompletedCount : 0,
     todoResetMode:
       raw.todoResetMode === 'uncheck-all' || raw.todoResetMode === 'clear-all'
         ? raw.todoResetMode
@@ -505,6 +543,7 @@ export function hydrate(raw: Partial<HeroSave> & Record<string, unknown>): HeroS
   ensureValidClassWeapon(merged);
   syncDailyQuestBoard(merged);
   syncDailyChallenges(merged);
+  syncWeeklyChallenges(merged);
   ensureWeeklyBoss(merged);
   ensureRaidBossWeek(merged);
   return merged;
@@ -930,16 +969,14 @@ export function syncDailyChallenges(s: HeroSave, d = today()): DailyChallengesSt
   return s.dailyChallenges;
 }
 
-function addChallengeProgress(s: HeroSave, kind: string, amount = 1) {
-  for (const challenge of CHALLENGES) {
-    const c = s.challenges[challenge.id];
-    if (!c || c.claimed || c.done || challenge.kind !== kind) continue;
-    c.progress = Math.min(challenge.target, c.progress + amount);
-    if (c.progress === challenge.target) {
-      c.done = true;
-      addLog(s, `Challenge ${challenge.name} is ready to claim!`);
-    }
+export function syncWeeklyChallenges(s: HeroSave, wk = getIsoWeekKey()): WeeklyChallengesState {
+  if (!s.weeklyChallenges || s.weeklyChallenges.weekKey !== wk || !Array.isArray(s.weeklyChallenges.entries) || s.weeklyChallenges.entries.length === 0) {
+    s.weeklyChallenges = pickWeeklyChallengesForWeek(wk);
   }
+  return s.weeklyChallenges;
+}
+
+function addChallengeProgress(s: HeroSave, kind: string, amount = 1) {
   const dc = syncDailyChallenges(s);
   for (const entry of dc.entries) {
     if (!entry.joined || entry.done || entry.claimed) continue;
@@ -949,6 +986,17 @@ function addChallengeProgress(s: HeroSave, kind: string, amount = 1) {
     if (entry.progress >= def.target) {
       entry.done = true;
       addLog(s, `Daily Challenge "${def.name}" complete! Claim your reward.`);
+    }
+  }
+  const wc = syncWeeklyChallenges(s);
+  for (const entry of wc.entries) {
+    if (!entry.joined || entry.done || entry.claimed) continue;
+    const def = WEEKLY_CHALLENGE_POOL.find((x) => x.id === entry.id);
+    if (!def || def.kind !== kind) continue;
+    entry.progress = Math.min(def.target, entry.progress + amount);
+    if (entry.progress >= def.target) {
+      entry.done = true;
+      addLog(s, `Weekly Challenge "${def.name}" complete! Claim your badge & reward.`);
     }
   }
 }
@@ -1303,6 +1351,7 @@ export function completeHabit(
 
   h.doneDates.push(d);
   h.streak++;
+  h.consecutiveMisses = 0;
 
   // Check Routine Combo completion
   let xpGain = baseXpGain;
@@ -1482,6 +1531,7 @@ export function addHabit(
     doneDates: [],
     slips: [],
     streak: 0,
+    consecutiveMisses: 0,
   });
   syncDailyQuestBoard(s);
 }
@@ -1628,6 +1678,26 @@ export function getRegionMastery(s: HeroSave, regionId: string): number {
   return s.world?.regionMastery?.[regionId] || 0;
 }
 
+export function isMapUnlocked(s: HeroSave, mapId: WorldMapId): boolean {
+  const mapDef = WORLD_MAPS.find((m) => m.id === mapId);
+  if (!mapDef) return true;
+  if (mapDef.id === 'map-1') return true;
+  const prevCleared =
+    Boolean(mapDef.unlockPrevRegionId) &&
+    (s.world.exploredRegions.includes(mapDef.unlockPrevRegionId!) ||
+      s.world.claimedChests.includes(mapDef.unlockPrevRegionId!));
+  return s.level >= mapDef.unlockReqLevel || prevCleared;
+}
+
+export function getHeroExplorationPower(s: HeroSave): number {
+  const st = calcStats(s);
+  return st.str + st.def + Math.floor(st.agi / 2) + Math.floor(st.int / 3);
+}
+
+export function getRegionTrialThreshold(region: WorldRegionDef): number {
+  return 8 + region.reqLevel * 3;
+}
+
 export function isRegionUnlocked(s: HeroSave, region: WorldRegionDef): boolean {
   const totalChecks = s.habitChecks + s.todoChecks;
   const streakOk = !region.reqStreak || getHeroMaxStreak(s) >= region.reqStreak;
@@ -1660,12 +1730,13 @@ export function travelToRegion(s: HeroSave, regionId: string): { ok: boolean; ms
 
 export interface RegionEncounterResult {
   regionId: string;
-  kind: 'merchant' | 'shrine' | 'cache' | 'critter' | 'ambush';
+  kind: 'merchant' | 'shrine' | 'cache' | 'critter' | 'ambush' | 'trial-win' | 'trial-loss';
   titleEn: string;
   titleDe: string;
   descEn: string;
   descDe: string;
   rewardSummary: string;
+  hpLost?: number;
 }
 
 export function canScoutRegionToday(s: HeroSave, regionId: string, d = today()): boolean {
@@ -1674,7 +1745,8 @@ export function canScoutRegionToday(s: HeroSave, regionId: string, d = today()):
 
 export function exploreRegion(
   s: HeroSave,
-  regionId: string
+  regionId: string,
+  mode: 'scout' | 'trial' = 'scout'
 ): { ok: boolean; msg: string; leveledUp: boolean; encounter?: RegionEncounterResult } {
   const region = WORLD_REGIONS.find((r) => r.id === regionId);
   if (!region) return { ok: false, msg: 'Region not found', leveledUp: false };
@@ -1732,6 +1804,78 @@ export function exploreRegion(
   const st = calcStats(s);
   const dangerScale = Math.max(1, Math.round(region.reqLevel / 2));
 
+  if (mode === 'trial') {
+    const heroPower = getHeroExplorationPower(s);
+    const trialCheck = getRegionTrialThreshold(region);
+    const underdogWin = heroPower >= trialCheck - 4 && Math.random() < 0.45;
+    const victory = heroPower >= trialCheck || underdogWin;
+
+    if (victory) {
+      const graze = heroPower < trialCheck ? 2 : 0;
+      if (graze > 0) {
+        s.hp = Math.max(1, s.hp - graze);
+      }
+      const bossDmg = 14 + region.reqLevel * 2;
+      const xpReward = (18 + region.reqLevel * 3) * 2;
+      const goldReward = (14 + region.reqLevel * 3) * 2;
+      const eggDrop = Math.random() < 0.35;
+      if (eggDrop) s.eggs += 1;
+      s.damageQueued += bossDmg;
+      strikeWeeklyBoss(s, bossDmg, true, `Guardian Trial: ${region.name}`);
+      s.world.regionMastery[regionId] += 1;
+      const leveledUp = earnRewards(
+        s,
+        xpReward,
+        goldReward,
+        `Defeated ${region.guardianName} in ${region.name}: +${xpReward} XP +${goldReward}G +${bossDmg} Boss DMG`
+      );
+      addChallengeProgress(s, 'explore', 1);
+      addChallengeProgress(s, 'bossDmg', bossDmg);
+      return {
+        ok: true,
+        msg: `Defeated ${region.guardianName}! +${xpReward} XP · +${goldReward}G`,
+        leveledUp,
+        encounter: {
+          regionId,
+          kind: 'trial-win',
+          titleEn: `Victory over ${region.guardianName}!`,
+          titleDe: `Sieg über ${region.guardianNameDe}!`,
+          descEn: `Your hero power (${heroPower} vs ${trialCheck}) shattered the regional champion for 2x loot and bonus Boss damage.`,
+          descDe: `Deine Kampfkraft (${heroPower} vs ${trialCheck}) bezwang den Wächter — 2x Beute & Bonus-Bossschaden!`,
+          rewardSummary: `+${xpReward} XP · +${goldReward} Gold · +${bossDmg} Boss DMG${eggDrop ? ' · +1 Egg!' : ''}${graze > 0 ? ` · −${graze} HP` : ''}`,
+          hpLost: graze,
+        },
+      };
+    }
+
+    const dmgLost = Math.min(Math.max(1, s.hp - 1), 6 + Math.min(10, Math.floor(region.reqLevel / 2)));
+    s.hp = Math.max(1, s.hp - dmgLost);
+    ensureDailyRecord(s, d).hpLost += dmgLost;
+    const consolationXp = 10 + region.reqLevel;
+    const leveledUp = earnRewards(
+      s,
+      consolationXp,
+      0,
+      `Challenged ${region.guardianName} in ${region.name}: −${dmgLost} HP (+${consolationXp} XP)`
+    );
+    addChallengeProgress(s, 'explore', 1);
+    return {
+      ok: true,
+      msg: `${region.guardianName} overpowered you (−${dmgLost} HP)`,
+      leveledUp,
+      encounter: {
+        regionId,
+        kind: 'trial-loss',
+        titleEn: `Repelled by ${region.guardianName}`,
+        titleDe: `Zurückgeschlagen: ${region.guardianNameDe}`,
+        descEn: `${region.guardianName} struck back fiercely (${heroPower} Power vs ${trialCheck} required). Upgrade gear or cast buffs before retrying!`,
+        descDe: `${region.guardianNameDe} war stärker (${heroPower} Kraft vs ${trialCheck} nötig). Verbessere Ausrüstung oder Stats!`,
+        rewardSummary: `−${dmgLost} HP · +${consolationXp} Battle XP`,
+        hpLost: dmgLost,
+      },
+    };
+  }
+
   const roll = Math.random();
   let leveledUp = false;
   let encounter: RegionEncounterResult;
@@ -1761,11 +1905,11 @@ export function exploreRegion(
       titleEn: wonCleanly ? 'Shadow Vanguard Defeated!' : 'Fierce Solo Skirmish',
       titleDe: wonCleanly ? 'Schatten-Vorhut besiegt!' : 'Harter Solo-Scharmützel',
       descEn: wonCleanly
-        ? `Your battle stats (${heroPower} Power vs ${statCheckNeeded}) overwhelmed the ${region.name} guardian!`
-        : `A fierce biome guardian tested your armor (Power ${heroPower} vs ${statCheckNeeded}) before retreating.`,
+        ? `Your battle stats (${heroPower} Power vs ${statCheckNeeded}) overwhelmed the ${region.name} vanguard!`
+        : `A fierce biome scout tested your armor (Power ${heroPower} vs ${statCheckNeeded}) before retreating.`,
       descDe: wonCleanly
-        ? `Deine Kampfwerte (${heroPower} Stärke vs ${statCheckNeeded}) haben den Wächter von ${region.name} bezwungen!`
-        : `Ein starker Wächter hat dich gestreift (Kraft ${heroPower} vs ${statCheckNeeded}), bevor du ihn vertrieben hast.`,
+        ? `Deine Kampfwerte (${heroPower} Stärke vs ${statCheckNeeded}) haben die Vorhut von ${region.name} bezwungen!`
+        : `Ein starker Späher hat dich gestreift (Kraft ${heroPower} vs ${statCheckNeeded}), bevor du ihn vertrieben hast.`,
       rewardSummary: `+${xpReward} XP · +${goldReward} Gold · +${bossDmg} Boss DMG${hpGraze > 0 ? ` · −${hpGraze} HP` : ' · Flawless!'}`,
     };
   } else if (roll < 0.46) {
@@ -1944,7 +2088,7 @@ export interface AnalyticsReport {
   hpLost: number;
   heatmap: { date: string; count: number; level: 0 | 1 | 2 | 3 | 4 }[];
   strongestHabits: { id: string; title: string; streak: number; completions: number; rate: number }[];
-  weakestHabits: { id: string; title: string; slips: number; completions: number; rate: number }[];
+  weakestHabits: { id: string; title: string; kind: HabitKind; slips: number; completions: number; rate: number }[];
 }
 
 export function computeAnalytics(s: HeroSave, period: 'week' | 'month'): AnalyticsReport {
@@ -2024,21 +2168,26 @@ export function computeAnalytics(s: HeroSave, period: 'week' | 'month'): Analyti
       const dt = shiftDate(end, -i);
       if (isHabitDue(h, dt)) {
         due += 1;
-        if (h.kind === 'good' && h.doneDates.includes(dt)) hits += 1;
-        if (h.kind === 'bad' && !h.slips.includes(dt)) hits += 1;
-        if (h.kind === 'bad' && h.slips.includes(dt)) slips += 1;
+        if (h.kind === 'good') {
+          if (h.doneDates.includes(dt)) hits += 1;
+          else slips += 1;
+        } else {
+          if (!h.slips.includes(dt)) hits += 1;
+          else slips += 1;
+        }
       }
     }
     const rate = due > 0 ? Math.round((hits / due) * 100) : h.kind === 'good' ? 0 : 100;
-    return { id: h.id, title: h.title, streak: h.streak, completions: hits, slips, rate, due };
+    return { id: h.id, title: h.title, kind: h.kind, streak: h.streak, completions: hits, slips, rate, due };
   });
 
   const strongestHabits = [...habitStats]
     .sort((a, b) => b.rate - a.rate || b.streak - a.streak)
     .slice(0, 3);
-  const weakestHabits = [...habitStats]
+  const weakestHabits = habitStats
+    .filter((h) => h.due > 0 && (h.slips > 0 || h.rate < 100))
     .sort((a, b) => a.rate - b.rate || b.slips - a.slips)
-    .slice(0, 3);
+    .slice(0, 4);
 
   return {
     rangeDays: days,
@@ -2073,6 +2222,9 @@ export function getWeeklyReviewSummary(s: HeroSave) {
 }
 
 export function submitWeeklyReview(s: HeroSave, goals: string[]): { ok: boolean; xp: number; gold: number; leveledUp: boolean } {
+  if (!isSunday()) {
+    return { ok: false, xp: 0, gold: 0, leveledUp: false };
+  }
   const cleanGoals = goals.map((g) => g.trim()).filter(Boolean).slice(0, 3);
   const summary = getWeeklyReviewSummary(s);
   const firstTime = s.weeklyReview.lastReviewedWeek !== summary.weekKey;
@@ -2100,23 +2252,6 @@ export function submitWeeklyReview(s: HeroSave, goals: string[]): { ok: boolean;
 // ============================================================
 // CHALLENGES, PETS, SHOP, SKILLS & DAY ROLLOVER
 // ============================================================
-export function joinChallenge(s: HeroSave, id: string): boolean {
-  const c = CHALLENGES.find((x) => x.id === id);
-  if (!c || s.challenges[id]) return false;
-  s.challenges[id] = { joined: today(), progress: 0, done: false, claimed: false };
-  earnRewards(s, 0, c.joinGold, `Joined ${c.name} · +${c.joinGold} Gold`);
-  return true;
-}
-
-export function claimChallenge(s: HeroSave, id: string): { ok: boolean; leveledUp: boolean } {
-  const c = CHALLENGES.find((x) => x.id === id);
-  const st = s.challenges[id];
-  if (!c || !st?.done || st.claimed) return { ok: false, leveledUp: false };
-  st.claimed = true;
-  const leveledUp = earnRewards(s, c.completionXP, c.completionGold, `Challenge completed: ${c.name}`);
-  return { ok: true, leveledUp };
-}
-
 export function joinDailyChallenge(s: HeroSave, id: string): boolean {
   const dc = syncDailyChallenges(s);
   const entry = dc.entries.find((e) => e.id === id);
@@ -2148,6 +2283,41 @@ export function claimDailyChallenge(
     def.completionXP,
     def.completionGold,
     `Daily Challenge Complete: ${def.name} · +${def.completionXP} XP +${def.completionGold}G${bonusTreats > 0 ? ` +${bonusTreats} Treats` : ''}`
+  );
+  return { ok: true, leveledUp, bonusTreats };
+}
+
+export function joinWeeklyChallenge(s: HeroSave, id: string): boolean {
+  const wc = syncWeeklyChallenges(s);
+  const entry = wc.entries.find((e) => e.id === id);
+  const def = WEEKLY_CHALLENGE_POOL.find((d) => d.id === id);
+  if (!entry || !def || entry.joined) return false;
+  entry.joined = true;
+  earnRewards(s, 0, def.joinGold, `Joined Weekly Challenge: ${def.name} · +${def.joinGold} Gold`);
+  return true;
+}
+
+export function claimWeeklyChallenge(
+  s: HeroSave,
+  id: string
+): { ok: boolean; leveledUp: boolean; bonusTreats: number } {
+  const wc = syncWeeklyChallenges(s);
+  const entry = wc.entries.find((e) => e.id === id);
+  const def = WEEKLY_CHALLENGE_POOL.find((d) => d.id === id);
+  if (!entry || !def || !entry.done || entry.claimed) {
+    return { ok: false, leveledUp: false, bonusTreats: 0 };
+  }
+  entry.claimed = true;
+  s.weeklyChallengesCompletedCount = (s.weeklyChallengesCompletedCount || 0) + 1;
+  const bonusTreats = def.bonusTreats || 0;
+  if (bonusTreats > 0) {
+    s.petFood += bonusTreats;
+  }
+  const leveledUp = earnRewards(
+    s,
+    def.completionXP,
+    def.completionGold,
+    `Weekly Challenge Complete: ${def.name} · +${def.completionXP} XP +${def.completionGold}G`
   );
   return { ok: true, leveledUp, bonusTreats };
 }
@@ -2496,6 +2666,8 @@ export interface DayResolutionSummary {
   bossFortifiedAmount: number;
   bossVanished: string | null;
   todosResetCount: number;
+  firstMissForgivenCount: number;
+  doubleMissedCount: number;
   milestoneChestLoot: string | null;
   leveledUp: boolean;
   fainted: boolean;
@@ -2513,7 +2685,6 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
   const bossMaxHpBefore = getCurrentBossMaxHp(s);
 
   const clamped = Math.min(elapsed, 366);
-  const st = calcStats(s);
   const skillB = getSkillTreeBonuses(s);
   const homeB = getHomeBonuses(s);
   let totalDealt = 0;
@@ -2526,19 +2697,41 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
   let bossFortifiedAmount = 0;
   let bossVanished: string | null = null;
   let milestoneChestLoot: string | null = null;
+  let firstMissForgivenCount = 0;
+  let totalDoubleMissedCount = 0;
   let leveledUp = false;
 
   for (let n = 0; n < clamped; n++) {
     const day = forceSingleDay && rawElapsed <= 0 ? today() : shiftDate(s.lastDay, n);
 
+    const doneGood = s.habits.filter((h) => h.kind === 'good' && isHabitDue(h, day) && h.doneDates.includes(day));
+    for (const h of doneGood) {
+      h.consecutiveMisses = 0;
+    }
+
     const missed = s.habits.filter((h) => h.kind === 'good' && isHabitDue(h, day) && !h.doneDates.includes(day));
     const clean = s.habits.filter((h) => h.kind === 'bad' && isHabitDue(h, day) && !h.slips.includes(day));
     const dmg = n === 0 ? s.damageQueued : 0;
 
+    let dayDoubleMissed = 0;
+    for (const h of missed) {
+      h.streak = 0;
+      h.consecutiveMisses = (h.consecutiveMisses || 0) + 1;
+      if (h.consecutiveMisses >= 2) {
+        dayDoubleMissed += 1;
+      } else {
+        firstMissForgivenCount += 1;
+      }
+    }
+    totalDoubleMissedCount += dayDoubleMissed;
+
     const petPerk = getPetPerkEffects(getActivePet(s));
-    const perMissDmg = Math.max(1, 3 - Math.floor(st.def / 5));
     const totalProtection = s.protection + petPerk.rolloverBlock + skillB.rolloverBlock;
-    const defend = Math.max(0, missed.length * perMissDmg - totalProtection);
+    // Never Miss Twice: 1st miss = 0 HP / 0 boss punish; 2nd+ consecutive miss = exact slipPenalty (5 HP or 3 HP) + +18 boss heal/fortify
+    const defend =
+      dayDoubleMissed > 0
+        ? Math.max(0, dayDoubleMissed * skillB.slipPenalty - totalProtection)
+        : 0;
     s.hp = Math.max(0, s.hp - defend);
     totalTaken += defend;
     if (defend > 0) {
@@ -2572,7 +2765,6 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
       }
     }
 
-    for (const h of missed) h.streak = 0;
     for (const h of clean) h.streak++;
 
     if (dmg > 0) {
@@ -2638,14 +2830,14 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
       }
     }
 
-    if (missed.length > 0) {
+    if (dayDoubleMissed > 0) {
       s.combatLog.unshift({
         id: uid(),
         day,
-        text: `Missed ${missed.length} quest(s): ${defend} HP lost`,
+        text: `Missed ${dayDoubleMissed} habit(s) 2+ days in a row: ${defend} HP lost`,
         type: 'hurt',
       });
-      const pun = applyBossPunishment(s, missed.length * 15, `${missed.length} unfinished habit(s)`, day);
+      const pun = applyBossPunishment(s, dayDoubleMissed * 18, `${dayDoubleMissed} habit(s) missed twice`, day);
       bossHealedAmount += pun.healedAmount;
       bossFortifiedAmount += pun.fortifiedAmount;
     }
@@ -2685,6 +2877,7 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
   s.lastDay = targetDay;
   syncDailyQuestBoard(s);
   syncDailyChallenges(s, targetDay);
+  syncWeeklyChallenges(s, getIsoWeekKey(targetDay));
   ensureWeeklyBoss(s);
 
   let fainted = false;
@@ -2720,6 +2913,8 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
     bossFortifiedAmount,
     bossVanished,
     todosResetCount,
+    firstMissForgivenCount,
+    doubleMissedCount: totalDoubleMissedCount,
     milestoneChestLoot,
     leveledUp,
     fainted,

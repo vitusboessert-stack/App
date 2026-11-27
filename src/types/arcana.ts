@@ -13,7 +13,7 @@ export type HabitKind = 'good' | 'bad';
 export type HabitRhythm = 'daily' | 'every' | 'monthly' | 'weekdays';
 export type TaskPriority = 'A' | 'B' | 'C';
 export type LifeDomain = 'Knowledge' | 'Strength' | 'Discipline' | 'Mindfulness';
-export type TabId = 'habits' | 'todos' | 'rewards' | 'realm';
+export type TabId = 'habits' | 'todos' | 'realm';
 export type SeasonTheme = 'fall' | 'christmas';
 export type AppLanguage = 'en' | 'de';
 export type TimeOfDay = 'morning' | 'day' | 'evening' | 'any';
@@ -73,6 +73,7 @@ export interface HabitItem {
   doneDates: string[];
   slips: string[];
   streak: number;
+  consecutiveMisses?: number;
 }
 
 export interface TodoItem {
@@ -284,6 +285,57 @@ export interface DailyChallengesState {
   entries: DailyChallengeEntry[];
 }
 
+export type WeeklyChallengeKind =
+  | 'habit'
+  | 'todo'
+  | 'priorityA'
+  | 'clean'
+  | 'bossDmg'
+  | 'boss'
+  | 'focus'
+  | 'explore';
+
+export type WeeklyBadgeId =
+  | 'focus'
+  | 'quests'
+  | 'streak'
+  | 'boss'
+  | 'vanguard'
+  | 'explorer'
+  | 'champion'
+  | 'mastery';
+
+export interface WeeklyChallengeDef {
+  id: string;
+  name: string;
+  nameDe: string;
+  badgeName: string;
+  badgeNameDe: string;
+  desc: string;
+  descDe: string;
+  target: number;
+  kind: WeeklyChallengeKind;
+  joinGold: number;
+  completionGold: number;
+  completionXP: number;
+  bonusTreats?: number;
+  color: string;
+  badgeId: WeeklyBadgeId;
+}
+
+export interface WeeklyChallengeEntry {
+  id: string;
+  progress: number;
+  joined: boolean;
+  done: boolean;
+  claimed: boolean;
+}
+
+export interface WeeklyChallengesState {
+  weekKey: string;
+  entries: WeeklyChallengeEntry[];
+}
+
 export interface GuildState {
   name: string;
   xp: number;
@@ -471,6 +523,8 @@ export interface HeroSave {
   bossHealedTotal?: number;
   dailyChallenges?: DailyChallengesState;
   dailyChallengesCompletedCount?: number;
+  weeklyChallenges?: WeeklyChallengesState;
+  weeklyChallengesCompletedCount?: number;
   todoResetMode?: TodoResetMode;
 }
 
@@ -914,6 +968,141 @@ export const DAILY_CHALLENGE_POOL: DailyChallengeDef[] = [
   },
 ];
 
+export const WEEKLY_CHALLENGE_POOL: WeeklyChallengeDef[] = [
+  {
+    id: 'wc-habit-20',
+    name: 'Oath of Consistency',
+    nameDe: 'Eid der Beständigkeit',
+    badgeName: 'Arcane Crest',
+    badgeNameDe: 'Arkanes Siegel',
+    desc: 'Complete 20 good habits this week.',
+    descDe: 'Erledige diese Woche 20 gute Gewohnheiten.',
+    target: 20,
+    kind: 'habit',
+    joinGold: 25,
+    completionGold: 110,
+    completionXP: 140,
+    bonusTreats: 2,
+    color: '#a48aff',
+    badgeId: 'focus',
+  },
+  {
+    id: 'wc-todo-10',
+    name: 'Grand Questkeeper',
+    nameDe: 'Großer Aufgaben-Hüter',
+    badgeName: 'Questkeeper Seal',
+    badgeNameDe: 'Aufgaben-Siegel',
+    desc: 'Finish 10 one-time To-Dos this week.',
+    descDe: 'Schließe diese Woche 10 To-Dos ab.',
+    target: 10,
+    kind: 'todo',
+    joinGold: 25,
+    completionGold: 95,
+    completionXP: 120,
+    color: '#e4b77d',
+    badgeId: 'quests',
+  },
+  {
+    id: 'wc-clean-5',
+    name: 'Iron Resolve Week',
+    nameDe: 'Woche des Eisernen Willens',
+    badgeName: 'Oath Flame Crest',
+    badgeNameDe: 'Eidflammen-Wappen',
+    desc: 'Finish 5 day rollovers resisting bad habits.',
+    descDe: 'Schließe 5 Tageswechsel ohne Rückfall ab.',
+    target: 5,
+    kind: 'clean',
+    joinGold: 25,
+    completionGold: 120,
+    completionXP: 150,
+    bonusTreats: 2,
+    color: '#73cea5',
+    badgeId: 'streak',
+  },
+  {
+    id: 'wc-boss-win',
+    name: 'Weekly Wyrm Slayer',
+    nameDe: 'Wochen-Drachentöter',
+    badgeName: 'Wyrmslayer Medallion',
+    badgeNameDe: 'Drachentöter-Medaillon',
+    desc: 'Defeat the weekly Raid Boss.',
+    descDe: 'Besiege den wöchentlichen Raid-Boss.',
+    target: 1,
+    kind: 'boss',
+    joinGold: 30,
+    completionGold: 140,
+    completionXP: 180,
+    bonusTreats: 3,
+    color: '#e38496',
+    badgeId: 'boss',
+  },
+  {
+    id: 'wc-priority-a-7',
+    name: 'Vanguard Striker',
+    nameDe: 'Vorhut-Meister',
+    badgeName: 'Vanguard Lance Crest',
+    badgeNameDe: 'Vorhut-Lanzenwappen',
+    desc: 'Complete 7 Priority-A quests this week.',
+    descDe: 'Schließe diese Woche 7 Priorität-A-Quests ab.',
+    target: 7,
+    kind: 'priorityA',
+    joinGold: 25,
+    completionGold: 115,
+    completionXP: 145,
+    color: '#fb923c',
+    badgeId: 'vanguard',
+  },
+  {
+    id: 'wc-boss-dmg-260',
+    name: 'Siege Breaker Campaign',
+    nameDe: 'Belagerungs-Feldzug',
+    badgeName: 'Warhammer Emblem',
+    badgeNameDe: 'Kriegshammer-Emblem',
+    desc: 'Deal 260 Boss DMG from quests this week.',
+    descDe: 'Verursache diese Woche 260 Boss-Schaden durch Quests.',
+    target: 260,
+    kind: 'bossDmg',
+    joinGold: 25,
+    completionGold: 125,
+    completionXP: 155,
+    color: '#f87171',
+    badgeId: 'champion',
+  },
+  {
+    id: 'wc-explore-4',
+    name: 'Cartographer Expedition',
+    nameDe: 'Kartenzeichner-Expedition',
+    badgeName: 'Wayfinder Compass Crest',
+    badgeNameDe: 'Kompass-Wappen',
+    desc: 'Scout or challenge 4 World Map regions this week.',
+    descDe: 'Erkunde oder fordere diese Woche 4 Weltkarten-Regionen heraus.',
+    target: 4,
+    kind: 'explore',
+    joinGold: 25,
+    completionGold: 105,
+    completionXP: 130,
+    bonusTreats: 2,
+    color: '#5ce09e',
+    badgeId: 'explorer',
+  },
+  {
+    id: 'wc-focus-100',
+    name: 'Deep Focus Vigil',
+    nameDe: 'Tiefe Fokus-Wacht',
+    badgeName: 'Starlight Prism Seal',
+    badgeNameDe: 'Sternenprisma-Siegel',
+    desc: 'Accumulate 100 minutes in Focus Mode this week.',
+    descDe: 'Sammle diese Woche 100 Minuten im Fokus-Modus.',
+    target: 100,
+    kind: 'focus',
+    joinGold: 25,
+    completionGold: 115,
+    completionXP: 145,
+    color: '#60a5fa',
+    badgeId: 'mastery',
+  },
+];
+
 export const CHALLENGES = [
   {
     id: 'focus',
@@ -1133,11 +1322,63 @@ export const DOMAIN_META: Record<
   },
 };
 
+export type WorldMapId = 'map-1' | 'map-2' | 'map-3';
+
+export interface WorldMapDef {
+  id: WorldMapId;
+  name: string;
+  nameDe: string;
+  subtitle: string;
+  subtitleDe: string;
+  levelRange: string;
+  unlockReqLevel: number;
+  unlockPrevRegionId?: string;
+  accent: string;
+}
+
+export const WORLD_MAPS: WorldMapDef[] = [
+  {
+    id: 'map-1',
+    name: 'I · Eldoria Valley',
+    nameDe: 'I · Tal von Eldoria',
+    subtitle: 'Pine forests, limestone keeps & the Obsidian Citadel',
+    subtitleDe: 'Kiefernwälder, Kalksteinburgen & die Obsidian-Zitadelle',
+    levelRange: 'Lv. 1–10',
+    unlockReqLevel: 1,
+    accent: '#5ce09e',
+  },
+  {
+    id: 'map-2',
+    name: 'II · Frostfang Archipelago',
+    nameDe: 'II · Frostzahn-Archipel',
+    subtitle: 'Storm-lashed glacial isles, shipwrecks & Valkyrie spires',
+    subtitleDe: 'Sturmumtoste Eisinseln, Schiffswracks & Walküren-Zinnen',
+    levelRange: 'Lv. 10–18',
+    unlockReqLevel: 10,
+    unlockPrevRegionId: 'obsidian-citadel',
+    accent: '#38bdf8',
+  },
+  {
+    id: 'map-3',
+    name: 'III · Aetherium Rift',
+    nameDe: 'III · Ätherium-Riss',
+    subtitle: 'Shattered floating islands, star forges & the Eternity Apex',
+    subtitleDe: 'Schwebende Kristallinseln, Sternenschmieden & Ewigkeitsspitze',
+    levelRange: 'Lv. 18–26',
+    unlockReqLevel: 18,
+    unlockPrevRegionId: 'valkyrie-bastion',
+    accent: '#c084fc',
+  },
+];
+
 export interface WorldRegionDef {
   id: string;
+  mapId: WorldMapId;
   name: string;
   biome: 'Forest' | 'Village' | 'Dungeon' | 'Castle' | 'Sanctuary' | 'Citadel';
   difficulty: 'Safe' | 'Guarded' | 'Perilous' | 'Deadly' | 'Mythic' | 'Abyssal';
+  guardianName: string;
+  guardianNameDe: string;
   desc: string;
   lore: string;
   reqLevel: number;
@@ -1158,11 +1399,15 @@ export interface WorldRegionDef {
 }
 
 export const WORLD_REGIONS: WorldRegionDef[] = [
+  // MAP 1: ELDORIA VALLEY (Lv. 1–10)
   {
     id: 'whispering-woods',
+    mapId: 'map-1',
     name: 'Whispering Woods',
     biome: 'Forest',
     difficulty: 'Safe',
+    guardianName: 'Mossback Treant',
+    guardianNameDe: 'Moosrücken-Baumwächter',
     desc: 'Sunlit pine trails where every lone adventurer tests their first daily rhythm.',
     lore: 'Ancient moss stones hum softly whenever you check off a habit at dawn.',
     reqLevel: 1,
@@ -1179,9 +1424,12 @@ export const WORLD_REGIONS: WorldRegionDef[] = [
   },
   {
     id: 'oakhaven-village',
+    mapId: 'map-1',
     name: 'Oakhaven Village',
     biome: 'Village',
     difficulty: 'Guarded',
+    guardianName: 'Rivergate Bandit',
+    guardianNameDe: 'Flusstor-Wegelagerer',
     desc: 'A lantern-lit river port welcoming disciplined solo travelers.',
     lore: 'Timber workshops, river docks, and hearth smoke mark the heart of the valley.',
     reqLevel: 2,
@@ -1199,9 +1447,12 @@ export const WORLD_REGIONS: WorldRegionDef[] = [
   },
   {
     id: 'moss-catacombs',
+    mapId: 'map-1',
     name: 'Moss Catacombs',
     biome: 'Dungeon',
     difficulty: 'Perilous',
+    guardianName: 'Crypt Bone-Warden',
+    guardianNameDe: 'Gruft-Knochenwächter',
     desc: 'Subterranean vaults where procrastination shadows ambush lone scouts.',
     lore: 'Torches flare brighter with every streak you defend in battle.',
     reqLevel: 4,
@@ -1220,9 +1471,12 @@ export const WORLD_REGIONS: WorldRegionDef[] = [
   },
   {
     id: 'sunspire-keep',
+    mapId: 'map-1',
     name: 'Sunspire Keep',
     biome: 'Castle',
     difficulty: 'Deadly',
+    guardianName: 'Sunforged Sentinel',
+    guardianNameDe: 'Sonnengeschmiedeter Wächter',
     desc: 'High limestone battlements guarding the arid eastern plateau.',
     lore: 'Only solo heroes tempered in gear and battle stats hold its banners.',
     reqLevel: 6,
@@ -1240,9 +1494,12 @@ export const WORLD_REGIONS: WorldRegionDef[] = [
   },
   {
     id: 'astral-observatory',
+    mapId: 'map-1',
     name: 'Astral Observatory',
     biome: 'Sanctuary',
     difficulty: 'Mythic',
+    guardianName: 'Starlight Automaton',
+    guardianNameDe: 'Sternenlicht-Golem',
     desc: 'A snow-peaked crystal dome tuned to deep mastery and inner poise.',
     lore: 'Starlight lenses chart your skill-tree progress across the northern sky.',
     reqLevel: 8,
@@ -1261,9 +1518,12 @@ export const WORLD_REGIONS: WorldRegionDef[] = [
   },
   {
     id: 'obsidian-citadel',
+    mapId: 'map-1',
     name: 'Obsidian Citadel',
     biome: 'Citadel',
     difficulty: 'Abyssal',
+    guardianName: 'Magma Dreadknight',
+    guardianNameDe: 'Magma-Schreckensritter',
     desc: 'The volcanic throne where Raid Bosses forge their storms against solo champions.',
     lore: 'Its iron gates yield only to unwavering streaks, battle power, and boss victories.',
     reqLevel: 10,
@@ -1280,6 +1540,295 @@ export const WORLD_REGIONS: WorldRegionDef[] = [
     mapX: 86,
     mapY: 22,
     color: '#fb923c',
+  },
+
+  // MAP 2: FROSTFANG ARCHIPELAGO (Lv. 10–18)
+  {
+    id: 'frosthaven-port',
+    mapId: 'map-2',
+    name: 'Frosthaven Port',
+    biome: 'Village',
+    difficulty: 'Guarded',
+    guardianName: 'Rimebeard Corsair',
+    guardianNameDe: 'Reifbart-Korsar',
+    desc: 'Ice-rimmed longship docks launching expeditions into the northern sea.',
+    lore: 'Amber harbor lanterns burn night and day to guide returning heroes.',
+    reqLevel: 10,
+    reqChecks: 65,
+    reqFocusMin: 0,
+    reqBossWins: 5,
+    reqStreak: 7,
+    trialLabelEn: '7-Day Streak',
+    trialLabelDe: '7-Tage-Streak',
+    rewardXp: 210,
+    rewardGold: 170,
+    mapX: 16,
+    mapY: 70,
+    color: '#38bdf8',
+  },
+  {
+    id: 'siren-strait',
+    mapId: 'map-2',
+    name: 'Siren Reef',
+    biome: 'Dungeon',
+    difficulty: 'Perilous',
+    guardianName: 'Abyssal Reef Siren',
+    guardianNameDe: 'Tiefseeriff-Sirene',
+    desc: 'Shattered galleon hulls circling a roaring glacial whirlpool.',
+    lore: 'Treasures from sunken guild fleets shimmer beneath the churning foam.',
+    reqLevel: 12,
+    reqChecks: 80,
+    reqFocusMin: 0,
+    reqBossWins: 6,
+    reqStreak: 9,
+    trialLabelEn: '9-Day Streak',
+    trialLabelDe: '9-Tage-Streak',
+    rewardXp: 245,
+    rewardGold: 195,
+    rewardEgg: true,
+    mapX: 33,
+    mapY: 42,
+    color: '#60a5fa',
+  },
+  {
+    id: 'glacier-spire',
+    mapId: 'map-2',
+    name: 'Glacier Spire',
+    biome: 'Castle',
+    difficulty: 'Deadly',
+    guardianName: 'Frostforged Titan',
+    guardianNameDe: 'Eisgeschmiedeter Titan',
+    desc: 'Jagged blue ice battlements carved straight into a towering iceberg.',
+    lore: 'Auroras ripple overhead whenever a hero breaks past 48 total stats.',
+    reqLevel: 14,
+    reqChecks: 95,
+    reqFocusMin: 0,
+    reqBossWins: 7,
+    reqStatSum: 48,
+    trialLabelEn: '48+ Total Hero Stats',
+    trialLabelDe: '48+ Gesamt-Attribute',
+    rewardXp: 280,
+    rewardGold: 225,
+    mapX: 50,
+    mapY: 66,
+    color: '#818cf8',
+  },
+  {
+    id: 'tempest-lighthouse',
+    mapId: 'map-2',
+    name: 'Tempest Beacon',
+    biome: 'Sanctuary',
+    difficulty: 'Deadly',
+    guardianName: 'Stormcaller Wraith',
+    guardianNameDe: 'Sturmrufer-Gespenst',
+    desc: 'A cliffside lightning tower piercing eternal blizzard squalls.',
+    lore: 'Only masters of skill disciplines can steady the rune-beacon flame.',
+    reqLevel: 15,
+    reqChecks: 110,
+    reqFocusMin: 0,
+    reqBossWins: 8,
+    reqDomainLv: 4,
+    trialLabelEn: 'Any Skill Lv. 4+',
+    trialLabelDe: 'Ein Skill Lv. 4+',
+    rewardXp: 315,
+    rewardGold: 250,
+    mapX: 66,
+    mapY: 34,
+    color: '#facc15',
+  },
+  {
+    id: 'wyrmbone-atoll',
+    mapId: 'map-2',
+    name: 'Wyrmbone Atoll',
+    biome: 'Dungeon',
+    difficulty: 'Mythic',
+    guardianName: 'Glacial Sea Leviathan',
+    guardianNameDe: 'Eismeer-Leviathan',
+    desc: 'A volcanic hot-spring caldera ringed by the colossal ribs of an elder wyrm.',
+    lore: 'Thermal vents melt the surrounding permafrost into steaming emerald pools.',
+    reqLevel: 17,
+    reqChecks: 130,
+    reqFocusMin: 0,
+    reqBossWins: 9,
+    reqStreak: 11,
+    reqStatSum: 58,
+    trialLabelEn: '11d Streak & 58+ Stats',
+    trialLabelDe: '11T Streak & 58+ Stats',
+    rewardXp: 360,
+    rewardGold: 290,
+    rewardEgg: true,
+    mapX: 83,
+    mapY: 66,
+    color: '#f472b6',
+  },
+  {
+    id: 'valkyrie-bastion',
+    mapId: 'map-2',
+    name: 'Valkyrie Bastion',
+    biome: 'Citadel',
+    difficulty: 'Abyssal',
+    guardianName: 'Valkyrie Shieldmaiden',
+    guardianNameDe: 'Walküren-Schildmaid',
+    desc: 'The frozen sky-fortress crowning the highest peak of Frostfang.',
+    lore: 'Defeating its champion opens the dimensional rift to Aetherium.',
+    reqLevel: 18,
+    reqChecks: 150,
+    reqFocusMin: 0,
+    reqBossWins: 11,
+    reqStreak: 13,
+    reqStatSum: 66,
+    trialLabelEn: '13d Streak & 66+ Stats',
+    trialLabelDe: '13T Streak & 66+ Stats',
+    rewardXp: 420,
+    rewardGold: 340,
+    rewardEgg: true,
+    mapX: 85,
+    mapY: 22,
+    color: '#22d3ee',
+  },
+
+  // MAP 3: AETHERIUM RIFT (Lv. 18–26)
+  {
+    id: 'shattered-gate',
+    mapId: 'map-3',
+    name: 'Shattered Gate',
+    biome: 'Sanctuary',
+    difficulty: 'Perilous',
+    guardianName: 'Riftbound Sentinel',
+    guardianNameDe: 'Riss-Wächter',
+    desc: 'Drifting amethyst islands tethered across a starlit dimensional chasm.',
+    lore: 'Every completed habit anchors the glowing bridges beneath your boots.',
+    reqLevel: 18,
+    reqChecks: 160,
+    reqFocusMin: 0,
+    reqBossWins: 11,
+    reqDomainLv: 5,
+    trialLabelEn: 'Any Skill Lv. 5+',
+    trialLabelDe: 'Ein Skill Lv. 5+',
+    rewardXp: 440,
+    rewardGold: 360,
+    mapX: 17,
+    mapY: 66,
+    color: '#c084fc',
+  },
+  {
+    id: 'starforge-crucible',
+    mapId: 'map-3',
+    name: 'Starforge Crucible',
+    biome: 'Castle',
+    difficulty: 'Deadly',
+    guardianName: 'Solar Anvil Colossus',
+    guardianNameDe: 'Sonnenamboss-Koloss',
+    desc: 'Molten cosmic iron rivers fueling ancient celestial smithies.',
+    lore: 'Relics forged in starfire echo the strength of your toughest battle stats.',
+    reqLevel: 20,
+    reqChecks: 185,
+    reqFocusMin: 0,
+    reqBossWins: 13,
+    reqStatSum: 72,
+    trialLabelEn: '72+ Total Hero Stats',
+    trialLabelDe: '72+ Gesamt-Attribute',
+    rewardXp: 490,
+    rewardGold: 400,
+    mapX: 34,
+    mapY: 36,
+    color: '#fb923c',
+  },
+  {
+    id: 'chrono-labyrinth',
+    mapId: 'map-3',
+    name: 'Chrono Labyrinth',
+    biome: 'Dungeon',
+    difficulty: 'Mythic',
+    guardianName: 'Timeless Brass Warden',
+    guardianNameDe: 'Zeitloser Messingwächter',
+    desc: 'Rotating golden clockwork rings suspended above an endless nebula.',
+    lore: 'Lost hours become deadly traps unless your streak cuts straight through.',
+    reqLevel: 22,
+    reqChecks: 210,
+    reqFocusMin: 0,
+    reqBossWins: 15,
+    reqStreak: 15,
+    trialLabelEn: '15-Day Habit Streak',
+    trialLabelDe: '15-Tage-Streak',
+    rewardXp: 540,
+    rewardGold: 440,
+    rewardEgg: true,
+    mapX: 52,
+    mapY: 68,
+    color: '#eab949',
+  },
+  {
+    id: 'void-observatory',
+    mapId: 'map-3',
+    name: 'Void Singularity',
+    biome: 'Sanctuary',
+    difficulty: 'Mythic',
+    guardianName: 'Null Horizon Weaver',
+    guardianNameDe: 'Horizont-Weber',
+    desc: 'A ring of obsidian pylons orbiting a radiant violet singularity.',
+    lore: 'True focus bends gravity itself; only disciplined minds walk unscathed.',
+    reqLevel: 23,
+    reqChecks: 235,
+    reqFocusMin: 0,
+    reqBossWins: 17,
+    reqDomainLv: 6,
+    trialLabelEn: 'Any Skill Lv. 6+',
+    trialLabelDe: 'Ein Skill Lv. 6+',
+    rewardXp: 590,
+    rewardGold: 480,
+    mapX: 68,
+    mapY: 34,
+    color: '#a78bfa',
+  },
+  {
+    id: 'eclipse-throne',
+    mapId: 'map-3',
+    name: 'Eclipse Throne',
+    biome: 'Citadel',
+    difficulty: 'Abyssal',
+    guardianName: 'Eclipse Archon',
+    guardianNameDe: 'Finsternis-Archon',
+    desc: 'Crimson-lit fortress floating beside a burning solar corona.',
+    lore: 'Legends say its obsidian halls test every ounce of discipline you have built.',
+    reqLevel: 25,
+    reqChecks: 260,
+    reqFocusMin: 0,
+    reqBossWins: 19,
+    reqStreak: 18,
+    reqStatSum: 82,
+    trialLabelEn: '18d Streak & 82+ Stats',
+    trialLabelDe: '18T Streak & 82+ Stats',
+    rewardXp: 650,
+    rewardGold: 530,
+    mapX: 83,
+    mapY: 66,
+    color: '#f43f5e',
+  },
+  {
+    id: 'eternity-apex',
+    mapId: 'map-3',
+    name: 'Eternity Apex',
+    biome: 'Citadel',
+    difficulty: 'Abyssal',
+    guardianName: 'Aetherion, Sovereign of Time',
+    guardianNameDe: 'Aetherion, Herr der Zeit',
+    desc: 'The luminous crown of Arcana overlooking every realm and timeline.',
+    lore: 'Only heroes of unbroken mastery stand victorious at the apex of the rift.',
+    reqLevel: 26,
+    reqChecks: 300,
+    reqFocusMin: 0,
+    reqBossWins: 22,
+    reqStreak: 21,
+    reqStatSum: 92,
+    trialLabelEn: '21d Streak & 92+ Stats',
+    trialLabelDe: '21T Streak & 92+ Stats',
+    rewardXp: 800,
+    rewardGold: 650,
+    rewardEgg: true,
+    mapX: 86,
+    mapY: 22,
+    color: '#fde047',
   },
 ];
 

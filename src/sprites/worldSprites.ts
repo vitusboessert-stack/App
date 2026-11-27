@@ -934,9 +934,14 @@ export function buildItemSprite(sprite: GearItem['sprite']): {
     g.box(11, 13, 10, 7, '#291f42');
     g.box(9, 19, 14, 2, '#e3c06b');
   } else if (sprite === 'rangerhat') {
-    g.poly([[9, 18], [14, 9], [22, 18]], '#4e7342');
-    g.box(6, 18, 20, 3, '#38542e');
-    g.line(19, 15, 25, 8, '#e85d5d', 2);
+    g.poly([[8, 19], [11, 11], [16, 8], [21, 10], [23, 19]], '#4e7342');
+    g.poly([[9, 18], [12, 11], [16, 9], [15, 18]], '#6c9c5d');
+    g.box(5, 19, 22, 3, '#38542e');
+    g.box(4, 20, 3, 2, '#273b20');
+    g.box(25, 20, 3, 2, '#273b20');
+    g.box(9, 17, 14, 2, '#b8864b');
+    g.line(19, 15, 26, 7, '#e85d5d', 2);
+    g.set(26, 6, '#ffa1a1');
   } else if (sprite === 'crown') {
     g.box(7, 16, 18, 6, '#e8bc4a');
     g.poly([[7, 16], [9, 9], [13, 16]], '#ffe175');
@@ -951,10 +956,24 @@ export function buildItemSprite(sprite: GearItem['sprite']): {
     g.box(18, 14, 3, 2, '#fff08a');
     g.box(12, 19, 8, 2, '#fff08a');
   } else if (sprite === 'witchhat') {
-    g.poly([[10, 18], [16, 5], [22, 18]], '#46336e');
-    g.box(5, 18, 22, 3, '#332354');
-    g.box(10, 16, 12, 2, '#eb802d');
-    g.box(15, 16, 2, 2, '#ffe078');
+    // Crooked pointed wizard hat with curved wide brim, sash & star
+    g.poly([[9, 19], [11, 12], [15, 6], [20, 4], [24, 6], [21, 9], [23, 19]], '#4d367a');
+    g.poly([[10, 19], [12, 12], [16, 7], [19, 5], [15, 13], [14, 19]], '#6e50a8');
+    g.poly([[19, 10], [22, 6], [20, 13], [22, 19], [18, 19]], '#332257');
+    g.box(22, 5, 3, 2, '#4d367a');
+    // Orange sash + gleaming gold buckle
+    g.box(9, 17, 14, 2, '#eb802d');
+    g.box(14, 16, 4, 3, '#ffe078');
+    g.box(15, 17, 2, 1, '#7a4511');
+    // Curved wide brim with dipped tips
+    g.box(4, 19, 24, 3, '#3d2a63');
+    g.box(6, 19, 11, 1, '#6e50a8');
+    g.box(3, 20, 3, 2, '#2a1b47');
+    g.box(26, 20, 3, 2, '#2a1b47');
+    g.box(5, 21, 22, 1, '#2a1b47');
+    // Tiny sparkle star
+    g.set(14, 12, '#ffe885');
+    g.set(15, 11, '#ffffff');
   } else if (sprite === 'santahat') {
     g.poly([[9, 18], [16, 7], [23, 14], [21, 18]], '#cf3244');
     g.box(7, 18, 17, 4, '#f5f7fc');
@@ -1081,7 +1100,15 @@ export function buildItemSprite(sprite: GearItem['sprite']): {
   return { width: 32, height: 32, rects: g.toSvgRects() };
 }
 
-export type ChallengeBadgeId = 'focus' | 'quests' | 'streak' | 'boss';
+export type ChallengeBadgeId =
+  | 'focus'
+  | 'quests'
+  | 'streak'
+  | 'boss'
+  | 'vanguard'
+  | 'explorer'
+  | 'champion'
+  | 'mastery';
 
 export function buildChallengeBadge(
   id: ChallengeBadgeId,
@@ -1099,19 +1126,17 @@ export function buildChallengeBadge(
     g.poly([[12, 3], [19, 7], [18, 14], [12, 19], [6, 14], [5, 7]], face);
     g.poly([[12, 3], [12, 19], [6, 14], [5, 7]], faceHi);
     g.line(5, 6, 12, 3, rimHi, 1);
-    // Hourglass / Arcane Star inside
     g.box(9, 7, 6, 2, '#f5d97a');
     g.poly([[10, 9], [14, 9], [12, 12]], '#9be8ff');
     g.poly([[12, 12], [10, 15], [14, 15]], '#9be8ff');
     g.box(9, 15, 6, 2, '#f5d97a');
     g.set(12, 12, '#ffffff');
   } else if (id === 'quests') {
-    // Golden Parchment & Quill Seal (Questkeeper Seal)
+    // Golden Parchment & Quill Seal
     const rim = completed ? '#f0c859' : '#a8874d';
     const face = completed ? '#a36b24' : '#5e4628';
     g.ellipse(12, 12, 9, 9, rim);
     g.ellipse(12, 12, 7, 7, face);
-    // Scroll & Ribbon inside
     g.box(8, 7, 8, 9, '#f5e8c8');
     g.box(7, 7, 10, 2, '#fff5de');
     g.box(7, 15, 10, 2, '#d9c598');
@@ -1120,22 +1145,59 @@ export function buildChallengeBadge(
     g.ellipse(15, 15, 2, 2, '#d93d4e');
     g.set(15, 14, '#ff9aa6');
   } else if (id === 'streak') {
-    // Emerald Oath Flame Shield (Oath Flame Crest)
+    // Emerald Oath Flame Shield
     const rim = completed ? '#6fe8ab' : '#4a8f6f';
     const face = completed ? '#1d6948' : '#1b3f32';
     g.poly([[12, 2], [20, 6], [20, 14], [12, 21], [4, 14], [4, 6]], rim);
     g.poly([[12, 4], [18, 7], [18, 13], [12, 19], [6, 13], [6, 7]], face);
-    // Radiant Flame
     g.poly([[12, 6], [16, 12], [14, 17], [10, 17], [8, 12]], '#ff8b3d');
     g.poly([[12, 8], [14, 13], [12, 16], [10, 13]], '#ffe066');
     g.set(12, 12, '#ffffff');
+  } else if (id === 'vanguard') {
+    // Amber Vanguard Lance & Pennant Crest
+    const rim = completed ? '#fbbf24' : '#a8652e';
+    const face = completed ? '#8f3f19' : '#4a2614';
+    g.poly([[12, 2], [20, 6], [19, 15], [12, 21], [5, 15], [4, 6]], rim);
+    g.poly([[12, 4], [18, 7], [17, 14], [12, 19], [7, 14], [6, 7]], face);
+    g.line(12, 5, 12, 18, '#e2e8f0', 1);
+    g.poly([[12, 5], [17, 8], [12, 11]], '#fb923c');
+    g.set(12, 5, '#ffffff');
+  } else if (id === 'explorer') {
+    // Jade Wayfinder Compass Seal
+    const rim = completed ? '#5ce09e' : '#3d8263';
+    const face = completed ? '#175440' : '#16332a';
+    g.ellipse(12, 12, 9, 9, rim);
+    g.ellipse(12, 12, 7, 7, face);
+    g.poly([[12, 6], [14, 12], [10, 12]], '#f87171');
+    g.poly([[12, 18], [14, 12], [10, 12]], '#e2e8f0');
+    g.poly([[6, 12], [12, 10], [12, 14]], '#94a3b8');
+    g.poly([[18, 12], [12, 10], [12, 14]], '#94a3b8');
+    g.box(11, 11, 2, 2, '#fde047');
+  } else if (id === 'champion') {
+    // Ruby & Gold Siege Warhammer Medallion
+    const rim = completed ? '#f87171' : '#8c4248';
+    const face = completed ? '#7d1e2b' : '#421a20';
+    g.poly([[6, 2], [18, 2], [22, 6], [22, 18], [18, 22], [6, 22], [2, 18], [2, 6]], rim);
+    g.poly([[7, 4], [17, 4], [20, 7], [20, 17], [17, 20], [7, 20], [4, 17], [4, 7]], face);
+    g.box(7, 7, 10, 4, '#cbd5e1');
+    g.box(8, 8, 8, 2, '#f8fafc');
+    g.box(11, 11, 2, 8, '#d97706');
+    g.box(10, 17, 4, 2, '#facc15');
+  } else if (id === 'mastery') {
+    // Sapphire Starlight Prism Seal
+    const rim = completed ? '#60a5fa' : '#3e628f';
+    const face = completed ? '#1d447d' : '#192a47';
+    g.ellipse(12, 12, 9, 9, rim);
+    g.ellipse(12, 12, 7, 7, face);
+    g.poly([[12, 5], [17, 12], [12, 19], [7, 12]], '#67e8f9');
+    g.poly([[12, 7], [15, 12], [12, 17], [9, 12]], '#e0f7ff');
+    g.set(12, 11, '#ffffff');
   } else {
-    // Crimson Wyrmslayer Medallion (Wyrm Hunter)
+    // Crimson Wyrmslayer Medallion
     const rim = completed ? '#f2b84b' : '#9c5260';
     const face = completed ? '#8f263b' : '#4d212b';
     g.ellipse(12, 12, 9, 9, rim);
     g.ellipse(12, 12, 7, 7, face);
-    // Crossed Sword + Fang Crest
     g.line(7, 16, 16, 7, '#e8f1fa', 2);
     g.line(8, 7, 16, 15, '#c8d6e6', 1);
     g.box(8, 14, 3, 2, '#f5d067');

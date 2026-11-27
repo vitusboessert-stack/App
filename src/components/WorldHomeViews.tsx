@@ -8,13 +8,16 @@ import {
   HOME_ROOMS,
   HOME_TROPHIES,
   ITEMS,
+  WORLD_MAPS,
   WORLD_REGIONS,
   type HeroSave,
   type HomeRoomId,
+  type WorldMapId,
 } from '../types/arcana';
 import {
   canScoutRegionToday,
   getDiscountedCost,
+  getHeroExplorationPower,
   getHeroMaxStreak,
   getHeroStatSum,
   getHomeBonuses,
@@ -22,6 +25,8 @@ import {
   getMaxDomainLevel,
   getNextAscensionCost,
   getRegionMastery,
+  getRegionTrialThreshold,
+  isMapUnlocked,
   isRegionUnlocked,
   type RegionEncounterResult,
 } from '../engine/game';
@@ -291,6 +296,250 @@ function buildMinecraftTerrain(): {
   return { tiles, canopy, villages };
 }
 
+function buildFrostfangTerrain(): {
+  tiles: MapTile[];
+  canopy: MapTile[];
+  villages: MapTile[];
+} {
+  const tiles: MapTile[] = [];
+  const canopy: MapTile[] = [];
+  const villages: MapTile[] = [];
+
+  for (let r = 0; r < MAP_ROWS; r++) {
+    for (let c = 0; c < MAP_COLS; c++) {
+      const h = hash2d(c + 137, r + 59);
+      const h2 = hash2d(c + 211, r + 97);
+      const x = MAP_OFFSET_X + c * CELL;
+      const y = MAP_OFFSET_Y + r * CELL;
+
+      const distPort = Math.hypot(c - 10, r - 25);
+      const distReef = Math.hypot(c - 21, r - 15);
+      const distGlacier = Math.hypot(c - 32, r - 24);
+      const distBeacon = Math.hypot(c - 42, r - 12);
+      const distAtoll = Math.hypot(c - 53, r - 24);
+      const distValkyrie = Math.hypot(c - 54, r - 8);
+
+      // Deep arctic ocean base
+      let fill = h < 0.35 ? '#0f2847' : h < 0.72 ? '#14355c' : '#1b4475';
+
+      // Swirling Siren Reef whirlpool rings
+      if (distReef < 7.2) {
+        const ring = Math.abs(distReef - 3.6);
+        if (distReef < 2.2) {
+          fill = '#081529';
+        } else if (ring < 1.0) {
+          fill = '#3b82b8';
+        } else if (distReef > 4.6 && distReef < 6.4 && h > 0.45) {
+          fill = '#3f4859';
+        }
+      }
+
+      // Glacial & volcanic islands
+      if (distValkyrie < 8.5 + h * 1.4) {
+        if (h < 0.28) fill = '#8abbe3';
+        else if (h < 0.65) fill = '#b8dcf7';
+        else fill = '#e2f2ff';
+      } else if (distAtoll < 7.5 + h * 1.3) {
+        // Volcanic geothermal oasis in permafrost
+        if (distAtoll < 3.4) {
+          fill = h < 0.4 ? '#238a72' : '#32ab89';
+        } else if (distAtoll < 5.6) {
+          fill = h < 0.5 ? '#353842' : '#4a4e5c';
+        } else {
+          fill = '#b6d2e8';
+        }
+      } else if (distBeacon < 6.6 + h * 1.2) {
+        fill = h < 0.42 ? '#4d5d73' : h < 0.78 ? '#72859e' : '#c8dfef';
+      } else if (distGlacier < 7.6 + h * 1.4) {
+        fill = h < 0.3 ? '#3b73a8' : h < 0.72 ? '#5e9ad1' : '#a8d5f7';
+      } else if (distPort < 7.8 + h * 1.3) {
+        fill = h < 0.35 ? '#4c5766' : h < 0.7 ? '#8ca0b5' : '#d2e6f5';
+      } else if (h2 > 0.87 && r > 4 && r < 31) {
+        // Drifting sea ice floes
+        fill = h > 0.5 ? '#c7e4fa' : '#9cc4e4';
+      }
+
+      // Shimmering aurora band across upper northern sky/water
+      if (r >= 1 && r <= 3 && ((c + r) % 3 === 0 || h > 0.6)) {
+        fill = h2 > 0.5 ? '#26786b' : '#2d5c8f';
+      }
+
+      tiles.push({ x, y, fill });
+
+      // Frost pine trees around Frosthaven Port
+      if (distPort > 2.5 && distPort < 6.5 && h2 > 0.52) {
+        canopy.push({ x, y, fill: h > 0.5 ? '#1f453e' : '#2d5e54' });
+      }
+    }
+  }
+
+  // Frosthaven timber piers & warm amber tavern roofs
+  for (const [vc, vr] of [
+    [9, 24], [11, 24], [10, 26], [13, 25],
+  ] as [number, number][]) {
+    villages.push({ x: MAP_OFFSET_X + vc * CELL, y: MAP_OFFSET_Y + vr * CELL, fill: '#966336' });
+  }
+  villages.push({ x: MAP_OFFSET_X + 10 * CELL, y: MAP_OFFSET_Y + 25 * CELL, fill: '#f59e0b' });
+  // Viking Longships with crimson/cream striped sails
+  for (const [sc, sr] of [
+    [15, 22], [16, 22], [25, 17],
+  ] as [number, number][]) {
+    villages.push({ x: MAP_OFFSET_X + sc * CELL, y: MAP_OFFSET_Y + sr * CELL, fill: '#6b4226' });
+    villages.push({ x: MAP_OFFSET_X + sc * CELL, y: MAP_OFFSET_Y + (sr - 1) * CELL, fill: '#dc2626' });
+  }
+
+  // Siren Reef shattered masts
+  for (const [rc, rr] of [
+    [19, 14], [23, 16], [20, 17],
+  ] as [number, number][]) {
+    villages.push({ x: MAP_OFFSET_X + rc * CELL, y: MAP_OFFSET_Y + rr * CELL, fill: '#7a5a42' });
+  }
+
+  // Glacier Spire crystalline battlements
+  for (const [gc, gr] of [
+    [30, 23], [31, 22], [32, 22], [33, 23], [31, 24], [32, 24],
+  ] as [number, number][]) {
+    villages.push({ x: MAP_OFFSET_X + gc * CELL, y: MAP_OFFSET_Y + gr * CELL, fill: '#bae6fd' });
+  }
+
+  // Tempest Beacon lighthouse & golden beacon rays
+  villages.push({ x: MAP_OFFSET_X + 42 * CELL, y: MAP_OFFSET_Y + 12 * CELL, fill: '#e5e7eb' });
+  villages.push({ x: MAP_OFFSET_X + 42 * CELL, y: MAP_OFFSET_Y + 11 * CELL, fill: '#fde047' });
+  villages.push({ x: MAP_OFFSET_X + 43 * CELL, y: MAP_OFFSET_Y + 11 * CELL, fill: '#fef08a' });
+  villages.push({ x: MAP_OFFSET_X + 41 * CELL, y: MAP_OFFSET_Y + 11 * CELL, fill: '#fef08a' });
+
+  // Wyrmbone Atoll colossal bleached fossil ribs
+  for (const [wc, wr] of [
+    [50, 22], [51, 21], [53, 21], [55, 22], [51, 26], [54, 26],
+  ] as [number, number][]) {
+    villages.push({ x: MAP_OFFSET_X + wc * CELL, y: MAP_OFFSET_Y + wr * CELL, fill: '#f3efe4' });
+  }
+
+  // Valkyrie Bastion frost citadel towers
+  for (const [kc, kr] of [
+    [52, 7], [56, 7], [53, 8], [55, 8], [54, 6],
+  ] as [number, number][]) {
+    villages.push({ x: MAP_OFFSET_X + kc * CELL, y: MAP_OFFSET_Y + kr * CELL, fill: '#67e8f9' });
+  }
+
+  return { tiles, canopy, villages };
+}
+
+function buildAetheriumTerrain(): {
+  tiles: MapTile[];
+  canopy: MapTile[];
+  villages: MapTile[];
+} {
+  const tiles: MapTile[] = [];
+  const canopy: MapTile[] = [];
+  const villages: MapTile[] = [];
+
+  for (let r = 0; r < MAP_ROWS; r++) {
+    for (let c = 0; c < MAP_COLS; c++) {
+      const h = hash2d(c + 307, r + 149);
+      const h2 = hash2d(c + 409, r + 233);
+      const x = MAP_OFFSET_X + c * CELL;
+      const y = MAP_OFFSET_Y + r * CELL;
+
+      const distGate = Math.hypot(c - 11, r - 24);
+      const distForge = Math.hypot(c - 22, r - 13);
+      const distChrono = Math.hypot(c - 33, r - 24);
+      const distVoid = Math.hypot(c - 43, r - 12);
+      const distEclipse = Math.hypot(c - 53, r - 24);
+      const distApex = Math.hypot(c - 55, r - 8);
+
+      // Deep astral cosmos void + nebula filaments
+      const nebulaWave = Math.sin(c * 0.16 + r * 0.22);
+      let fill = '#0b0917';
+      if (nebulaWave > 0.48) {
+        fill = h > 0.5 ? '#1b1438' : '#251a4a';
+      } else if (nebulaWave < -0.52) {
+        fill = h > 0.5 ? '#121933' : '#182245';
+      } else if (h2 > 0.92) {
+        fill = '#4c3e7d';
+      }
+
+      // Floating islands & cosmic constructs
+      if (distApex < 7.2 + h * 1.2) {
+        fill = distApex < 3.8 ? '#facc15' : h < 0.5 ? '#5b3c88' : '#8b5cf6';
+      } else if (distEclipse < 7.4 + h * 1.3) {
+        if (distEclipse < 3.6) {
+          fill = h < 0.5 ? '#be123c' : '#fb7185';
+        } else {
+          fill = h < 0.5 ? '#261421' : '#3d1b2c';
+        }
+      } else if (distVoid < 7.2) {
+        if (distVoid < 2.2) {
+          fill = '#030208';
+        } else if (distVoid < 4.0) {
+          fill = '#7c3aed';
+        } else {
+          fill = h < 0.5 ? '#1c1830' : '#2f274d';
+        }
+      } else if (distChrono < 7.6) {
+        if (Math.abs(distChrono - 4.8) < 1.1 || distChrono < 2.4) {
+          fill = h > 0.4 ? '#d9a441' : '#f5cf6b';
+        } else {
+          fill = '#232036';
+        }
+      } else if (distForge < 7.2 + h * 1.2) {
+        if (distForge < 3.2 || (Math.abs(c - 22) < 1.2 && r > 13 && r < 20)) {
+          fill = h > 0.5 ? '#ea580c' : '#fb923c';
+        } else {
+          fill = h < 0.5 ? '#2d242b' : '#42333e';
+        }
+      } else if (distGate < 7.4 + h * 1.2) {
+        fill = h < 0.35 ? '#3e2963' : h < 0.72 ? '#593b8c' : '#8b5cf6';
+      }
+
+      tiles.push({ x, y, fill });
+
+      // Twinkling star dust flecks across cosmic void
+      if (
+        distGate > 8 &&
+        distForge > 8 &&
+        distChrono > 8 &&
+        distVoid > 8 &&
+        distEclipse > 8 &&
+        distApex > 8 &&
+        h > 0.93
+      ) {
+        canopy.push({ x, y, fill: h2 > 0.5 ? '#e0e7ff' : '#c4b5fd' });
+      }
+    }
+  }
+
+  // Crystal Shattered Gate pylons
+  for (const [gc, gr] of [
+    [9, 23], [13, 23], [10, 22], [12, 22], [11, 21],
+  ] as [number, number][]) {
+    villages.push({ x: MAP_OFFSET_X + gc * CELL, y: MAP_OFFSET_Y + gr * CELL, fill: '#e879f9' });
+  }
+
+  // Starforge Crucible glowing golden anvil & forge walls
+  for (const [fc, fr] of [
+    [20, 12], [24, 12], [21, 14], [23, 14],
+  ] as [number, number][]) {
+    villages.push({ x: MAP_OFFSET_X + fc * CELL, y: MAP_OFFSET_Y + fr * CELL, fill: '#fde047' });
+  }
+
+  // Void Singularity obsidian ring monoliths
+  for (const [vc, vr] of [
+    [40, 10], [46, 10], [40, 14], [46, 14],
+  ] as [number, number][]) {
+    villages.push({ x: MAP_OFFSET_X + vc * CELL, y: MAP_OFFSET_Y + vr * CELL, fill: '#c4b5fd' });
+  }
+
+  // Eternity Apex radiant golden crown pillars
+  for (const [ac, ar] of [
+    [53, 6], [57, 6], [55, 5], [54, 9], [56, 9],
+  ] as [number, number][]) {
+    villages.push({ x: MAP_OFFSET_X + ac * CELL, y: MAP_OFFSET_Y + ar * CELL, fill: '#fef08a' });
+  }
+
+  return { tiles, canopy, villages };
+}
+
 function PixelBannerMarker({
   x,
   y,
@@ -415,6 +664,36 @@ const DIFFICULTY_STYLES: Record<
   Abyssal: { color: '#fb923c', bg: 'rgba(251, 146, 60, 0.18)' },
 };
 
+const MAP_FRAME_PALETTES: Record<
+  WorldMapId,
+  { outer: string; inner: string; trim: string; core: string; grid: string; compassStroke: string }
+> = {
+  'map-1': {
+    outer: '#c7ae82',
+    inner: '#dec9a0',
+    trim: '#9c8056',
+    core: '#6b5538',
+    grid: '#14111a',
+    compassStroke: '#c7ae82',
+  },
+  'map-2': {
+    outer: '#6a8fa8',
+    inner: '#90b8d4',
+    trim: '#416178',
+    core: '#1d3245',
+    grid: '#bae6fd',
+    compassStroke: '#90b8d4',
+  },
+  'map-3': {
+    outer: '#5e4985',
+    inner: '#8267b3',
+    trim: '#3a2b57',
+    core: '#171126',
+    grid: '#c4b5fd',
+    compassStroke: '#c4b5fd',
+  },
+};
+
 export function WorldMapSection({
   save,
   onTravel,
@@ -422,13 +701,25 @@ export function WorldMapSection({
 }: {
   save: HeroSave;
   onTravel: (regionId: string) => void;
-  onExplore: (regionId: string) => RegionEncounterResult | undefined;
+  onExplore: (regionId: string, mode?: 'scout' | 'trial') => RegionEncounterResult | undefined;
 }) {
   const t = getT(save.language);
   const lang = save.language || 'en';
-  const [selectedId, setSelectedId] = useState(save.world.currentRegionId || WORLD_REGIONS[0].id);
+  const currentRegionDef = WORLD_REGIONS.find((r) => r.id === save.world.currentRegionId) || WORLD_REGIONS[0];
+  const [activeMapId, setActiveMapId] = useState<WorldMapId>(currentRegionDef.mapId);
+  const [selectedId, setSelectedId] = useState(currentRegionDef.id);
   const [encounter, setEncounter] = useState<RegionEncounterResult | null>(null);
-  const selected = WORLD_REGIONS.find((r) => r.id === selectedId) || WORLD_REGIONS[0];
+
+  const activeMapDef = WORLD_MAPS.find((m) => m.id === activeMapId) || WORLD_MAPS[0];
+  const mapRegions = useMemo(
+    () => WORLD_REGIONS.filter((r) => r.mapId === activeMapId),
+    [activeMapId]
+  );
+  const selected =
+    mapRegions.find((r) => r.id === selectedId) ||
+    WORLD_REGIONS.find((r) => r.id === selectedId) ||
+    mapRegions[0];
+
   const unlocked = isRegionUnlocked(save, selected);
   const isCurrent = save.world.currentRegionId === selected.id;
   const chestClaimed = save.world.claimedChests.includes(selected.id);
@@ -441,6 +732,9 @@ export function WorldMapSection({
   const maxDomainLv = getMaxDomainLevel(save);
   const mastery = getRegionMastery(save, selected.id);
   const diffStyle = DIFFICULTY_STYLES[selected.difficulty];
+  const heroPower = getHeroExplorationPower(save);
+  const trialThreshold = getRegionTrialThreshold(selected);
+  const trialFavored = heroPower >= trialThreshold;
 
   const trialSatisfied =
     (!selected.reqStreak || maxStreak >= selected.reqStreak) &&
@@ -459,7 +753,25 @@ export function WorldMapSection({
             ? 'Bereit'
             : 'Ready';
 
-  const terrain = useMemo(() => buildMinecraftTerrain(), []);
+  const terrain = useMemo(() => {
+    if (activeMapId === 'map-2') return buildFrostfangTerrain();
+    if (activeMapId === 'map-3') return buildAetheriumTerrain();
+    return buildMinecraftTerrain();
+  }, [activeMapId]);
+
+  const frame = MAP_FRAME_PALETTES[activeMapId];
+
+  const handleSelectMap = (mapId: WorldMapId) => {
+    setActiveMapId(mapId);
+    setEncounter(null);
+    const regionsForMap = WORLD_REGIONS.filter((r) => r.mapId === mapId);
+    const campOnMap = regionsForMap.find((r) => r.id === save.world.currentRegionId);
+    if (campOnMap) {
+      setSelectedId(campOnMap.id);
+    } else if (regionsForMap[0]) {
+      setSelectedId(regionsForMap[0].id);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -475,6 +787,58 @@ export function WorldMapSection({
         </span>
       </div>
 
+      {/* 3-World Map Realm Switcher */}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {WORLD_MAPS.map((m) => {
+          const active = activeMapId === m.id;
+          const mapOpen = isMapUnlocked(save, m.id);
+          const regionsInMap = WORLD_REGIONS.filter((r) => r.mapId === m.id);
+          const exploredInMap = regionsInMap.filter((r) =>
+            save.world.exploredRegions.includes(r.id)
+          ).length;
+
+          return (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => handleSelectMap(m.id)}
+              className={`flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-left transition-colors ${
+                active
+                  ? 'border-white/30 bg-[#23232a]'
+                  : 'border-white/[0.07] bg-[#18181b] hover:bg-[#202024]'
+              }`}
+            >
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  {!mapOpen && <Lock className="h-3 w-3 shrink-0 text-[#8e8e93]" />}
+                  <p
+                    className="truncate text-xs font-bold"
+                    style={{ color: active ? m.accent : '#f5f5f7' }}
+                  >
+                    {lang === 'de' ? m.nameDe : m.name}
+                  </p>
+                </div>
+                <p className="mt-0.5 text-[11px] text-[#8e8e93]">{m.levelRange}</p>
+              </div>
+              <span className="font-mono-num shrink-0 text-[11px] font-semibold text-[#d4d4d8]">
+                {exploredInMap}/{regionsInMap.length}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {!isMapUnlocked(save, activeMapId) && (
+        <div className="flex items-center gap-2 rounded-2xl border border-[#fbbf24]/30 bg-[#211d15] px-4 py-2.5 text-xs text-[#fde68a]">
+          <Lock className="h-4 w-4 shrink-0" />
+          <span>
+            {lang === 'de'
+              ? `${activeMapDef.nameDe} öffnet sich ab Level ${activeMapDef.unlockReqLevel} (oder nach Erkunden der vorherigen Zitadelle).`
+              : `${activeMapDef.name} unlocks at Hero Level ${activeMapDef.unlockReqLevel} (or by conquering the previous Citadel).`}
+          </span>
+        </div>
+      )}
+
       {discountPct > 0 && (
         <div className="flex items-center gap-2.5 rounded-2xl border border-[#eab949]/30 bg-[#221e14] px-4 py-2.5 text-xs text-[#f3ca6b]">
           <Tag className="h-4 w-4 shrink-0" />
@@ -483,50 +847,50 @@ export function WorldMapSection({
       )}
 
       {/* Minecraft-Style Pixel Locator Map with Banners */}
-      <div className="overflow-hidden rounded-2xl border border-[#4a3f2f] bg-[#2a2319] p-2 shadow-inner">
+      <div className="overflow-hidden rounded-2xl border border-white/[0.1] bg-[#141418] p-2 shadow-inner">
         <svg
           viewBox="0 0 544 320"
           className="pixel-svg h-auto w-full select-none"
           shapeRendering="crispEdges"
-          aria-label="ARCANA Minecraft-Style Pixel World Map"
+          aria-label={`ARCANA Pixel Map: ${activeMapDef.name}`}
         >
-          {/* Parchment Map Frame */}
-          <rect x="0" y="0" width="544" height="320" fill="#c7ae82" />
-          <rect x="4" y="4" width="536" height="312" fill="#dec9a0" />
-          <rect x="12" y="12" width="520" height="296" fill="#9c8056" />
-          <rect x="14" y="14" width="516" height="292" fill="#6b5538" />
+          {/* Biome Map Frame */}
+          <rect x="0" y="0" width="544" height="320" fill={frame.outer} />
+          <rect x="4" y="4" width="536" height="312" fill={frame.inner} />
+          <rect x="12" y="12" width="520" height="296" fill={frame.trim} />
+          <rect x="14" y="14" width="516" height="292" fill={frame.core} />
           {/* Frame Corner Pixel Tacks */}
-          <rect x="6" y="6" width="4" height="4" fill="#9c8056" />
-          <rect x="534" y="6" width="4" height="4" fill="#9c8056" />
-          <rect x="6" y="310" width="4" height="4" fill="#9c8056" />
-          <rect x="534" y="310" width="4" height="4" fill="#9c8056" />
+          <rect x="6" y="6" width="4" height="4" fill={frame.trim} />
+          <rect x="534" y="6" width="4" height="4" fill={frame.trim} />
+          <rect x="6" y="310" width="4" height="4" fill={frame.trim} />
+          <rect x="534" y="310" width="4" height="4" fill={frame.trim} />
 
           {/* Base Terrain Tiles */}
           {terrain.tiles.map((t, i) => (
             <rect key={i} x={t.x} y={t.y} width={CELL} height={CELL} fill={t.fill} />
           ))}
 
-          {/* Forest Canopies */}
+          {/* Forest Canopies / Star Dust */}
           {terrain.canopy.map((t, i) => (
             <rect key={`c-${i}`} x={t.x} y={t.y} width={CELL} height={CELL} fill={t.fill} />
           ))}
 
-          {/* Village Cottage Roofs, Castle Towers, Observatory & Citadel */}
+          {/* Landmarks, Ships, Lighthouses & Citadels */}
           {terrain.villages.map((t, i) => (
             <rect key={`v-${i}`} x={t.x} y={t.y} width={CELL} height={CELL} fill={t.fill} />
           ))}
 
           {/* Subtle Cartographic Grid Overlay */}
           {[144, 272, 400].map((gx) => (
-            <line key={`gx-${gx}`} x1={gx} y1={16} x2={gx} y2={304} stroke="#14111a" strokeWidth="1" opacity="0.1" />
+            <line key={`gx-${gx}`} x1={gx} y1={16} x2={gx} y2={304} stroke={frame.grid} strokeWidth="1" opacity="0.1" />
           ))}
           {[112, 208].map((gy) => (
-            <line key={`gy-${gy}`} x1={16} y1={gy} x2={528} y2={gy} stroke="#14111a" strokeWidth="1" opacity="0.1" />
+            <line key={`gy-${gy}`} x1={16} y1={gy} x2={528} y2={gy} stroke={frame.grid} strokeWidth="1" opacity="0.1" />
           ))}
 
           {/* Pixel Compass Rose (Top Left) */}
           <g transform="translate(26, 24)">
-            <rect x="0" y="0" width="28" height="28" rx="4" fill="rgba(16, 15, 22, 0.72)" stroke="#c7ae82" strokeWidth="1" />
+            <rect x="0" y="0" width="28" height="28" rx="4" fill="rgba(16, 15, 22, 0.76)" stroke={frame.compassStroke} strokeWidth="1" />
             <polygon points="14,3 16,12 12,12" fill="#f87171" />
             <polygon points="14,25 16,16 12,16" fill="#d4d4d8" />
             <polygon points="3,14 12,12 12,16" fill="#d4d4d8" />
@@ -535,9 +899,9 @@ export function WorldMapSection({
             <text x="14" y="10" textAnchor="middle" fill="#fff3c4" fontSize="5.5" fontWeight="800">N</text>
           </g>
 
-          {/* Trail Path Segments Between Regions */}
-          {WORLD_REGIONS.slice(0, -1).map((reg, idx) => {
-            const next = WORLD_REGIONS[idx + 1];
+          {/* Trail Path Segments Between Regions on Active Map */}
+          {mapRegions.slice(0, -1).map((reg, idx) => {
+            const next = mapRegions[idx + 1];
             const bothUnlocked = isRegionUnlocked(save, next);
             const x1 = MAP_OFFSET_X + (reg.mapX / 100) * 512;
             const y1 = MAP_OFFSET_Y + (reg.mapY / 100) * 288;
@@ -550,7 +914,7 @@ export function WorldMapSection({
                 y1={y1}
                 x2={x2}
                 y2={y2}
-                stroke={bothUnlocked ? '#f2d98d' : '#2c2724'}
+                stroke={bothUnlocked ? activeMapDef.accent : '#2c2724'}
                 strokeWidth="2.5"
                 strokeDasharray="5 5"
                 opacity={bothUnlocked ? 0.85 : 0.6}
@@ -559,7 +923,7 @@ export function WorldMapSection({
           })}
 
           {/* Subtle Fog Overlay on Locked Sectors */}
-          {WORLD_REGIONS.map((reg) => {
+          {mapRegions.map((reg) => {
             if (isRegionUnlocked(save, reg)) return null;
             const bx = Math.round(MAP_OFFSET_X + (reg.mapX / 100) * 512);
             const by = Math.round(MAP_OFFSET_Y + (reg.mapY / 100) * 288);
@@ -577,7 +941,7 @@ export function WorldMapSection({
           })}
 
           {/* Standing Minecraft Pixel Banners + Dark Translucent Nameplates */}
-          {WORLD_REGIONS.map((reg) => {
+          {mapRegions.map((reg) => {
             const bx = Math.round(MAP_OFFSET_X + (reg.mapX / 100) * 512);
             const by = Math.round(MAP_OFFSET_Y + (reg.mapY / 100) * 288);
             const regUnlocked = isRegionUnlocked(save, reg);
@@ -652,8 +1016,10 @@ export function WorldMapSection({
 
       {/* Quick Banner Legend */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-[#9b9ab0]">
-        <span>Tap any Banner to inspect biome hazards, solo unlock trials, and daily scouting.</span>
-        <span className="text-[#e8b84b]">White Pointer = Camp · Gold Chest = Unclaimed</span>
+        <span>{lang === 'de' ? activeMapDef.subtitleDe : activeMapDef.subtitle}</span>
+        <span className="text-[#e8b84b]">
+          {lang === 'de' ? 'Weiß = Lager · Truhe = Ungeöffnet' : 'White Pointer = Camp · Gold Chest = Unclaimed'}
+        </span>
       </div>
 
       {/* Selected Region Detail Card */}
@@ -718,6 +1084,22 @@ export function WorldMapSection({
           </div>
         </div>
 
+        {/* Guardian Trial Power Meter */}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#141418] px-3.5 py-2.5 text-xs">
+          <div className="flex items-center gap-2">
+            <Swords className="h-4 w-4 text-[#fb923c]" />
+            <span className="text-[#d4d4d8]">
+              {lang === 'de' ? 'Wächter:' : 'Guardian:'}{' '}
+              <strong className="text-[#f5f5f7]">
+                {lang === 'de' ? selected.guardianNameDe : selected.guardianName}
+              </strong>
+            </span>
+          </div>
+          <span className={`font-mono-num font-semibold ${trialFavored ? 'text-[#30d158]' : 'text-[#fb923c]'}`}>
+            {lang === 'de' ? 'Kraft' : 'Power'}: {heroPower} / {trialThreshold}
+          </span>
+        </div>
+
         <div className="mt-4 flex flex-wrap gap-3">
           {!unlocked ? (
             <div className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#202024] px-4 py-2 text-xs font-medium text-[#8e8e93]">
@@ -728,7 +1110,7 @@ export function WorldMapSection({
             <button
               type="button"
               onClick={() => {
-                const enc = onExplore(selected.id);
+                const enc = onExplore(selected.id, 'scout');
                 if (enc) setEncounter(enc);
               }}
               className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#f5f5f7] px-5 py-2 text-xs font-semibold text-[#111114] hover:bg-white"
@@ -748,17 +1130,30 @@ export function WorldMapSection({
                 {isCurrent ? t.campedHere : t.travelHere}
               </button>
               {canScout && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const enc = onExplore(selected.id);
-                    if (enc) setEncounter(enc);
-                  }}
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#f5f5f7] px-5 py-2 text-xs font-semibold text-[#111114] hover:bg-white"
-                >
-                  <Swords className="h-4 w-4" />
-                  {t.scoutEncounterBtn}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const enc = onExplore(selected.id, 'scout');
+                      if (enc) setEncounter(enc);
+                    }}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#f5f5f7] px-5 py-2 text-xs font-semibold text-[#111114] hover:bg-white"
+                  >
+                    <Compass className="h-4 w-4" />
+                    {t.scoutEncounterBtn}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const enc = onExplore(selected.id, 'trial');
+                      if (enc) setEncounter(enc);
+                    }}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-[#fb923c]/45 bg-[#2a1b14] px-5 py-2 text-xs font-semibold text-[#fde68a] hover:bg-[#38231a]"
+                  >
+                    <Swords className="h-4 w-4 text-[#fb923c]" />
+                    {t.challengeGuardianBtn} ({lang === 'de' ? '2× Beute · HP-Risiko' : '2× Loot · −HP Risk'})
+                  </button>
+                </>
               )}
             </>
           )}
@@ -768,20 +1163,28 @@ export function WorldMapSection({
       {encounter && (
         <div
           className={`flex items-start justify-between gap-3 rounded-2xl border p-4 ${
-            encounter.kind === 'ambush'
-              ? 'border-[#fb923c]/40 bg-[#211915]'
-              : 'border-[#eab949]/35 bg-[#1b1916]'
+            encounter.kind === 'trial-loss'
+              ? 'border-[#ff453a]/45 bg-[#261517]'
+              : encounter.kind === 'trial-win'
+                ? 'border-[#30d158]/45 bg-[#15241a]'
+                : encounter.kind === 'ambush'
+                  ? 'border-[#fb923c]/40 bg-[#211915]'
+                  : 'border-[#eab949]/35 bg-[#1b1916]'
           }`}
         >
           <div className="flex min-w-0 items-start gap-3">
             <div
               className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl ${
-                encounter.kind === 'ambush'
-                  ? 'bg-[#fb923c]/15 text-[#fb923c]'
-                  : 'bg-[#eab949]/15 text-[#eab949]'
+                encounter.kind === 'trial-loss'
+                  ? 'bg-[#ff453a]/15 text-[#ff6961]'
+                  : encounter.kind === 'trial-win'
+                    ? 'bg-[#30d158]/15 text-[#30d158]'
+                    : encounter.kind === 'ambush'
+                      ? 'bg-[#fb923c]/15 text-[#fb923c]'
+                      : 'bg-[#eab949]/15 text-[#eab949]'
               }`}
             >
-              {encounter.kind === 'ambush' ? (
+              {encounter.kind === 'ambush' || encounter.kind === 'trial-win' || encounter.kind === 'trial-loss' ? (
                 <Swords className="h-4 w-4" />
               ) : encounter.kind === 'merchant' ? (
                 <Tag className="h-4 w-4" />
@@ -796,7 +1199,13 @@ export function WorldMapSection({
             <div className="min-w-0">
               <p
                 className={`text-[11px] font-semibold uppercase tracking-wider ${
-                  encounter.kind === 'ambush' ? 'text-[#fb923c]' : 'text-[#eab949]'
+                  encounter.kind === 'trial-loss'
+                    ? 'text-[#ff6961]'
+                    : encounter.kind === 'trial-win'
+                      ? 'text-[#30d158]'
+                      : encounter.kind === 'ambush'
+                        ? 'text-[#fb923c]'
+                        : 'text-[#eab949]'
                 }`}
               >
                 {t.encounterTitle}
@@ -807,7 +1216,11 @@ export function WorldMapSection({
               <p className="mt-1 text-xs text-[#d4d4d8]">
                 {save.language === 'de' ? encounter.descDe : encounter.descEn}
               </p>
-              <p className="font-mono-num mt-2 text-xs font-semibold text-[#30d158]">
+              <p
+                className={`font-mono-num mt-2 text-xs font-semibold ${
+                  encounter.kind === 'trial-loss' ? 'text-[#ff6961]' : 'text-[#30d158]'
+                }`}
+              >
                 {encounter.rewardSummary}
               </p>
             </div>
@@ -1009,7 +1422,7 @@ export function HomeSection({
                   maxLength={35}
                   value={nameInput}
                   onChange={(e) => setNameInput(e.target.value)}
-                  className="rounded-lg border border-[#4c4063] bg-[#14141b] px-2.5 py-1 text-sm font-bold text-[#f5f5f9]"
+                  className="rounded-lg border border-[#4c4063] bg-[#14141b] px-2.5 py-1 text-base font-bold text-[#f5f5f9] sm:text-sm"
                 />
                 <button
                   type="submit"

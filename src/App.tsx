@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Box,
   CalendarCheck2,
   Check,
   CheckCircle2,
@@ -48,10 +47,10 @@ import {
   buyPetTreats,
   buyQuestItemWithDetail,
   calcStats,
-  claimChallenge,
   claimDailyBoardBonus,
   claimDailyChallenge,
   claimOnboardingWishPet,
+  claimWeeklyChallenge,
   cloneSave,
   completeHabit,
   completeTodo,
@@ -68,7 +67,6 @@ import {
   getHabitRewardPreview,
   getIsoWeekKey,
   getOnboardingTasks,
-  getRoutineProgress,
   getTodoRewardPreview,
   getWeeklyBossAffinity,
   hatchEgg,
@@ -76,8 +74,8 @@ import {
   inferDomain,
   isHabitDue,
   isSunday,
-  joinChallenge,
   joinDailyChallenge,
+  joinWeeklyChallenge,
   loadSave,
   maxHp,
   maxMp,
@@ -402,7 +400,6 @@ export default function App() {
   const navItems: { id: TabId; label: string; icon: typeof ListChecks }[] = [
     { id: 'habits', label: t.navHabits, icon: ListChecks },
     { id: 'todos', label: t.navTodos, icon: CheckCircle2 },
-    { id: 'rewards', label: t.navRewards, icon: Box },
     { id: 'realm', label: t.navRealm, icon: Menu },
   ];
 
@@ -417,14 +414,11 @@ export default function App() {
       ? t.navHabits
       : tab === 'todos'
         ? t.navTodos
-        : tab === 'rewards'
-          ? t.navRewards
-          : t.navRealm;
+        : t.navRealm;
 
   const handleQuickAdd = () => {
     if (tab === 'habits') setModal({ type: 'habit-add' });
     else if (tab === 'todos') setModal({ type: 'todo-add' });
-    else if (tab === 'rewards') setModal({ type: 'reward-add' });
     else setModal({ type: 'avatar-edit' });
   };
 
@@ -775,50 +769,29 @@ export default function App() {
                 )}
               </div>
 
-              {/* Time-of-Day Filter & Routine Combos */}
+              {/* Time-of-Day Filter */}
               {dueHabits.length > 0 && (
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap gap-1 rounded-full border border-white/[0.07] bg-[#18181b] p-1">
-                      {(['all', 'morning', 'day', 'evening', 'any'] as const).map((slot) => {
-                        const active = timeFilter === slot;
-                        return (
-                          <button
-                            key={slot}
-                            type="button"
-                            onClick={() => setTimeFilter(slot)}
-                            className={`min-h-[28px] rounded-full px-3 py-0.5 text-[11px] font-semibold transition-colors ${
-                              active
-                                ? 'bg-[#f5f5f7] text-[#111113]'
-                                : 'text-[#8e8e93] hover:text-[#f5f5f7]'
-                            }`}
-                          >
-                            {slot === 'all' ? t.timeAll : getTimeOfDayLabel(slot, lang)}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div className="flex flex-wrap gap-1.5">
-                      {(['morning', 'day', 'evening'] as const).map((slot) => {
-                        const prog = getRoutineProgress(save, slot);
-                        if (prog.total < 2) return null;
-                        return (
-                          <span
-                            key={slot}
-                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
-                              prog.comboClaimed
-                                ? 'border-[#30d158]/35 bg-[#15281c] text-[#30d158]'
-                                : 'border-white/[0.07] bg-[#18181b] text-[#8e8e93]'
-                            }`}
-                          >
-                            <Sparkles className="h-3 w-3" />
-                            {getTimeOfDayLabel(slot, lang)} {prog.done}/{prog.total}
-                            {prog.comboClaimed ? ` · ${t.routineComboDone}` : ''}
-                          </span>
-                        );
-                      })}
-                    </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap gap-1 rounded-full border border-white/[0.07] bg-[#18181b] p-1">
+                    {(['all', 'morning', 'day', 'evening', 'any'] as const).map((slot) => {
+                      const active = timeFilter === slot;
+                      return (
+                        <button
+                          key={slot}
+                          type="button"
+                          onClick={() => setTimeFilter(slot)}
+                          className={`min-h-[28px] rounded-full px-3 py-0.5 text-[11px] font-semibold transition-colors ${
+                            active
+                              ? 'bg-[#f5f5f7] text-[#111113]'
+                              : 'text-[#8e8e93] hover:text-[#f5f5f7]'
+                          }`}
+                        >
+                          {slot === 'all' ? t.timeAll : getTimeOfDayLabel(slot, lang)}
+                        </button>
+                      );
+                    })}
                   </div>
+                </div>
               )}
 
               {/* Next Week Focus Goals Strip */}
@@ -836,7 +809,7 @@ export default function App() {
                       }}
                       className="text-[11px] font-semibold text-[#8e8e93] hover:text-[#f5f5f7]"
                     >
-                      Edit
+                      {isSunday() ? (lang === 'de' ? 'Bearbeiten' : 'Edit') : t.view}
                     </button>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -1028,6 +1001,11 @@ export default function App() {
                                     <span className="inline-flex items-center gap-0.5 rounded bg-[#fb923c]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#fb923c]">
                                       <Flame className="h-2.5 w-2.5" />
                                       {t.bossWeaknessBonus}
+                                    </span>
+                                  )}
+                                  {!done && (h.consecutiveMisses || 0) >= 1 && (
+                                    <span className="text-[11px] font-semibold text-[#fb923c]">
+                                      {lang === 'de' ? '⚠ Nicht 2× verpassen' : '⚠ Never Miss Twice'}
                                     </span>
                                   )}
                                   {done && <span>· {t.completed}</span>}
@@ -1440,95 +1418,6 @@ export default function App() {
             </section>
           )}
 
-          {tab === 'rewards' && (
-            <section className="space-y-6">
-              <div className="flex flex-col items-center gap-3 py-1 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:gap-4">
-                <div className="hidden sm:block" aria-hidden="true" />
-                <h1 className="text-center text-2xl font-semibold tracking-[-0.02em] text-[#f5f5f7]">{t.navRewards}</h1>
-                <div className="flex justify-center sm:justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setModal({ type: 'reward-add' })}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#f5f5f7] px-5 py-2 text-xs font-semibold text-[#111113] hover:bg-white whitespace-nowrap"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    {t.customReward}
-                  </button>
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-white/[0.07] bg-[#18181b] p-5">
-                <p className="font-mono-num text-3xl font-semibold tracking-[-0.02em] text-[#f5f5f7]">
-                  {save.rewardMinutes} {t.breakAllowanceUnit}
-                </p>
-                <p className="mt-1 text-xs text-[#8e8e93]">
-                  {t.breakAllowanceDesc}
-                </p>
-              </div>
-
-              <div>
-                <h2 className="mb-3 text-base font-semibold text-[#f5f5f7]">{t.breakShop}</h2>
-                <div className="space-y-2">
-                  {save.rewards.map((r) => (
-                    <div
-                      key={r.id}
-                      className="flex items-center justify-between gap-4 rounded-2xl border border-white/[0.07] bg-[#18181b] p-4"
-                    >
-                      <div>
-                        <p className="text-sm font-semibold text-[#f5f5f7]">{r.title}</p>
-                        <p className="font-mono-num mt-0.5 text-xs text-[#8e8e93]">
-                          +{r.minutes} {t.breakAllowanceUnit}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={save.gold < r.cost}
-                        onClick={() => {
-                          mutate((d) => {
-                            const item = d.rewards.find((x) => x.id === r.id);
-                            if (!item || d.gold < item.cost) return;
-                            d.gold -= item.cost;
-                            d.rewardMinutes += item.minutes;
-                            addLog(d, `Purchased ${item.title}`);
-                          });
-                          playSfx('equip', save.soundEnabled);
-                          notify(`${r.title} +${r.minutes}m`);
-                        }}
-                        className="font-mono-num min-h-[36px] rounded-full bg-[#d4ab5a] px-4 py-1.5 text-xs font-semibold text-[#1c1508] hover:bg-[#e3ba68] disabled:bg-[#27272c] disabled:text-[#636369] whitespace-nowrap"
-                      >
-                        {r.cost} Gold
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <h2 className="mb-3 text-base font-semibold text-[#f5f5f7]">{t.logBreakTime}</h2>
-                <div className="grid grid-cols-3 gap-3">
-                  {[5, 15, 30].map((min) => (
-                    <button
-                      key={min}
-                      type="button"
-                      disabled={save.rewardMinutes < min}
-                      onClick={() => {
-                        mutate((d) => {
-                          if (d.rewardMinutes < min) return;
-                          d.rewardMinutes -= min;
-                          addLog(d, `Used ${min} minutes of break allowance`);
-                        });
-                        notify(`${min} min`);
-                      }}
-                      className="min-h-[42px] rounded-xl border border-white/[0.07] bg-[#18181b] px-3 py-2 text-xs font-semibold text-[#f5f5f7] hover:bg-[#242429] disabled:opacity-40"
-                    >
-                      {t.useMinutes} {min} min
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </section>
-          )}
-
           {tab === 'realm' && (
             <RealmViews
               save={save}
@@ -1602,17 +1491,21 @@ export default function App() {
                 }
               }}
               onOpenResolveDay={() => setModal({ type: 'resolve-preview' })}
-              onJoinChallenge={(id) => {
-                if (mutate((d) => joinChallenge(d, id))) {
+              onJoinWeeklyChallenge={(id) => {
+                if (mutate((d) => joinWeeklyChallenge(d, id))) {
                   playSfx('quest', save.soundEnabled);
-                  notify('Joined challenge · +20 Gold');
+                  notify(lang === 'de' ? 'Wochen-Challenge angenommen · +25 Gold' : 'Weekly challenge joined · +25 Gold');
                 }
               }}
-              onClaimChallenge={(id) => {
-                const res = mutate((d) => claimChallenge(d, id));
+              onClaimWeeklyChallenge={(id) => {
+                const res = mutate((d) => claimWeeklyChallenge(d, id));
                 if (res?.ok) {
                   playSfx(res.leveledUp ? 'level' : 'quest', save.soundEnabled);
-                  notify('Challenge reward claimed!');
+                  notify(
+                    lang === 'de'
+                      ? `Wochen-Challenge & Siegel erhalten!${res.bonusTreats > 0 ? ` +${res.bonusTreats} Leckerli` : ''}`
+                      : `Weekly Challenge & Badge claimed!${res.bonusTreats > 0 ? ` +${res.bonusTreats} Treats` : ''}`
+                  );
                 }
               }}
               onJoinDailyChallenge={(id) => {
@@ -1643,8 +1536,8 @@ export default function App() {
                 const res = mutate((d) => travelToRegion(d, regionId));
                 if (res?.msg) notify(res.msg);
               }}
-              onExploreRegion={(regionId) => {
-                const res = mutate((d) => exploreRegion(d, regionId));
+              onExploreRegion={(regionId, mode) => {
+                const res = mutate((d) => exploreRegion(d, regionId, mode));
                 if (res?.ok) {
                   playSfx(res.leveledUp ? 'level' : 'quest', save.soundEnabled);
                 }
@@ -1697,6 +1590,8 @@ export default function App() {
                       ? `Weekly Review saved! +${res.xp} XP · +${res.gold} Gold`
                       : 'Weekly goals updated!'
                   );
+                } else {
+                  notify(t.sundayOnlyGoalsNotice);
                 }
               }}
               onBuyItem={(id) => {
@@ -1768,9 +1663,9 @@ export default function App() {
         </main>
       </div>
 
-      {/* Mobile Minimalist Floating Dock Navigation (4 clean Apple-style items) */}
+      {/* Mobile Minimalist Floating Dock Navigation (3 clean Apple-style items) */}
       <nav className="fixed bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] left-3 right-3 z-30 mx-auto max-w-md rounded-full border border-white/[0.08] bg-[#18181b]/92 px-2 py-1.5 shadow-2xl backdrop-blur-xl lg:hidden">
-        <div className="grid grid-cols-4 items-center gap-1">
+        <div className="grid grid-cols-3 items-center gap-1">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -1835,13 +1730,6 @@ export default function App() {
           });
           setModal(null);
           notify('To-Do updated');
-        }}
-        onCreateReward={(title, minutes, cost) => {
-          mutate((d) => {
-            d.rewards.push({ id: uid(), title, minutes, cost });
-          });
-          setModal(null);
-          notify('Custom reward created');
         }}
         onSaveAvatar={(avatar) => {
           mutate((d) => {

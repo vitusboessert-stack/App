@@ -34,6 +34,7 @@ import {
   DOMAIN_XP_PER_LEVEL,
   getWeeklyReviewSummary,
   inferDomain,
+  isSunday,
   today,
 } from '../engine/game';
 import { buildHeroSpriteLayers } from '../sprites/heroSprite';
@@ -896,7 +897,9 @@ export function AnalyticsSection({ save }: { save: HeroSave }) {
         <div className="rounded-2xl border border-white/[0.07] bg-[#18181b] p-4">
           <div className="mb-3 flex items-center gap-2">
             <TrendingDown className="h-4 w-4 text-[#fb923c]" />
-            <h3 className="text-sm font-semibold text-[#f5f5f7]">Needs Attention</h3>
+            <h3 className="text-sm font-semibold text-[#f5f5f7]">
+              {save.language === 'de' ? 'Braucht Aufmerksamkeit' : 'Needs Attention'}
+            </h3>
           </div>
           {report.weakestHabits.length > 0 ? (
             <div className="space-y-2">
@@ -904,14 +907,30 @@ export function AnalyticsSection({ save }: { save: HeroSave }) {
                 <div key={h.id} className="flex items-center justify-between rounded-xl bg-[#202024] px-3 py-2.5 text-xs">
                   <div className="min-w-0">
                     <p className="truncate font-semibold text-[#f5f5f7]">{h.title}</p>
-                    <p className="text-[#8e8e93]">Slips: {h.slips}</p>
+                    <p className="font-mono-num text-[#8e8e93]">
+                      {h.kind === 'good'
+                        ? save.language === 'de'
+                          ? `Verpasst: ${h.slips}`
+                          : `Missed: ${h.slips}`
+                        : save.language === 'de'
+                          ? `Ausrutscher: ${h.slips}`
+                          : `Slips: ${h.slips}`}
+                    </p>
                   </div>
                   <span className="font-mono-num shrink-0 font-bold text-[#fb923c]">{h.rate}%</span>
                 </div>
               ))}
             </div>
           ) : (
-            <p className="text-xs text-[#8e8e93]">No habit data yet.</p>
+            <p className="text-xs text-[#8e8e93]">
+              {save.habits.length > 0
+                ? save.language === 'de'
+                  ? 'Alle Gewohnheiten bei 100 % — nichts braucht Aufmerksamkeit!'
+                  : 'All scheduled habits are at 100% — nothing needs attention!'
+                : save.language === 'de'
+                  ? 'Noch keine Gewohnheitsdaten.'
+                  : 'No habit data yet.'}
+            </p>
           )}
         </div>
       </div>
@@ -928,7 +947,9 @@ export function WeeklyReviewSection({
   onEvaluateBoss: () => void;
   onSaveReview: (goals: string[]) => void;
 }) {
+  const de = save.language === 'de';
   const summary = getWeeklyReviewSummary(save);
+  const sundayEditable = isSunday();
   const [g1, setG1] = useState(summary.currentGoals[0] || '');
   const [g2, setG2] = useState(summary.currentGoals[1] || '');
   const [g3, setG3] = useState(summary.currentGoals[2] || '');
@@ -937,6 +958,7 @@ export function WeeklyReviewSection({
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    if (!sundayEditable) return;
     onSaveReview([g1, g2, g3]);
   };
 
@@ -945,32 +967,36 @@ export function WeeklyReviewSection({
       <div className="rounded-2xl border border-white/[0.07] bg-[#18181b] p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="text-xs font-medium text-[#8e8e93]">Sunday Reflection · {summary.weekKey}</p>
-            <h2 className="text-xl font-bold text-[#f5f5f7]">Weekly Review</h2>
+            <p className="text-xs font-medium text-[#8e8e93]">
+              {de ? `Sonntags-Rückblick · ${summary.weekKey}` : `Sunday Reflection · ${summary.weekKey}`}
+            </p>
+            <h2 className="text-xl font-bold text-[#f5f5f7]">
+              {de ? 'Wochenrückblick' : 'Weekly Review'}
+            </h2>
           </div>
           {summary.alreadyReviewed && (
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#30d158]">
               <Award className="h-4 w-4" />
-              Reviewed This Week
+              {de ? 'Diese Woche bewertet' : 'Reviewed This Week'}
             </span>
           )}
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-xl bg-[#202024] p-3">
-            <p className="text-[11px] text-[#8e8e93]">Quests Done</p>
+            <p className="text-[11px] text-[#8e8e93]">{de ? 'Quests erledigt' : 'Quests Done'}</p>
             <p className="font-mono-num mt-1 text-xl font-bold text-[#eab949]">{summary.questsDone}</p>
           </div>
           <div className="rounded-xl bg-[#202024] p-3">
-            <p className="text-[11px] text-[#8e8e93]">Success Rate</p>
+            <p className="text-[11px] text-[#8e8e93]">{de ? 'Erfolgsquote' : 'Success Rate'}</p>
             <p className="font-mono-num mt-1 text-xl font-bold text-[#30d158]">{summary.successRate}%</p>
           </div>
           <div className="rounded-xl bg-[#202024] p-3">
-            <p className="text-[11px] text-[#8e8e93]">HP Lost</p>
+            <p className="text-[11px] text-[#8e8e93]">{de ? 'HP verloren' : 'HP Lost'}</p>
             <p className="font-mono-num mt-1 text-xl font-bold text-[#ff453a]">{summary.hpLost}</p>
           </div>
           <div className="rounded-xl bg-[#202024] p-3">
-            <p className="text-[11px] text-[#8e8e93]">Boss DMG</p>
+            <p className="text-[11px] text-[#8e8e93]">{de ? 'Boss-Schaden' : 'Boss DMG'}</p>
             <p className="font-mono-num mt-1 text-xl font-bold text-[#fb923c]">{summary.bossDmg}</p>
           </div>
         </div>
@@ -980,7 +1006,7 @@ export function WeeklyReviewSection({
             <div className="flex items-center gap-2.5 text-xs">
               <Flame className="h-4 w-4 shrink-0 text-[#fb923c]" />
               <span className="text-[#ffe8d6]">
-                <strong>{bossTemplate.name}</strong> is ready for weekly evaluation!
+                <strong>{bossTemplate.name}</strong> {de ? 'ist bereit für die Wochenauswertung!' : 'is ready for weekly evaluation!'}
               </span>
             </div>
             <button
@@ -988,76 +1014,91 @@ export function WeeklyReviewSection({
               onClick={onEvaluateBoss}
               className="min-h-[38px] rounded-full bg-[#fb923c] px-4 py-1.5 text-xs font-semibold text-[#1a0d05] hover:bg-[#fda85c]"
             >
-              Claim Boss Reward
+              {de ? 'Boss-Belohnung abholen' : 'Claim Boss Reward'}
             </button>
           </div>
         )}
       </div>
 
-      {/* Top 3 Next-Week Goals */}
+      {/* Top 3 Next-Week Goals (Editable strictly on Sundays) */}
       <form onSubmit={handleSubmit} className="space-y-3.5 rounded-2xl border border-white/[0.07] bg-[#18181b] p-5">
-        <div>
-          <h3 className="text-base font-semibold text-[#f5f5f7]">Top 3 Goals for Next Week</h3>
-          <p className="mt-0.5 text-xs text-[#8e8e93]">
-            Set your 3 highest priorities. First review each week awards +35 XP &amp; +25 Gold.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h3 className="text-base font-semibold text-[#f5f5f7]">
+              {de ? 'Top 3 Ziele für die nächste Woche' : 'Top 3 Goals for Next Week'}
+            </h3>
+            <p className="mt-0.5 text-xs text-[#8e8e93]">
+              {sundayEditable
+                ? de
+                  ? 'Lege deine 3 wichtigsten Ziele fest (+35 XP & +25 Gold am Sonntag).'
+                  : 'Set your 3 highest priorities. First review each week awards +35 XP & +25 Gold.'
+                : de
+                  ? 'Diese Ziele gelten für die aktuelle Woche und können nur sonntags geändert werden.'
+                  : 'Goals are locked Monday–Saturday and can only be edited on Sundays for next week.'}
+            </p>
+          </div>
+          {!sundayEditable && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#8e8e93]">
+              <Lock className="h-3.5 w-3.5" />
+              {de ? 'Nur sonntags bearbeitbar' : 'Sunday Only'}
+            </span>
+          )}
         </div>
 
         <div className="space-y-2.5">
           <input
             type="text"
             maxLength={80}
+            disabled={!sundayEditable}
             value={g1}
             onChange={(e) => setG1(e.target.value)}
-            placeholder="1. Primary goal..."
-            className="min-h-[44px] w-full rounded-xl border border-white/[0.08] bg-[#111114] px-3.5 py-2 text-sm text-[#f5f5f7] focus:border-white/30 focus:outline-none"
+            placeholder={de ? '1. Hauptziel...' : '1. Primary goal...'}
+            className="min-h-[44px] w-full rounded-xl border border-white/[0.08] bg-[#111114] px-3.5 py-2 text-base text-[#f5f5f7] focus:border-white/30 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
           />
           <input
             type="text"
             maxLength={80}
+            disabled={!sundayEditable}
             value={g2}
             onChange={(e) => setG2(e.target.value)}
-            placeholder="2. Secondary habit or project goal..."
-            className="min-h-[44px] w-full rounded-xl border border-white/[0.08] bg-[#111114] px-3.5 py-2 text-sm text-[#f5f5f7] focus:border-white/30 focus:outline-none"
+            placeholder={de ? '2. Gewohnheits- oder Projektziel...' : '2. Secondary habit or project goal...'}
+            className="min-h-[44px] w-full rounded-xl border border-white/[0.08] bg-[#111114] px-3.5 py-2 text-base text-[#f5f5f7] focus:border-white/30 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
           />
           <input
             type="text"
             maxLength={80}
+            disabled={!sundayEditable}
             value={g3}
             onChange={(e) => setG3(e.target.value)}
-            placeholder="3. Health or mindfulness goal..."
-            className="min-h-[44px] w-full rounded-xl border border-white/[0.08] bg-[#111114] px-3.5 py-2 text-sm text-[#f5f5f7] focus:border-white/30 focus:outline-none"
+            placeholder={de ? '3. Gesundheits- oder Achtsamkeitsziel...' : '3. Health or mindfulness goal...'}
+            className="min-h-[44px] w-full rounded-xl border border-white/[0.08] bg-[#111114] px-3.5 py-2 text-base text-[#f5f5f7] focus:border-white/30 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
           />
         </div>
 
-        <button
-          type="submit"
-          className="min-h-[44px] w-full rounded-full bg-[#f5f5f7] px-5 py-2.5 text-sm font-semibold text-[#111114] hover:bg-white"
-        >
-          {summary.alreadyReviewed ? 'Update Weekly Goals' : 'Complete Weekly Review (+35 XP · +25 Gold)'}
-        </button>
-      </form>
-
-      {save.weeklyReview.pastReviews.length > 0 && (
-        <div className="rounded-2xl border border-white/[0.07] bg-[#18181b] p-4">
-          <h3 className="mb-2.5 text-sm font-semibold text-[#f5f5f7]">Past Weekly Reviews</h3>
-          <div className="divide-y divide-white/[0.06]">
-            {save.weeklyReview.pastReviews.slice(0, 5).map((r) => (
-              <div key={r.weekKey} className="py-2.5 text-xs">
-                <div className="flex justify-between font-semibold text-[#f5f5f7]">
-                  <span>{r.weekKey}</span>
-                  <span className="font-mono-num text-[#8e8e93]">
-                    {r.questsDone} quests · {r.bossDmg} Boss DMG
-                  </span>
-                </div>
-                {r.goals.length > 0 && (
-                  <p className="mt-1 text-[#8e8e93]">{r.goals.join(' · ')}</p>
-                )}
-              </div>
-            ))}
+        {sundayEditable ? (
+          <button
+            type="submit"
+            className="min-h-[44px] w-full rounded-full bg-[#f5f5f7] px-5 py-2.5 text-sm font-semibold text-[#111114] hover:bg-white"
+          >
+            {summary.alreadyReviewed
+              ? de
+                ? 'Wochenziele aktualisieren'
+                : 'Update Weekly Goals'
+              : de
+                ? 'Wochenrückblick abschließen (+35 XP · +25 Gold)'
+                : 'Complete Weekly Review (+35 XP · +25 Gold)'}
+          </button>
+        ) : (
+          <div className="flex items-center gap-2 rounded-xl border border-white/[0.06] bg-[#111114] px-3.5 py-2.5 text-xs text-[#8e8e93]">
+            <Lock className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              {de
+                ? 'Wochenziele können immer nur am Sonntag für die kommende Woche festgelegt werden.'
+                : 'Weekly goals can only be set or edited on Sundays for the upcoming week.'}
+            </span>
           </div>
-        </div>
-      )}
+        )}
+      </form>
     </div>
   );
 }

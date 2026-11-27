@@ -835,9 +835,23 @@ export function buildHeroSpriteLayers(opts: HeroRenderOptions): HeroSpriteLayers
       g.box(17, 18, 16, 2, '#4c5769');
       g.box(23, 11, 4, 3, '#c9495e');
     } else if (opts.className === 'Mage') {
-      g.poly([[14, 16], [24, 6], [27, 6], [35, 16]], '#5d439c');
-      g.box(14, 15, 21, 2, '#412e73');
-      g.box(18, 14, 13, 1, '#e0bf6a');
+      // Sculpted crooked wizard hat with curved wide brim & star emblem
+      g.poly([[16, 15], [19, 8], [23, 3], [27, 2], [29, 4], [27, 7], [32, 15]], '#5d439c');
+      g.poly([[17, 15], [20, 8], [24, 3], [27, 3], [23, 9], [21, 15]], '#7e61c7');
+      g.poly([[26, 7], [28, 3], [30, 5], [28, 8], [32, 15], [27, 15]], '#412e73');
+      g.box(29, 3, 2, 2, '#5d439c');
+      g.box(16, 14, 16, 1, '#e8c468');
+      g.box(18, 14, 5, 1, '#fff3ad');
+      g.box(11, 15, 27, 2, '#4f3887');
+      g.box(12, 15, 13, 1, '#7e61c7');
+      g.box(9, 16, 3, 2, '#35255e');
+      g.box(37, 16, 3, 2, '#35255e');
+      g.box(11, 17, 27, 1, '#35255e');
+      g.set(22, 9, '#ffe885');
+      g.set(21, 10, '#ffe885');
+      g.set(23, 10, '#ffe885');
+      g.set(22, 11, '#ffe885');
+      g.set(22, 10, '#ffffff');
     } else if (opts.className === 'Healer') {
       g.box(18, 13, 14, 2, '#ebd078');
       g.box(23, 11, 4, 2, '#7ce0b2');
@@ -846,9 +860,14 @@ export function buildHeroSpriteLayers(opts: HeroRenderOptions): HeroSpriteLayers
       g.box(18, 14, 6, 3, '#52596e');
       g.box(18, 26, 14, 6, '#272b36');
     } else {
-      g.poly([[16, 16], [24, 9], [33, 16]], '#4f7045');
-      g.box(17, 15, 16, 2, '#37502f');
-      g.line(29, 14, 34, 9, '#d9b566', 1);
+      // Swept Ranger cap with dipped curved brim & feather
+      g.poly([[16, 16], [19, 11], [23, 8], [28, 9], [33, 16]], '#4f7045');
+      g.poly([[17, 15], [20, 11], [24, 9], [23, 15]], '#68915b');
+      g.box(14, 15, 22, 2, '#37502f');
+      g.box(12, 16, 3, 1, '#293d23');
+      g.box(34, 16, 3, 1, '#293d23');
+      g.line(29, 14, 35, 8, '#d9b566', 1);
+      g.set(35, 7, '#fff2ad');
     }
   } else if (headId === 'ironhelm') {
     g.box(16, 15, 18, 4, '#8d9cb0');
@@ -861,9 +880,14 @@ export function buildHeroSpriteLayers(opts: HeroRenderOptions): HeroSpriteLayers
     g.box(17, 18, 16, 2, '#5c6b80');
     g.box(23, 10, 4, 3, '#c9425b');
   } else if (headId === 'ranger-hat') {
-    g.poly([[17, 15], [24, 9], [31, 15]], '#4e7342');
-    g.box(14, 15, 21, 2, '#38542e');
-    g.line(29, 13, 34, 8, '#e85d5d', 1);
+    g.poly([[16, 15], [19, 10], [23, 8], [28, 9], [32, 15]], '#4e7342');
+    g.poly([[17, 15], [20, 10], [24, 9], [23, 15]], '#6b995c');
+    g.box(13, 15, 23, 2, '#38542e');
+    g.box(11, 16, 3, 1, '#273b20');
+    g.box(35, 16, 3, 1, '#273b20');
+    g.box(17, 14, 14, 1, '#b8864b');
+    g.line(29, 13, 35, 7, '#e85d5d', 1);
+    g.set(35, 6, '#ff9999');
   } else if (headId === 'gold-crown') {
     g.box(18, 12, 14, 4, '#e8bc4a');
     g.poly([[18, 12], [20, 8], [22, 12]], '#ffe175');
@@ -884,10 +908,25 @@ export function buildHeroSpriteLayers(opts: HeroRenderOptions): HeroSpriteLayers
     g.box(27, 20, 3, 2, '#fff08a');
     g.box(21, 26, 8, 2, '#fff08a');
   } else if (headId === 'witch-hat') {
-    g.poly([[17, 15], [24, 4], [32, 15]], '#46336e');
-    g.box(12, 15, 25, 2, '#332354');
-    g.box(17, 14, 15, 1, '#eb802d');
-    g.box(24, 14, 2, 1, '#ffe078');
+    // Classic Curved Pointed Wizard / Harvest Witch Hat with Swept Spire & Gold Buckle
+    g.poly([[16, 15], [18, 9], [22, 4], [26, 2], [29, 3], [31, 5], [27, 6], [28, 9], [32, 15]], '#4d367a');
+    g.poly([[17, 15], [19, 9], [23, 4], [26, 3], [22, 9], [21, 15]], '#6e50a8');
+    g.poly([[26, 7], [28, 4], [30, 5], [28, 9], [32, 15], [27, 15]], '#332257');
+    g.box(29, 3, 3, 2, '#4d367a');
+    g.set(31, 4, '#332257');
+    // Warm harvest sash & gleaming golden buckle
+    g.box(16, 14, 16, 1, '#eb802d');
+    g.box(23, 13, 3, 2, '#ffe078');
+    g.set(24, 14, '#8c5319');
+    // Curved dipped wide brim
+    g.box(11, 15, 27, 2, '#3d2a63');
+    g.box(12, 15, 13, 1, '#6e50a8');
+    g.box(9, 16, 3, 2, '#2a1b47');
+    g.box(37, 16, 3, 2, '#2a1b47');
+    g.box(11, 17, 27, 1, '#2a1b47');
+    // Tiny glowing star glint on the spire
+    g.set(21, 10, '#ffe885');
+    g.set(22, 9, '#fff7c2');
   } else if (headId === 'santa-hat') {
     g.poly([[17, 16], [24, 6], [33, 12], [31, 16]], '#cf3244');
     g.box(16, 15, 18, 3, '#f5f7fc');
