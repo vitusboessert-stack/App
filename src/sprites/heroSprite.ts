@@ -17,6 +17,7 @@ export interface HeroRenderOptions {
   showClassPreview?: boolean;
   showGear?: boolean;
   includeBackground?: boolean;
+  hideWeapon?: boolean;
 }
 
 export interface HeroSpriteLayers {
@@ -999,17 +1000,19 @@ export function buildHeroSpriteLayers(opts: HeroRenderOptions): HeroSpriteLayers
   if (offhandId) {
     drawOffhandSprite(g, offhandId);
   }
-  if (opts.showClassPreview) {
-    const previewWeapon: Record<ClassName, string> = {
-      Knight: 'moonblade',
-      Mage: 'runestaff',
-      Healer: 'runestaff',
-      Rogue: 'shadowdagger',
-      Bowman: 'huntingbow',
-    };
-    drawWeaponSprite(g, previewWeapon[opts.className]);
-  } else if (weaponId) {
-    drawWeaponSprite(g, weaponId);
+  if (!opts.hideWeapon) {
+    if (opts.showClassPreview) {
+      const previewWeapon: Record<ClassName, string> = {
+        Knight: 'moonblade',
+        Mage: 'runestaff',
+        Healer: 'runestaff',
+        Rogue: 'shadowdagger',
+        Bowman: 'huntingbow',
+      };
+      drawWeaponSprite(g, previewWeapon[opts.className]);
+    } else if (weaponId) {
+      drawWeaponSprite(g, weaponId);
+    }
   }
 
   g.applyOutline(SPRITE_INK);

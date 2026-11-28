@@ -3,6 +3,7 @@ import {
   CalendarCheck2,
   Check,
   CheckCircle2,
+  Compass,
   Flame,
   ListChecks,
   Menu,
@@ -34,6 +35,7 @@ import {
   type TaskPriority,
   type TimeOfDay,
   type TodoResetMode,
+  type WorldMapId,
 } from './types/arcana';
 import {
   activateCosmetic,
@@ -47,11 +49,13 @@ import {
   buyPetTreats,
   buyQuestItemWithDetail,
   calcStats,
+  cancelFocusSession,
   claimDailyBoardBonus,
   claimDailyChallenge,
   claimOnboardingWishPet,
   claimWeeklyChallenge,
   cloneSave,
+  completeFocusSession,
   completeHabit,
   completeTodo,
   defaultSave,
@@ -61,6 +65,7 @@ import {
   exploreRegion,
   exportSaveJson,
   feedPet,
+  getBossMechanicInfo,
   getBossRemainingDays,
   getCurrentBossDef,
   getCurrentBossMaxHp,
@@ -78,6 +83,7 @@ import {
   joinDailyChallenge,
   joinWeeklyChallenge,
   loadSave,
+  markCutsceneSeen,
   maxHp,
   maxMp,
   migrateV1,
@@ -86,9 +92,11 @@ import {
   renameHome,
   renamePet,
   resolveDays,
+  selectStoryArc,
   setHabitPriority,
   setTodoPriority,
   setTodoResetMode,
+  startFocusSession,
   submitWeeklyReview,
   switchHeroClass,
   syncDailyQuestBoard,
@@ -104,9 +112,11 @@ import {
   xpNeeded,
   type DayResolutionSummary,
 } from './engine/game';
+import { useAtmosphere } from './engine/atmosphere';
 import { generateMerlinSpeech, type MerlinSpeech } from './engine/merlin';
-import { playSfx } from './engine/sound';
+import { playSfx, setAmbientVolume, stopAmbientSoundscape, syncAmbientAudio } from './engine/sound';
 import { getDomainLabel, getT, getTimeOfDayLabel } from './i18n/translations';
+import { FocusDungeonView, type FocusClaimResult } from './components/FocusDungeonView';
 import { Modals, type ActiveModal } from './components/Modals';
 import { OnboardingFlow } from './components/OnboardingFlow';
 import { BossSprite, HeroAvatar, MerlinAvatar, QuestBoardIcon } from './components/PixelSprite';
@@ -137,7 +147,11 @@ export default function App() {
   const [merlinSpeech, setMerlinSpeech] = useState<MerlinSpeech | null>(null);
   const [toast, setToast] = useState<string>('');
   const [undoSnapshot, setUndoSnapshot] = useState<HeroSave | null>(null);
+  const [focusNowMs, setFocusNowMs] = useState(() => Date.now());
+  const [lastFocusResult, setLastFocusResult] = useState<FocusClaimResult | null>(null);
   const toastTimer = useRef<number | null>(null);
+
+  const atmos = useAtmosphere(save?.atmosphereMode || 'auto');
 
   const notify = (msg: string, undoTarget: HeroSave | null = null) => {
     setToast(msg);
@@ -155,8 +169,38 @@ export default function App() {
   useEffect(() => {
     return () => {
       if (toastTimer.current) window.clearTimeout(toastTimer.current);
+      stopAmbientSoundscape();
     };
   }, []);
+
+  useEffect(() => {
+    if (!save || screen !== 'game') {
+      stopAmbientSoundscape();
+      return;
+    }
+    const effectiveTrack = save.ambientAutoWeather
+      ? atmos.recommendedTrack
+      : save.ambientTrack || 'guild-hall';
+    syncAmbientAudio(
+      Boolean(save.ambientEnabled),
+      effectiveTrack,
+      typeof save.ambientVolume === 'number' ? save.ambientVolume : 0.45
+    );
+  }, [
+    screen,
+    save?.ambientEnabled,
+    save?.ambientTrack,
+    save?.ambientVolume,
+    save?.ambientAutoWeather,
+    atmos.recommendedTrack,
+  ]);
+
+  useEffect(() => {
+    if (screen !== 'game' || !save?.focus?.active) return;
+    setFocusNowMs(Date.now());
+    const id = window.setInterval(() => setFocusNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [screen, Boolean(save?.focus?.active)]);
 
   // Auto-rollover check when app regains focus or midnight passes while open
   useEffect(() => {
@@ -344,7 +388,15 @@ export default function App() {
       playSfx(res.leveledUp ? 'level' : 'quest', save.soundEnabled);
       const extras = [
         res.specialStrike ? (lang === 'de' ? 'Spezialangriff!' : 'Special Attack!') : '',
-        res.affinityHit ? (lang === 'de' ? 'Boss-Schwäche +35%!' : 'Boss Weakness +35%!') : '',
+        res.mechanicImpact === 'weakness'
+          ? lang === 'de'
+            ? 'Mechanik-Schwachstelle!'
+            : 'Mechanic Weakness!'
+          : res.affinityHit
+            ? lang === 'de'
+              ? 'Boss-Schwäche +35%!'
+              : 'Boss Weakness +35%!'
+            : '',
         res.routineCombo ? (lang === 'de' ? 'Routine-Combo +10 XP!' : 'Routine Combo +10 XP!') : '',
         res.domainLeveled ? '+1 SP!' : '',
       ]
@@ -364,7 +416,15 @@ export default function App() {
       playSfx(res.leveledUp ? 'level' : 'quest', save.soundEnabled);
       const extras = [
         res.specialStrike ? (lang === 'de' ? 'Spezialangriff!' : 'Special Attack!') : '',
-        res.affinityHit ? (lang === 'de' ? 'Boss-Schwäche +35%!' : 'Boss Weakness +35%!') : '',
+        res.mechanicImpact === 'weakness'
+          ? lang === 'de'
+            ? 'Mechanik-Schwachstelle!'
+            : 'Mechanic Weakness!'
+          : res.affinityHit
+            ? lang === 'de'
+              ? 'Boss-Schwäche +35%!'
+              : 'Boss Weakness +35%!'
+            : '',
         res.domainLeveled ? '+1 SP!' : '',
       ]
         .filter(Boolean)
@@ -413,6 +473,7 @@ export default function App() {
   const navItems: { id: TabId; label: string; icon: typeof ListChecks }[] = [
     { id: 'habits', label: t.navHabits, icon: ListChecks },
     { id: 'todos', label: t.navTodos, icon: CheckCircle2 },
+    { id: 'focus', label: t.navFocus, icon: Compass },
     { id: 'realm', label: t.navRealm, icon: Menu },
   ];
 
@@ -427,7 +488,9 @@ export default function App() {
       ? t.navHabits
       : tab === 'todos'
         ? t.navTodos
-        : t.navRealm;
+        : tab === 'focus'
+          ? t.navFocus
+          : t.navRealm;
 
   const handleQuickAdd = () => {
     if (tab === 'habits') setModal({ type: 'habit-add' });
@@ -1148,8 +1211,16 @@ export default function App() {
                       <BossSprite wins={bossRotIdx} art={currentBoss.art} className="h-full w-full" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-[11px] font-semibold text-[#8e8e93]">
-                        {lang === 'de' ? 'Wochen-Boss' : 'Weekly Boss'} · {bossDaysLeft}d · {save.damageQueued} DMG
+                      <p className="truncate text-[11px] font-semibold text-[#8e8e93]">
+                        {currentBoss.arcChapter
+                          ? `${lang === 'de' ? 'Kap.' : 'Ch.'} ${currentBoss.arcChapter} · ${(currentBoss.stageIndex ?? 0) + 1}/${currentBoss.totalStages ?? 3}`
+                          : `${lang === 'de' ? 'Wochen-Boss' : 'Weekly Boss'} · ${bossDaysLeft}d`}
+                        {' · '}
+                        <span style={{ color: getBossMechanicInfo(currentBoss.mechanic, currentBoss.mechanicDomain, lang).accent }}>
+                          {getBossMechanicInfo(currentBoss.mechanic, currentBoss.mechanicDomain, lang).shortHint}
+                        </span>
+                        {' · '}
+                        {save.damageQueued} DMG
                         {(save.bossBonusMaxHp || 0) > 0 ? ` · +${save.bossBonusMaxHp} Fortified` : ''}
                       </p>
                       <p className="truncate text-sm font-semibold text-[#f5f5f7]">
@@ -1457,6 +1528,52 @@ export default function App() {
             </section>
           )}
 
+          {tab === 'focus' && (
+            <FocusDungeonView
+              save={save}
+              nowMs={focusNowMs}
+              lastResult={lastFocusResult}
+              onStartFocus={(durationMin, questRefType, questRefId, questTitle, domain) => {
+                mutate((d) =>
+                  startFocusSession(d, durationMin, questRefType, questRefId, questTitle, domain)
+                );
+                setFocusNowMs(Date.now());
+                playSfx('equip', save.soundEnabled);
+                notify(
+                  lang === 'de'
+                    ? `Dungeon-Run gestartet (${durationMin} Min)`
+                    : `Entered Dungeon (${durationMin} min)`
+                );
+              }}
+              onCompleteFocus={() => {
+                const res = mutate((d) => completeFocusSession(d));
+                if (res?.ok) {
+                  playSfx(res.leveledUp ? 'level' : 'hatch', save.soundEnabled);
+                  setLastFocusResult({
+                    xp: res.xp,
+                    gold: res.gold,
+                    domainXp: res.domainXp,
+                    roomsCleared: res.roomsCleared,
+                    bossDmg: res.bossDmg,
+                    bonusTreats: res.bonusTreats,
+                    questCompleted: res.questCompleted,
+                    leveledUp: res.leveledUp,
+                  });
+                  notify(
+                    lang === 'de'
+                      ? `Schatztruhe geöffnet! +${res.xp} XP · +${res.gold} Gold · +${res.bossDmg} DMG`
+                      : `Chest opened! +${res.xp} XP · +${res.gold} Gold · +${res.bossDmg} DMG`
+                  );
+                }
+              }}
+              onCancelFocus={() => {
+                mutate((d) => cancelFocusSession(d));
+                notify(lang === 'de' ? 'Dungeon-Run abgebrochen' : 'Dungeon run abandoned');
+              }}
+              onDismissResult={() => setLastFocusResult(null)}
+            />
+          )}
+
           {tab === 'realm' && (
             <RealmViews
               save={save}
@@ -1697,14 +1814,88 @@ export default function App() {
               }}
               onGoStart={() => setScreen('start')}
               onOpenResetConfirm={() => setModal({ type: 'confirm-reset' })}
+              onSelectStoryArc={(mapId: WorldMapId) => {
+                const res = mutate((d) => selectStoryArc(d, mapId));
+                if (!res) return;
+                if (res.ok) {
+                  playSfx('quest', save.soundEnabled);
+                  notify(res.msg);
+                  if (res.shouldShowCutscene) {
+                    mutate((d) => markCutsceneSeen(d, res.cutsceneId));
+                    setModal({
+                      type: 'story-cutscene',
+                      arcId: mapId,
+                      stageId: res.cutsceneId.startsWith('victory:') ? undefined : res.cutsceneId,
+                      mode: res.cutsceneId.startsWith('victory:') ? 'victory' : 'stage',
+                    });
+                  }
+                } else {
+                  notify(res.msg);
+                }
+              }}
+              onOpenStoryCutscene={(arcId, stageId, mode = 'stage') => {
+                const seenId = mode === 'victory' ? `victory:${arcId}` : stageId || '';
+                if (seenId) {
+                  mutate((d) => markCutsceneSeen(d, seenId));
+                }
+                setModal({ type: 'story-cutscene', arcId, stageId, mode });
+              }}
+              onToggleAmbient={(enabled) => {
+                const track = save.ambientAutoWeather
+                  ? atmos.recommendedTrack
+                  : save.ambientTrack || 'guild-hall';
+                const vol = typeof save.ambientVolume === 'number' ? save.ambientVolume : 0.45;
+                syncAmbientAudio(enabled, track, vol);
+                mutate((d) => {
+                  d.ambientEnabled = enabled;
+                  if (d.ambientAutoWeather) d.ambientTrack = track;
+                });
+              }}
+              onSelectAmbientTrack={(trackId) => {
+                const vol = typeof save.ambientVolume === 'number' ? save.ambientVolume : 0.45;
+                syncAmbientAudio(true, trackId, vol);
+                mutate((d) => {
+                  d.ambientTrack = trackId;
+                  d.ambientEnabled = true;
+                  d.ambientAutoWeather = false;
+                });
+              }}
+              onChangeAmbientVolume={(volume) => {
+                const clamped = Math.max(0, Math.min(1, volume));
+                setAmbientVolume(clamped);
+                mutate((d) => {
+                  d.ambientVolume = clamped;
+                });
+              }}
+              onToggleAmbientAutoWeather={(enabled) => {
+                const nextTrack = enabled
+                  ? atmos.recommendedTrack
+                  : save.ambientTrack || 'guild-hall';
+                const vol = typeof save.ambientVolume === 'number' ? save.ambientVolume : 0.45;
+                if (save.ambientEnabled || enabled) {
+                  syncAmbientAudio(true, nextTrack, vol);
+                }
+                mutate((d) => {
+                  d.ambientAutoWeather = enabled;
+                  if (enabled) {
+                    d.ambientTrack = nextTrack;
+                    d.ambientEnabled = true;
+                  }
+                });
+              }}
+              onChangeAtmosphere={(mode) => {
+                mutate((d) => {
+                  d.atmosphereMode = mode;
+                });
+              }}
             />
           )}
         </main>
       </div>
 
-      {/* Mobile Minimalist Floating Dock Navigation (3 clean Apple-style items) */}
+      {/* Mobile Minimalist Floating Dock Navigation (4 clean Apple-style items) */}
       <nav className="fixed bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] left-3 right-3 z-30 mx-auto max-w-md rounded-full border border-white/[0.08] bg-[#18181b]/92 px-2 py-1.5 shadow-2xl backdrop-blur-xl lg:hidden">
-        <div className="grid grid-cols-3 items-center gap-1">
+        <div className="grid grid-cols-4 items-center gap-1">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -1719,7 +1910,9 @@ export default function App() {
                 }`}
               >
                 <Icon className="h-[18px] w-[18px]" strokeWidth={1.6} />
-                <span className="text-[10px] font-semibold leading-none">{item.label}</span>
+                <span className="text-[10px] font-semibold leading-none whitespace-nowrap">
+                  {item.label}
+                </span>
               </button>
             );
           })}
@@ -1818,6 +2011,13 @@ export default function App() {
           }
         }}
         onOpenRankDetail={() => setModal({ type: 'rank-detail' })}
+        onOpenCutscene={(arcId, stageId, mode = 'stage') => {
+          const seenId = mode === 'victory' ? `victory:${arcId}` : stageId || '';
+          if (seenId) {
+            mutate((d) => markCutsceneSeen(d, seenId));
+          }
+          setModal({ type: 'story-cutscene', arcId, stageId, mode });
+        }}
         onConfirmResetGame={() => {
           localStorage.removeItem(STORE_KEY);
           setSave(null);

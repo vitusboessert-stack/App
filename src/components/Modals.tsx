@@ -8,12 +8,15 @@ import {
   CLASSES,
   DOMAIN_META,
   getPetRarityStyle,
+  HOME_TROPHIES,
   ITEMS,
   LIFE_DOMAINS,
   PALETTES,
   PETS,
   PRIORITY_CONFIG,
   RANKS,
+  WORLD_MAPS,
+  WORLD_REGIONS,
   type AvatarConfig,
   type ClassName,
   type EquipSlot,
@@ -26,16 +29,19 @@ import {
   type TaskPriority,
   type TimeOfDay,
   type TodoItem,
+  type WorldMapId,
 } from '../types/arcana';
 import {
   formatPetPerkTags,
   getActivePet,
-  getBossForWins,
+  getBossMechanicInfo,
+  getCurrentBossDef,
   getPetPerkEffects,
   getRankBonuses,
   getRankProgress,
   getRankSlipPenalty,
   getSkillTreeBonuses,
+  getStoryArcDef,
   inferDomain,
   isGearAllowedForClass,
   isHabitDue,
@@ -43,7 +49,7 @@ import {
   type DayResolutionSummary,
 } from '../engine/game';
 import { getDomainLabel, getT, getTimeOfDayLabel } from '../i18n/translations';
-import { AvatarAttributeIcon, BossSprite, GearIcon, HeroAvatar, PetSprite } from './PixelSprite';
+import { AvatarAttributeIcon, BossSprite, GearIcon, HeroAvatar, MerlinAvatar, PetSprite } from './PixelSprite';
 import { RankEmblem } from './RankBadgeArt';
 
 export type ActiveModal =
@@ -59,6 +65,7 @@ export type ActiveModal =
   | { type: 'resolution-summary'; summary: DayResolutionSummary }
   | { type: 'rank-detail' }
   | { type: 'rank-up'; rankIndex: number }
+  | { type: 'story-cutscene'; arcId: WorldMapId; stageId?: string; mode: 'stage' | 'victory' }
   | { type: 'confirm-reset' }
   | null;
 
@@ -99,6 +106,7 @@ interface ModalsProps {
   onConfirmResolveDay: () => void;
   onConfirmResetGame: () => void;
   onOpenRankDetail?: () => void;
+  onOpenCutscene?: (arcId: WorldMapId, stageId?: string, mode?: 'stage' | 'victory') => void;
 }
 
 const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -108,7 +116,7 @@ export function Modals(props: ModalsProps) {
   if (!modal) return null;
   const lang = save.language || 'en';
   const t = getT(lang);
-  const isRankView = modal.type === 'rank-detail' || modal.type === 'rank-up';
+  const isRankView = modal.type === 'rank-detail' || modal.type === 'rank-up' || modal.type === 'story-cutscene';
 
   return (
     <div
@@ -208,6 +216,7 @@ export function Modals(props: ModalsProps) {
             summary={modal.summary}
             onClose={onClose}
             onOpenRankDetail={props.onOpenRankDetail}
+            onOpenCutscene={props.onOpenCutscene}
           />
         )}
 
@@ -221,6 +230,16 @@ export function Modals(props: ModalsProps) {
             rankIndex={modal.rankIndex}
             onClose={onClose}
             onViewRank={props.onOpenRankDetail}
+          />
+        )}
+
+        {modal.type === 'story-cutscene' && (
+          <MerlinCutsceneModal
+            save={save}
+            arcId={modal.arcId}
+            stageId={modal.stageId}
+            mode={modal.mode}
+            onClose={onClose}
           />
         )}
 
@@ -1124,6 +1143,9 @@ function ResolvePreviewModal({
   const totalBlock = save.protection + petPerk.rolloverBlock + skillB.rolloverBlock + rankB.rolloverBlock;
   const incomingDmg = doubleMisses.length > 0 ? Math.max(0, doubleMisses.length * skillB.slipPenalty - totalBlock) : 0;
   const rankXpPenalty = doubleMisses.length > 0 ? doubleMisses.length * getRankSlipPenalty(save) : 0;
+  const activeBoss = getCurrentBossDef(save);
+  const mechInfo = getBossMechanicInfo(activeBoss.mechanic, activeBoss.mechanicDomain, lang);
+  const cleanOathBonus = activeBoss.mechanic === 'clean-oath' ? cleanBad.length * 14 : 0;
 
   return (
     <div>
@@ -1136,8 +1158,23 @@ function ResolvePreviewModal({
 
       <div className="mt-4 space-y-2.5 rounded-xl border border-white/[0.07] bg-[#111114] p-4 text-sm">
         <div className="flex justify-between">
+          <span className="text-[#8e8e93]">{lang === 'de' ? 'Aktiver Boss' : 'Target Boss'}</span>
+          <span className="font-semibold text-[#f5f5f7]">{activeBoss.name}</span>
+        </div>
+        {activeBoss.mechanic !== 'none' && (
+          <div className="flex justify-between gap-2 text-xs">
+            <span className="text-[#8e8e93]">{lang === 'de' ? 'Boss-Mechanik' : 'Boss Mechanic'}</span>
+            <span className="font-semibold" style={{ color: mechInfo.accent }}>
+              {mechInfo.title} · {mechInfo.shortHint}
+            </span>
+          </div>
+        )}
+        <div className="flex justify-between">
           <span className="text-[#8e8e93]">{lang === 'de' ? 'Boss-Schaden bereit' : 'Queued Boss Damage'}</span>
-          <span className="font-mono-num font-semibold text-[#e8b84b]">{save.damageQueued} DMG</span>
+          <span className="font-mono-num font-semibold text-[#e8b84b]">
+            {save.damageQueued + cleanOathBonus} DMG
+            {cleanOathBonus > 0 ? ` (+${cleanOathBonus} Oath)` : ''}
+          </span>
         </div>
         <div className="flex justify-between">
           <span className="text-[#8e8e93]">{lang === 'de' ? 'Standhaft geblieben' : 'Resisted Bad Habits'} ({cleanBad.length})</span>
@@ -1190,11 +1227,13 @@ function ResolutionSummaryModal({
   summary,
   onClose,
   onOpenRankDetail,
+  onOpenCutscene,
 }: {
   lang: 'en' | 'de';
   summary: DayResolutionSummary;
   onClose: () => void;
   onOpenRankDetail?: () => void;
+  onOpenCutscene?: (arcId: WorldMapId, stageId?: string, mode?: 'stage' | 'victory') => void;
 }) {
   const t = getT(lang);
   const [animatedHp, setAnimatedHp] = useState(summary.bossHpBefore);
@@ -1209,6 +1248,7 @@ function ResolutionSummaryModal({
 
   const bossMax = Math.max(1, summary.bossMaxHpBefore);
   const hpPct = Math.max(0, Math.min(100, (100 * animatedHp) / bossMax));
+  const trophyDef = summary.storyTrophyUnlocked ? HOME_TROPHIES[summary.storyTrophyUnlocked] : null;
 
   return (
     <div>
@@ -1220,7 +1260,7 @@ function ResolutionSummaryModal({
               <div className="relative grid h-24 w-28 shrink-0 place-items-center">
                 <BossSprite
                   wins={summary.bossRotationBefore}
-                  art={getBossForWins(summary.bossRotationBefore).art}
+                  art={summary.bossArtBefore}
                   className={`h-full w-full ${summary.damageDealt > 0 ? 'animate-boss-hit' : ''}`}
                 />
                 {summary.damageDealt > 0 && (
@@ -1284,6 +1324,40 @@ function ResolutionSummaryModal({
                 : 'Earned +65 XP, +55 Gold, and +1 Pet Egg.'}
             </p>
           </div>
+        )}
+
+        {trophyDef && (
+          <div className="rounded-xl border border-[#c084fc]/40 bg-[#1e172a] p-4 text-[#f3e8ff]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#d8b4fe]">
+              {lang === 'de' ? 'Kampagnen-Trophäe für dein Zuhause!' : 'Campaign Trophy Unlocked for Home!'}
+            </p>
+            <p className="mt-1 text-sm font-semibold text-white">
+              {lang === 'de' ? trophyDef.nameDe || trophyDef.name : trophyDef.name}
+            </p>
+            <p className="mt-0.5 text-xs text-[#d4c5eb]">
+              {lang === 'de' ? trophyDef.descDe || trophyDef.desc : trophyDef.desc}
+            </p>
+          </div>
+        )}
+
+        {summary.storyCutsceneId && summary.storyCutsceneArcId && onOpenCutscene && (
+          <button
+            type="button"
+            onClick={() => {
+              const cid = summary.storyCutsceneId!;
+              const arcId = summary.storyCutsceneArcId!;
+              if (cid.startsWith('victory:')) {
+                onOpenCutscene(arcId, undefined, 'victory');
+              } else {
+                onOpenCutscene(arcId, cid, 'stage');
+              }
+            }}
+            className="min-h-[42px] w-full rounded-xl border border-[#eab949]/40 bg-[#211b10] px-4 py-2 text-xs font-bold text-[#fde68a] transition hover:bg-[#2b2314]"
+          >
+            {lang === 'de'
+              ? '✨ Merlins nächste Story-Zwischensequenz öffnen'
+              : '✨ View Merlin’s Next Story Chapter Cutscene'}
+          </button>
         )}
 
         {(summary.bossHealedAmount > 0 || summary.bossFortifiedAmount > 0) && (
@@ -1804,6 +1878,156 @@ function RankUpModal({
           {lang === 'de' ? 'Weiter' : 'Continue'}
         </button>
       </div>
+    </div>
+  );
+}
+
+function MerlinCutsceneModal({
+  save,
+  arcId,
+  stageId,
+  mode,
+  onClose,
+}: {
+  save: HeroSave;
+  arcId: WorldMapId;
+  stageId?: string;
+  mode: 'stage' | 'victory';
+  onClose: () => void;
+}) {
+  const lang = save.language || 'en';
+  const de = lang === 'de';
+  const arc = getStoryArcDef(arcId);
+  const mapDef = WORLD_MAPS.find((m) => m.id === arc.id) || WORLD_MAPS[0];
+  const stageIdx = stageId
+    ? Math.max(0, arc.stages.findIndex((st) => st.id === stageId))
+    : Math.min(arc.stages.length - 1, save.storyArc?.stageByArc?.[arc.id] ?? 0);
+  const stage = arc.stages[stageIdx] || arc.stages[0];
+  const region = WORLD_REGIONS.find((r) => r.id === stage.regionId);
+  const trophy = HOME_TROPHIES[arc.rewardTrophyId];
+
+  if (mode === 'victory') {
+    return (
+      <div className="space-y-5 text-center">
+        <p className="text-[11px] font-bold tracking-[0.26em] text-[#eab949] uppercase">
+          {de ? `Kapitel ${arc.chapterNumeral} Abgeschlossen` : `Chapter ${arc.chapterNumeral} Complete`}
+        </p>
+
+        <div className="mx-auto grid h-24 w-20 place-items-center rounded-2xl border border-[#eab949]/35 bg-[#15131c] p-2">
+          <MerlinAvatar speaking includeBackground={false} classNameWrapper="h-20 w-16" />
+        </div>
+
+        <div>
+          <h2 className="text-2xl font-bold tracking-[-0.02em] text-[#f5f5f7]">
+            {de ? arc.victoryTitleDe : arc.victoryTitleEn}
+          </h2>
+          <p className="mt-1 text-xs font-semibold" style={{ color: mapDef.accent }}>
+            {de ? mapDef.nameDe : mapDef.name}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-white/[0.08] bg-[#121218] p-4 text-left">
+          <p className="mb-1 text-[11px] font-bold uppercase tracking-wider text-[#eab949]">Merlin</p>
+          <p className="text-sm leading-relaxed text-[#e4e4ec]">
+            {de ? arc.victoryMerlinDe : arc.victoryMerlinEn}
+          </p>
+        </div>
+
+        {trophy && (
+          <div className="rounded-2xl border border-[#eab949]/40 bg-[#1c170e] p-4 text-left">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#eab949]">
+              {de ? 'Zuhause-Trophäe & Kapitel-Belohnung' : 'Home Trophy & Chapter Rewards'}
+            </p>
+            <p className="mt-1 text-sm font-bold text-white">
+              {de ? trophy.nameDe || trophy.name : trophy.name}
+            </p>
+            <p className="mt-0.5 text-xs text-[#d4c5eb]">
+              {de ? trophy.descDe || trophy.desc : trophy.desc}
+            </p>
+            <p className="font-mono-num mt-2 text-xs font-semibold text-[#5ce09e]">
+              +{arc.rewardXp} XP · +{arc.rewardGold} Gold · +{arc.rewardEggs} {de ? 'Pet-Ei' : 'Pet Egg'}
+            </p>
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-h-[44px] w-full rounded-full bg-[#f5f5f7] px-5 py-2.5 text-sm font-semibold text-[#111113] hover:bg-white"
+        >
+          {de ? 'Abenteuer fortsetzen' : 'Continue Adventure'}
+        </button>
+      </div>
+    );
+  }
+
+  const mech = getBossMechanicInfo(stage.mechanic, stage.mechanicDomain, lang);
+
+  return (
+    <div className="space-y-5">
+      <div className="text-center">
+        <p className="text-[11px] font-bold tracking-[0.24em] uppercase" style={{ color: mapDef.accent }}>
+          {de ? `Kapitel ${arc.chapterNumeral} · Etappe ${stageIdx + 1} / ${arc.stages.length}` : `Chapter ${arc.chapterNumeral} · Stage ${stageIdx + 1} / ${arc.stages.length}`}
+        </p>
+        <h2 className="mt-1 text-xl font-bold tracking-[-0.02em] text-[#f5f5f7]">
+          {de ? stage.cutsceneTitleDe : stage.cutsceneTitleEn}
+        </h2>
+        {region && (
+          <p className="mt-0.5 text-xs text-[#8e8e93]">
+            {de ? `Schauplatz: ${region.name}` : `Region: ${region.name}`}
+          </p>
+        )}
+      </div>
+
+      {/* Dramatic Boss Showcase */}
+      <div
+        className="relative flex flex-col items-center rounded-2xl border border-white/[0.08] p-4"
+        style={{
+          background: `radial-gradient(circle at 50% 42%, ${stage.color}22 0%, #0d0d12 72%)`,
+        }}
+      >
+        <div className="h-32 w-40">
+          <BossSprite wins={stageIdx} art={stage.art} className="h-full w-full" />
+        </div>
+        <p className="mt-2 text-sm font-extrabold tracking-wide text-[#f5f5f7]">{stage.bossName}</p>
+        <p className="text-xs text-[#9c9cb0]">
+          {de ? stage.bossSubtitleDe : stage.bossSubtitleEn} · <span className="font-mono-num font-semibold text-[#f5f5f7]">{stage.hp} HP</span>
+        </p>
+      </div>
+
+      {/* Merlin Story Dialogue */}
+      <div className="flex items-start gap-3.5 rounded-2xl border border-white/[0.08] bg-[#121218] p-4">
+        <div className="grid h-16 w-12 shrink-0 place-items-center rounded-xl border border-white/[0.08] bg-[#0a0a0f] p-1">
+          <MerlinAvatar speaking includeBackground={false} classNameWrapper="h-14 w-10" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#eab949]">Merlin</p>
+          <p className="mt-1 text-xs leading-relaxed text-[#e4e4ec]">
+            {de ? stage.merlinTextDe : stage.merlinTextEn}
+          </p>
+        </div>
+      </div>
+
+      {/* Boss Special Mechanic Callout */}
+      <div className="rounded-2xl border border-white/[0.08] bg-[#121218] p-3.5">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="font-bold uppercase tracking-wider text-[#8e8e93]">
+            {de ? 'Spezial-Mechanik' : 'Special Mechanic'}
+          </span>
+          <span className="font-bold" style={{ color: mech.accent }}>
+            {mech.title} · {mech.shortHint}
+          </span>
+        </div>
+        <p className="mt-1 text-xs leading-relaxed text-[#a1a1aa]">{mech.detail}</p>
+      </div>
+
+      <button
+        type="button"
+        onClick={onClose}
+        className="min-h-[44px] w-full rounded-full bg-[#f5f5f7] px-5 py-2.5 text-sm font-semibold text-[#111113] hover:bg-white"
+      >
+        {de ? 'In die Schlacht ziehen' : 'Enter Campaign Battle'}
+      </button>
     </div>
   );
 }

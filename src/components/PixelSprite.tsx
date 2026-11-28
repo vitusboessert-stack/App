@@ -24,6 +24,7 @@ import {
   buildPetEggSprite,
   buildPetSprite,
   buildSkillBadge,
+  getBossGlowColor,
   type AchievementBadgeId,
   type BossArtKind,
   type ChallengeBadgeId,
@@ -55,7 +56,6 @@ export function HeroAvatar({
   showGear = true,
   includeBackground = true,
   activePet = null,
-  animatePet = false,
   classNameWrapper = '',
 }: HeroAvatarProps) {
   const layers = useMemo(
@@ -94,6 +94,7 @@ export function HeroAvatar({
         className="pixel-svg h-full w-full"
         viewBox="0 0 48 64"
         preserveAspectRatio="xMidYMid slice"
+        shapeRendering="crispEdges"
         aria-hidden="true"
       >
         {layers.bgRects && <g dangerouslySetInnerHTML={{ __html: layers.bgRects }} />}
@@ -146,17 +147,27 @@ export function BossSprite({
   wins,
   art,
   className = '',
+  glow = true,
 }: {
   wins: number;
   art?: BossArtKind;
   className?: string;
+  glow?: boolean;
 }) {
   const sprite = useMemo(() => buildBossSprite(wins, art), [wins, art]);
+  const auraHex = getBossGlowColor(art);
 
   return (
     <svg
       className={`pixel-svg ${className}`}
       viewBox={`0 0 ${sprite.width} ${sprite.height}`}
+      style={
+        glow
+          ? {
+              filter: `drop-shadow(0 0 10px ${auraHex}55) drop-shadow(0 4px 10px rgba(0,0,0,0.75))`,
+            }
+          : undefined
+      }
       aria-hidden="true"
     >
       <g dangerouslySetInnerHTML={{ __html: sprite.rects }} />

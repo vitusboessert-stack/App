@@ -192,6 +192,145 @@
   animation: rankFloat 3.6s ease-in-out infinite;
 }
 
+@keyframes weatherRainFallA {
+  0% {
+    opacity: 0;
+    transform: translate(8px, -16px);
+  }
+  18% {
+    opacity: 0.9;
+  }
+  82% {
+    opacity: 0.78;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-10px, 28px);
+  }
+}
+
+@keyframes weatherRainFallB {
+  0% {
+    opacity: 0;
+    transform: translate(6px, -20px);
+  }
+  20% {
+    opacity: 0.8;
+  }
+  80% {
+    opacity: 0.68;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-12px, 24px);
+  }
+}
+
+@keyframes stormLightningFlash {
+  0%, 68%, 74%, 77%, 100% {
+    opacity: 0;
+  }
+  69%, 75% {
+    opacity: 0.95;
+  }
+  72% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes stormSkyFlash {
+  0%, 68%, 74%, 77%, 100% {
+    opacity: 0;
+  }
+  69%, 75% {
+    opacity: 0.22;
+  }
+}
+
+@keyframes weatherSnowDrift {
+  0% {
+    opacity: 0;
+    transform: translate(-2px, -10px);
+  }
+  20% {
+    opacity: 0.95;
+  }
+  80% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(4px, 18px);
+  }
+}
+
+@keyframes dungeonStepBob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes chestShake {
+  0%, 100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  20% {
+    transform: translate(-2px, -1px) rotate(-3deg);
+  }
+  40% {
+    transform: translate(2px, -2px) rotate(3deg);
+  }
+  60% {
+    transform: translate(-2px, 0px) rotate(-2deg);
+  }
+  80% {
+    transform: translate(2px, -1px) rotate(2deg);
+  }
+}
+
+.animate-weather-rain {
+  animation: weatherRainFallA 0.58s linear infinite;
+}
+
+.animate-weather-rain-slow {
+  animation: weatherRainFallB 0.74s linear infinite;
+  animation-delay: -0.32s;
+}
+
+.animate-storm-lightning {
+  animation: stormLightningFlash 4.6s ease-out infinite;
+}
+
+.animate-storm-sky {
+  animation: stormSkyFlash 4.6s ease-out infinite;
+}
+
+.animate-weather-snow {
+  animation: weatherSnowDrift 2.6s linear infinite;
+}
+
+.animate-dungeon-bob {
+  animation: dungeonStepBob 0.55s steps(2, end) infinite;
+}
+
+.animate-chest-shake {
+  animation: chestShake 0.45s steps(2, end) infinite;
+}
+
+.pixel-panel-bg {
+  background-color: #131520;
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, 0.03) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255, 255, 255, 0.03) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.03) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.03) 75%);
+  background-size: 8px 8px;
+  background-position: 0 0, 0 4px, 4px -4px, -4px 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-check-pop,
   .animate-splash-hero,
@@ -199,7 +338,14 @@
   .animate-boss-hit,
   .animate-slash-sweep,
   .animate-damage-float,
-  .animate-rank-float {
+  .animate-rank-float,
+  .animate-weather-rain,
+  .animate-weather-rain-slow,
+  .animate-storm-lightning,
+  .animate-storm-sky,
+  .animate-weather-snow,
+  .animate-dungeon-bob,
+  .animate-chest-shake {
     animation: none !important;
   }
 }

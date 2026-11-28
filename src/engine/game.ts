@@ -21,14 +21,19 @@ import {
   QUEST_SHOP,
   RANKS,
   SKILL_TREE_NODES,
+  STORY_ARCS,
   STORE_KEY,
   WEEKLY_BOSSES,
   WEEKLY_CHALLENGE_POOL,
   WORLD_MAPS,
   WORLD_REGIONS,
+  type AmbientSoundscapeId,
   type RankDef,
   type AvatarConfig,
   type AppLanguage,
+  type AtmosphereOverride,
+  type BossArtKind,
+  type BossMechanicKind,
   type ClassName,
   type DailyChallengeEntry,
   type DailyChallengesState,
@@ -48,6 +53,9 @@ import {
   type PetSpriteId,
   type SkillTreeState,
   type StatBlock,
+  type StoryArcDef,
+  type StoryArcStageDef,
+  type StoryArcState,
   type TaskPriority,
   type TimeOfDay,
   type TodoItem,
@@ -230,6 +238,157 @@ export function getClassUsableWeapons(cls: ClassName): GearItem[] {
   return ITEMS.filter((item) => item.slot === 'Weapon' && isGearAllowedForClass(item, cls));
 }
 
+export function defaultStoryArcState(): StoryArcState {
+  return {
+    activeArcId: 'map-1',
+    stageByArc: { 'map-1': 0, 'map-2': 0, 'map-3': 0 },
+    completedArcs: [],
+    seenCutscenes: [],
+  };
+}
+
+export function getStoryArcDef(arcId: WorldMapId): StoryArcDef {
+  return STORY_ARCS.find((a) => a.id === arcId) || STORY_ARCS[0];
+}
+
+export function getActiveStoryArc(s: HeroSave): {
+  arc: StoryArcDef;
+  stageIndex: number;
+  stage: StoryArcStageDef | null;
+  completed: boolean;
+} {
+  const sa = s.storyArc;
+  const arcId: WorldMapId =
+    sa?.activeArcId === 'map-2' || sa?.activeArcId === 'map-3' ? sa.activeArcId : 'map-1';
+  const arc = getStoryArcDef(arcId);
+  const rawIdx = sa?.stageByArc?.[arc.id] ?? 0;
+  const stageIndex = Math.max(0, Math.min(arc.stages.length, rawIdx));
+  const completed = Boolean(sa?.completedArcs?.includes(arc.id)) || stageIndex >= arc.stages.length;
+  const stage = !completed && stageIndex < arc.stages.length ? arc.stages[stageIndex] : null;
+  return { arc, stageIndex, stage, completed };
+}
+
+export function selectStoryArc(
+  s: HeroSave,
+  mapId: WorldMapId
+): { ok: boolean; shouldShowCutscene: boolean; cutsceneId: string; msg: string } {
+  if (!isMapUnlocked(s, mapId)) {
+    const mapDef = WORLD_MAPS.find((m) => m.id === mapId);
+    return {
+      ok: false,
+      shouldShowCutscene: false,
+      cutsceneId: '',
+      msg: mapDef
+        ? `Unlock ${mapDef.name} first (Lv. ${mapDef.unlockReqLevel})`
+        : 'Map campaign locked',
+    };
+  }
+  if (!s.storyArc) {
+    s.storyArc = defaultStoryArcState();
+  }
+  const prevArcId = s.storyArc.activeArcId;
+  s.storyArc.activeArcId = mapId;
+  if (prevArcId !== mapId) {
+    s.bossBonusMaxHp = 0;
+    s.bossEnrageCount = 0;
+    s.bossHealedTotal = 0;
+    s.bossHp = getCurrentBossMaxHp(s);
+  }
+  const active = getActiveStoryArc(s);
+  const cutsceneId = active.stage ? active.stage.id : `victory:${active.arc.id}`;
+  const seen = s.storyArc.seenCutscenes || [];
+  return {
+    ok: true,
+    shouldShowCutscene: !seen.includes(cutsceneId),
+    cutsceneId,
+    msg: `Campaign Chapter ${active.arc.chapterNumeral} active`,
+  };
+}
+
+export function markCutsceneSeen(s: HeroSave, cutsceneId: string): void {
+  if (!cutsceneId) return;
+  if (!s.storyArc) s.storyArc = defaultStoryArcState();
+  if (!Array.isArray(s.storyArc.seenCutscenes)) s.storyArc.seenCutscenes = [];
+  if (!s.storyArc.seenCutscenes.includes(cutsceneId)) {
+    s.storyArc.seenCutscenes.push(cutsceneId);
+  }
+}
+
+export function getBossMechanicInfo(
+  mechanic: BossMechanicKind,
+  domain: LifeDomain | undefined,
+  lang: AppLanguage = 'en'
+): { title: string; shortHint: string; detail: string; accent: string } {
+  const de = lang === 'de';
+  if (mechanic === 'focus-ward') {
+    return {
+      title: de ? 'Fokus-Bann' : 'Focus Ward',
+      shortHint: de ? '2,2× Fokus-Schaden' : '2.2× Focus DMG',
+      detail: de
+        ? 'Fokus-Sitzungen (Timer) durchbrechen die Barriere mit 2,2× Schaden. Normale Quests verursachen 75% Schaden.'
+        : 'Deep Focus Sessions shatter this barrier for 2.2× DMG. Standard quests deal 75% DMG.',
+      accent: '#60a5fa',
+    };
+  }
+  if (mechanic === 'priority-a-armor') {
+    return {
+      title: de ? 'Vorhut-Panzer' : 'Vanguard Armor',
+      shortHint: de ? '2× Priorität-A Schaden' : '2× Priority-A DMG',
+      detail: de
+        ? 'Nur Priorität-A-Quests sprengen die Rüstung mit 2× Schaden. Niedrigere Prioritäten treffen zu 75%.'
+        : 'Priority-A habits & to-dos pierce this heavy armor for 2× DMG. Lower priorities deal 75%.',
+      accent: '#fb923c',
+    };
+  }
+  if (mechanic === 'domain-resonance') {
+    const domLabel = domain || 'Strength';
+    const domDe =
+      domLabel === 'Knowledge'
+        ? 'Wissen'
+        : domLabel === 'Strength'
+          ? 'Stärke'
+          : domLabel === 'Discipline'
+            ? 'Disziplin'
+            : 'Achtsamkeit';
+    return {
+      title: de ? `${domDe}-Resonanz` : `${domLabel} Resonance`,
+      shortHint: de ? `2× ${domDe}-Schaden` : `2× ${domLabel} DMG`,
+      detail: de
+        ? `Quests aus dem Bereich ${domDe} treffen die Schwachstelle mit 2× Schaden!`
+        : `Quests in the ${domLabel} domain resonate with this boss’s core for 2× DMG!`,
+      accent: '#f87171',
+    };
+  }
+  if (mechanic === 'clean-oath') {
+    return {
+      title: de ? 'Läuterungsschwur' : 'Purification Oath',
+      shortHint: de ? '+14 DMG / saubere Gewohnheit' : '+14 DMG / Resisted Slip',
+      detail: de
+        ? 'Jede schlechte Gewohnheit, der du heute widerstehst, entfesselt am Tagesende +14 Bonus-Boss-Schaden.'
+        : 'Every bad habit you resist unleashes +14 bonus purification DMG upon End Day.',
+      accent: '#38bdf8',
+    };
+  }
+  if (mechanic === 'routine-sync') {
+    return {
+      title: de ? 'Chrono-Kombo' : 'Routine Chrono-Sync',
+      shortHint: de ? '2,2× durch Routine-Kombos' : '2.2× Routine Combo DMG',
+      detail: de
+        ? 'Schließe Morgen-, Tages- oder Abend-Routinen komplett ab, um 2,2× Kombo-Schaden zu landen!'
+        : 'Complete Morning, Day, or Evening habit routines to land 2.2× temporal surge damage!',
+      accent: '#c084fc',
+    };
+  }
+  return {
+    title: de ? 'Freie Jagd' : 'Open Assault',
+    shortHint: de ? 'Alle Angriffe 100%' : 'Standard Defenses',
+    detail: de
+      ? 'Alle Gewohnheiten, To-Dos und Fokus-Sitzungen treffen diesen Endlos-Boss mit voller Kraft.'
+      : 'All habits, to-dos, and Focus Sessions deal full damage to this endless encounter.',
+    accent: '#9c9cb0',
+  };
+}
+
 export function getBossForWins(indexOrWins: number) {
   return BOSSES[Math.abs(indexOrWins) % BOSSES.length];
 }
@@ -239,12 +398,109 @@ export function getBossMaxHp(wins: number, indexOverride?: number, bonusMaxHp = 
   return boss.hp + Math.floor(wins / 3) * 35 + Math.max(0, bonusMaxHp);
 }
 
-export function getCurrentBossDef(s: HeroSave) {
-  return getBossForWins(s.bossRotationIndex ?? s.bossWins ?? 0);
+export interface ActiveBossProfile {
+  name: string;
+  subtitle: string;
+  subtitleDe?: string;
+  hp: number;
+  color: string;
+  art: BossArtKind;
+  mechanic: BossMechanicKind;
+  mechanicDomain?: LifeDomain;
+  regionId?: string;
+  arcId?: WorldMapId;
+  arcChapter?: string;
+  stageIndex?: number;
+  totalStages?: number;
+}
+
+export function getCurrentBossDef(s: HeroSave): ActiveBossProfile {
+  const activeArc = getActiveStoryArc(s);
+  if (activeArc.stage) {
+    return {
+      name: activeArc.stage.bossName,
+      subtitle: activeArc.stage.bossSubtitleEn,
+      subtitleDe: activeArc.stage.bossSubtitleDe,
+      hp: activeArc.stage.hp,
+      color: activeArc.stage.color,
+      art: activeArc.stage.art,
+      mechanic: activeArc.stage.mechanic,
+      mechanicDomain: activeArc.stage.mechanicDomain,
+      regionId: activeArc.stage.regionId,
+      arcId: activeArc.arc.id,
+      arcChapter: activeArc.arc.chapterNumeral,
+      stageIndex: activeArc.stageIndex,
+      totalStages: activeArc.arc.stages.length,
+    };
+  }
+  const endless = getBossForWins(s.bossRotationIndex ?? s.bossWins ?? 0);
+  return {
+    name: endless.name,
+    subtitle: endless.subtitle,
+    hp: endless.hp,
+    color: endless.color,
+    art: endless.art,
+    mechanic: 'none',
+  };
 }
 
 export function getCurrentBossMaxHp(s: HeroSave): number {
+  const activeArc = getActiveStoryArc(s);
+  if (activeArc.stage) {
+    return activeArc.stage.hp + Math.max(0, s.bossBonusMaxHp || 0);
+  }
   return getBossMaxHp(s.bossWins || 0, s.bossRotationIndex ?? s.bossWins ?? 0, s.bossBonusMaxHp || 0);
+}
+
+export function applyBossMechanicMultiplier(
+  s: HeroSave,
+  baseDmg: number,
+  ctx: {
+    source: 'habit' | 'todo' | 'focus' | 'skill';
+    priority?: TaskPriority;
+    domain?: LifeDomain;
+    isRoutineCombo?: boolean;
+  }
+): { dmg: number; impact: 'weakness' | 'resisted' | 'normal' } {
+  const boss = getCurrentBossDef(s);
+  const mech = boss.mechanic;
+  if (mech === 'none' || mech === 'clean-oath') {
+    return { dmg: baseDmg, impact: 'normal' };
+  }
+  if (mech === 'focus-ward') {
+    if (ctx.source === 'focus') {
+      return { dmg: Math.max(4, Math.round(baseDmg * 2.2)), impact: 'weakness' };
+    }
+    if (ctx.source === 'skill' || ctx.priority === 'A') {
+      return { dmg: baseDmg, impact: 'normal' };
+    }
+    return { dmg: Math.max(2, Math.round(baseDmg * 0.75)), impact: 'resisted' };
+  }
+  if (mech === 'priority-a-armor') {
+    if (ctx.priority === 'A') {
+      return { dmg: Math.max(4, Math.round(baseDmg * 2.0)), impact: 'weakness' };
+    }
+    if (ctx.source === 'focus' || ctx.source === 'skill') {
+      return { dmg: baseDmg, impact: 'normal' };
+    }
+    return { dmg: Math.max(2, Math.round(baseDmg * 0.75)), impact: 'resisted' };
+  }
+  if (mech === 'domain-resonance') {
+    if (ctx.domain && boss.mechanicDomain && ctx.domain === boss.mechanicDomain) {
+      return { dmg: Math.max(4, Math.round(baseDmg * 2.0)), impact: 'weakness' };
+    }
+    if (ctx.source === 'focus' || ctx.source === 'skill') {
+      return { dmg: baseDmg, impact: 'normal' };
+    }
+    return { dmg: Math.max(2, Math.round(baseDmg * 0.8)), impact: 'resisted' };
+  }
+  if (mech === 'routine-sync') {
+    if (ctx.isRoutineCombo) {
+      return { dmg: Math.max(4, Math.round(baseDmg * 2.2)), impact: 'weakness' };
+    }
+    return { dmg: baseDmg, impact: 'normal' };
+  }
+  return { dmg: baseDmg, impact: 'normal' };
 }
 
 export function getBossRemainingDays(dateStr = today()): number {
@@ -415,7 +671,7 @@ export function defaultSave(
     damageQueued: 0,
     protection: 0,
     bossWins: 0,
-    bossHp: BOSSES[0].hp,
+    bossHp: STORY_ARCS[0].stages[0].hp,
     combatLog: [],
     eggs: 1,
     petFood: 3,
@@ -468,6 +724,12 @@ export function defaultSave(
     todoResetMode: 'clear-done',
     rankXp: 0,
     highestRankIndex: 0,
+    storyArc: defaultStoryArcState(),
+    ambientEnabled: false,
+    ambientTrack: 'guild-hall',
+    ambientVolume: 0.45,
+    ambientAutoWeather: false,
+    atmosphereMode: 'auto',
   };
 }
 
@@ -657,6 +919,46 @@ export function hydrate(raw: Partial<HeroSave> & Record<string, unknown>): HeroS
         ? Math.max(0, Math.round(raw.rankXp))
         : getTotalXpForLevel(Number(raw.level) || 1, Number(raw.xp) || 0),
     highestRankIndex: 0,
+    storyArc: {
+      activeArcId:
+        raw.storyArc?.activeArcId === 'map-2' || raw.storyArc?.activeArcId === 'map-3'
+          ? raw.storyArc.activeArcId
+          : 'map-1',
+      stageByArc: {
+        'map-1': typeof raw.storyArc?.stageByArc?.['map-1'] === 'number' ? raw.storyArc.stageByArc['map-1'] : 0,
+        'map-2': typeof raw.storyArc?.stageByArc?.['map-2'] === 'number' ? raw.storyArc.stageByArc['map-2'] : 0,
+        'map-3': typeof raw.storyArc?.stageByArc?.['map-3'] === 'number' ? raw.storyArc.stageByArc['map-3'] : 0,
+      },
+      completedArcs: Array.isArray(raw.storyArc?.completedArcs) ? raw.storyArc.completedArcs : [],
+      seenCutscenes: Array.isArray(raw.storyArc?.seenCutscenes) ? raw.storyArc.seenCutscenes : [],
+    },
+    ambientEnabled: Boolean(raw.ambientEnabled),
+    ambientTrack: (
+      [
+        'guild-hall',
+        'forest-path',
+        'boss-arena',
+        'arcane-study',
+        'dark-castle',
+        'hide-drift',
+        'sunken-temple',
+        'starlight-observatory',
+        'alchemist-cellar',
+        'nordic-fjord',
+      ] as const
+    ).includes(raw.ambientTrack as AmbientSoundscapeId)
+      ? (raw.ambientTrack as AmbientSoundscapeId)
+      : 'guild-hall',
+    ambientVolume:
+      typeof raw.ambientVolume === 'number' && Number.isFinite(raw.ambientVolume)
+        ? Math.max(0, Math.min(1, raw.ambientVolume))
+        : 0.45,
+    ambientAutoWeather: Boolean(raw.ambientAutoWeather),
+    atmosphereMode: (
+      ['auto', 'dawn', 'day', 'dusk', 'night', 'rain', 'storm', 'snow'] as const
+    ).includes(raw.atmosphereMode as AtmosphereOverride)
+      ? (raw.atmosphereMode as AtmosphereOverride)
+      : 'auto',
   };
 
   const initialRankIdx = getRankIndexForXp(merged.rankXp || 0);
@@ -664,6 +966,11 @@ export function hydrate(raw: Partial<HeroSave> & Record<string, unknown>): HeroS
     typeof raw.highestRankIndex === 'number'
       ? Math.max(raw.highestRankIndex, initialRankIdx)
       : initialRankIdx;
+
+  const capHp = getCurrentBossMaxHp(merged);
+  if (!Number.isFinite(merged.bossHp) || merged.bossHp <= 0 || merged.bossHp > capHp) {
+    merged.bossHp = Math.min(capHp, Math.max(1, merged.bossHp || capHp));
+  }
 
   ensureValidClassWeapon(merged);
   syncDailyQuestBoard(merged);
@@ -1480,6 +1787,7 @@ export function completeHabit(
   domainLeveled: boolean;
   affinityHit: boolean;
   routineCombo: 'morning' | 'day' | 'evening' | null;
+  mechanicImpact: 'weakness' | 'resisted' | 'normal';
 } {
   const h = s.habits.find((x) => x.id === id);
   const d = today();
@@ -1493,6 +1801,7 @@ export function completeHabit(
       domainLeveled: false,
       affinityHit: false,
       routineCombo: null,
+      mechanicImpact: 'normal',
     };
   }
   const st = calcStats(s);
@@ -1540,12 +1849,20 @@ export function completeHabit(
     }
   }
 
+  const mechRes = applyBossMechanicMultiplier(s, dmgGain, {
+    source: 'habit',
+    priority,
+    domain,
+    isRoutineCombo: Boolean(routineCombo),
+  });
+  dmgGain = mechRes.dmg;
+
   s.damageQueued += dmgGain;
   s.mp = Math.min(maxMp(s.level), s.mp + 1 + Math.floor(st.int / 8) + petPerk.bonusMp + skillB.bonusMpOnHabit);
   s.habitChecks++;
   ensureDailyRecord(s, d).completedTasks += 1;
 
-  strikeWeeklyBoss(s, dmgGain, isSpecial, h.title);
+  strikeWeeklyBoss(s, dmgGain, isSpecial || mechRes.impact === 'weakness', h.title);
   const domainLeveled = grantDomainXp(s, domain, priority === 'A' ? 15 : priority === 'B' ? 10 : 7);
 
   if (s.guild.name) s.guild.xp += 3;
@@ -1570,6 +1887,7 @@ export function completeHabit(
     domainLeveled,
     affinityHit,
     routineCombo,
+    mechanicImpact: mechRes.impact,
   };
 }
 
@@ -1588,7 +1906,12 @@ export function ensureRaidBossWeek(
 
   const prevBoss = getCurrentBossDef(s);
   const vanished = s.bossHp > 0;
-  s.bossRotationIndex = (s.bossRotationIndex ?? s.bossWins ?? 0) + 1;
+  const activeArc = getActiveStoryArc(s);
+
+  // In Endless mode, rotate weekly bosses. In Story Arc mode, keep the campaign chapter boss until slain!
+  if (!activeArc.stage) {
+    s.bossRotationIndex = (s.bossRotationIndex ?? s.bossWins ?? 0) + 1;
+  }
   s.bossBonusMaxHp = 0;
   s.bossEnrageCount = 0;
   s.bossHealedTotal = 0;
@@ -1597,14 +1920,17 @@ export function ensureRaidBossWeek(
   s.bossWeekKey = wk;
 
   if (vanished) {
+    const text = activeArc.stage
+      ? `${prevBoss.name} recovered to full strength for the new week of Chapter ${activeArc.arc.chapterNumeral}!`
+      : `${prevBoss.name} vanished as the week ended! ${nextBoss.name} takes the field.`;
     s.combatLog.unshift({
       id: uid(),
       day: targetDay,
-      text: `${prevBoss.name} vanished as the week ended! ${nextBoss.name} takes the field.`,
+      text,
       type: 'hurt',
     });
     s.combatLog = s.combatLog.slice(0, 50);
-    addLog(s, `${prevBoss.name} vanished undefeated — new weekly boss: ${nextBoss.name}`);
+    addLog(s, text);
   }
   return { vanished, prevBossName: prevBoss.name, nextBossName: nextBoss.name };
 }
@@ -1760,6 +2086,7 @@ export function completeTodo(
   specialStrike: boolean;
   domainLeveled: boolean;
   affinityHit: boolean;
+  mechanicImpact: 'weakness' | 'resisted' | 'normal';
 } {
   const t = s.todos.find((x) => x.id === id);
   if (!t || t.done) {
@@ -1771,6 +2098,7 @@ export function completeTodo(
       specialStrike: false,
       domainLeveled: false,
       affinityHit: false,
+      mechanicImpact: 'normal',
     };
   }
   const st = calcStats(s);
@@ -1791,9 +2119,15 @@ export function completeTodo(
     petPerk.bonusBossDmg +
     skillB.bonusBossDmg +
     homeB.bonusBossDmg;
-  const dmgGain = Math.round(
+  const scaledDmg = Math.round(
     rawDmg * pCfg.dmgMult * (isSpecial ? skillB.specialAttackMult : 1) * (affinityHit ? 1.35 : 1) * rankB.bossDmgMult
   );
+  const mechRes = applyBossMechanicMultiplier(s, scaledDmg, {
+    source: 'todo',
+    priority,
+    domain,
+  });
+  const dmgGain = mechRes.dmg;
 
   t.done = true;
   s.todoChecks++;
@@ -1803,7 +2137,7 @@ export function completeTodo(
   }
   ensureDailyRecord(s).completedTasks += 1;
 
-  strikeWeeklyBoss(s, dmgGain, isSpecial, t.title);
+  strikeWeeklyBoss(s, dmgGain, isSpecial || mechRes.impact === 'weakness', t.title);
   const domainLeveled = grantDomainXp(s, domain, priority === 'A' ? 18 : priority === 'B' ? 12 : 8);
 
   if (s.guild.name) s.guild.xp += 5;
@@ -1827,6 +2161,7 @@ export function completeTodo(
     specialStrike: isSpecial,
     domainLeveled,
     affinityHit,
+    mechanicImpact: mechRes.impact,
   };
 }
 
@@ -2158,22 +2493,23 @@ export function exploreRegion(
 }
 
 // ============================================================
-// FOCUS MODE / POMODORO (ZERO REWARD ON START OR CANCEL)
+// FOCUS MODE / MINI-DUNGEON RUN (ZERO REWARD ON START OR CANCEL)
 // ============================================================
 export function startFocusSession(
   s: HeroSave,
-  durationMin: 25 | 50 | 90,
+  durationMin: number,
   questRefType: 'habit' | 'todo' | 'free',
   questRefId: string,
   questTitle: string,
   domain: LifeDomain
 ): void {
+  const safeDuration = Math.max(5, Math.min(120, Math.round(durationMin / 5) * 5));
   s.focus.active = {
-    durationMin,
+    durationMin: safeDuration,
     startedAt: Date.now(),
     questRefType,
     questRefId,
-    questTitle: questTitle || 'Deep Focus Session',
+    questTitle: questTitle || 'Dungeon Delve',
     domain,
   };
 }
@@ -2182,28 +2518,87 @@ export function cancelFocusSession(s: HeroSave): void {
   s.focus.active = null;
 }
 
-export function completeFocusSession(
-  s: HeroSave
-): { ok: boolean; xp: number; gold: number; domainXp: number; leveledUp: boolean; questCompleted: boolean } {
+export function completeFocusSession(s: HeroSave): {
+  ok: boolean;
+  xp: number;
+  gold: number;
+  domainXp: number;
+  leveledUp: boolean;
+  questCompleted: boolean;
+  roomsCleared: number;
+  bossDmg: number;
+  mechanicImpact: 'weakness' | 'resisted' | 'normal';
+  bonusTreats: number;
+} {
   const active = s.focus.active;
   if (!active) {
-    return { ok: false, xp: 0, gold: 0, domainXp: 0, leveledUp: false, questCompleted: false };
+    return {
+      ok: false,
+      xp: 0,
+      gold: 0,
+      domainXp: 0,
+      leveledUp: false,
+      questCompleted: false,
+      roomsCleared: 0,
+      bossDmg: 0,
+      mechanicImpact: 'normal',
+      bonusTreats: 0,
+    };
   }
   const elapsedMs = Date.now() - active.startedAt;
   const requiredMs = active.durationMin * 60 * 1000;
   if (elapsedMs < requiredMs - 1500) {
-    return { ok: false, xp: 0, gold: 0, domainXp: 0, leveledUp: false, questCompleted: false };
+    return {
+      ok: false,
+      xp: 0,
+      gold: 0,
+      domainXp: 0,
+      leveledUp: false,
+      questCompleted: false,
+      roomsCleared: 0,
+      bossDmg: 0,
+      mechanicImpact: 'normal',
+      bonusTreats: 0,
+    };
   }
 
   const skillB = getSkillTreeBonuses(s);
   const homeB = getHomeBonuses(s);
   const rankB = getRankBonuses(s);
-  const baseXp = active.durationMin === 90 ? 90 : active.durationMin === 50 ? 45 : 20;
-  const baseGold = active.durationMin === 90 ? 36 : active.durationMin === 50 ? 18 : 8;
-  const domainXp = active.durationMin === 90 ? 65 : active.durationMin === 50 ? 32 : 15;
-  const bossDmg = active.durationMin === 90 ? 35 : active.durationMin === 50 ? 18 : 8;
+  const roomsCleared = Math.max(1, Math.floor(active.durationMin / 5));
 
-  const xpGain = Math.round(baseXp * skillB.focusXpMult * homeB.focusXpMult * rankB.focusXpMult);
+  const baseXp =
+    active.durationMin >= 90
+      ? 90
+      : active.durationMin >= 50
+        ? 45
+        : active.durationMin >= 25
+          ? 20
+          : Math.round(active.durationMin * 0.8);
+  const baseGold =
+    active.durationMin >= 90
+      ? 36
+      : active.durationMin >= 50
+        ? 18
+        : active.durationMin >= 25
+          ? 8
+          : Math.max(4, Math.round(active.durationMin * 0.35));
+  const chestXp = roomsCleared * 3;
+  const chestGold =
+    roomsCleared * 2 + (active.durationMin >= 50 ? 10 : active.durationMin >= 25 ? 4 : 1);
+  const bonusTreats = active.durationMin >= 50 ? 2 : active.durationMin >= 25 ? 1 : 0;
+
+  const domainXp = Math.max(8, Math.round(active.durationMin * 0.65));
+  const rawFocusDmg = Math.max(5, Math.round(active.durationMin * 0.36));
+  const focusMech = applyBossMechanicMultiplier(s, rawFocusDmg, {
+    source: 'focus',
+    domain: active.domain,
+  });
+  const bossDmg = focusMech.dmg;
+
+  const xpGain =
+    Math.round(baseXp * skillB.focusXpMult * homeB.focusXpMult * rankB.focusXpMult) + chestXp;
+  const totalGold = baseGold + chestGold;
   const d = today();
 
   s.focus.active = null;
@@ -2219,9 +2614,18 @@ export function completeFocusSession(
   });
   s.focus.history = s.focus.history.slice(0, 60);
 
+  if (bonusTreats > 0) {
+    s.petFood += bonusTreats;
+  }
+
   ensureDailyRecord(s, d).focusMinutes += active.durationMin;
   s.damageQueued += bossDmg;
-  strikeWeeklyBoss(s, bossDmg, active.durationMin >= 50, `Focus ${active.durationMin}m`);
+  strikeWeeklyBoss(
+    s,
+    bossDmg,
+    active.durationMin >= 50 || focusMech.impact === 'weakness',
+    `Focus Dungeon ${active.durationMin}m (${roomsCleared} Rooms)`
+  );
   grantDomainXp(s, active.domain, domainXp);
 
   if (s.focus.totalMinutes >= 120) {
@@ -2243,10 +2647,21 @@ export function completeFocusSession(
   const leveledUp = earnRewards(
     s,
     xpGain,
-    baseGold,
-    `Focus ${active.durationMin}m (${active.questTitle}) · +${xpGain} XP +${baseGold} Gold`
+    totalGold,
+    `Dungeon Focus ${active.durationMin}m (${roomsCleared} rooms · ${active.questTitle}) · +${xpGain} XP +${totalGold}G · +${bossDmg} DMG`
   );
-  return { ok: true, xp: xpGain, gold: baseGold, domainXp, leveledUp, questCompleted };
+  return {
+    ok: true,
+    xp: xpGain,
+    gold: totalGold,
+    domainXp,
+    leveledUp,
+    questCompleted,
+    roomsCleared,
+    bossDmg,
+    mechanicImpact: focusMech.impact,
+    bonusTreats,
+  };
 }
 
 // ============================================================
@@ -2802,21 +3217,25 @@ export function useClassSkill(s: HeroSave, index: number): { ok: boolean; msg: s
   s.mp -= skill[1];
   const cls = s.className;
   const st = calcStats(s);
+  let skillDmg = 0;
   if (cls === 'Knight') {
     if (index === 0) s.protection += 8;
-    else s.damageQueued += 20 + Math.floor(st.str / 3);
+    else skillDmg = 20 + Math.floor(st.str / 3);
   } else if (cls === 'Mage') {
-    if (index === 0) s.damageQueued += 32 + Math.floor(st.int / 2);
+    if (index === 0) skillDmg = 32 + Math.floor(st.int / 2);
     else s.mp = Math.min(maxMp(s.level), s.mp + 8);
   } else if (cls === 'Healer') {
     if (index === 0) s.hp = Math.min(maxHp(s.level), s.hp + 14 + Math.floor(st.int / 2));
     else s.protection += 10;
   } else if (cls === 'Rogue') {
-    if (index === 0) s.damageQueued += 25 + Math.floor(st.agi / 3);
+    if (index === 0) skillDmg = 25 + Math.floor(st.agi / 3);
     else s.gold += 10;
   } else if (cls === 'Bowman') {
-    s.damageQueued += index === 0 ? 24 + Math.floor(st.agi / 3) : 14;
+    skillDmg = index === 0 ? 24 + Math.floor(st.agi / 3) : 14;
     if (index === 1) earnRewards(s, 2, 0);
+  }
+  if (skillDmg > 0) {
+    s.damageQueued += applyBossMechanicMultiplier(s, skillDmg, { source: 'skill' }).dmg;
   }
   addLog(s, `${skill[0]} activated`);
   return { ok: true, msg: `${skill[0]} cast!` };
@@ -2833,6 +3252,7 @@ export interface DayResolutionSummary {
   bossNameBefore: string;
   bossWinsBefore: number;
   bossRotationBefore: number;
+  bossArtBefore: BossArtKind;
   bossHpBefore: number;
   bossHpAfter: number;
   bossMaxHpBefore: number;
@@ -2845,6 +3265,9 @@ export interface DayResolutionSummary {
   rankXpLost: number;
   rankUpToIndex: number | null;
   milestoneChestLoot: string | null;
+  storyCutsceneId: string | null;
+  storyCutsceneArcId: WorldMapId | null;
+  storyTrophyUnlocked: string | null;
   leveledUp: boolean;
   fainted: boolean;
 }
@@ -2856,7 +3279,9 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
 
   const bossWinsBefore = s.bossWins;
   const bossRotationBefore = s.bossRotationIndex ?? bossWinsBefore;
-  const bossNameBefore = getCurrentBossDef(s).name;
+  const bossDefBefore = getCurrentBossDef(s);
+  const bossNameBefore = bossDefBefore.name;
+  const bossArtBefore = bossDefBefore.art;
   const bossHpBefore = s.bossHp;
   const bossMaxHpBefore = getCurrentBossMaxHp(s);
   const highestRankBefore = s.highestRankIndex ?? getRankIndexForXp(getHeroRankXp(s));
@@ -2875,6 +3300,9 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
   let bossFortifiedAmount = 0;
   let bossVanished: string | null = null;
   let milestoneChestLoot: string | null = null;
+  let storyCutsceneId: string | null = null;
+  let storyCutsceneArcId: WorldMapId | null = null;
+  let storyTrophyUnlocked: string | null = null;
   let firstMissForgivenCount = 0;
   let totalDoubleMissedCount = 0;
   let totalRankXpLost = 0;
@@ -2890,7 +3318,9 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
 
     const missed = s.habits.filter((h) => h.kind === 'good' && isHabitDue(h, day) && !h.doneDates.includes(day));
     const clean = s.habits.filter((h) => h.kind === 'bad' && isHabitDue(h, day) && !h.slips.includes(day));
-    const dmg = n === 0 ? s.damageQueued : 0;
+    const activeBossForDay = getCurrentBossDef(s);
+    const cleanOathDmg = activeBossForDay.mechanic === 'clean-oath' && clean.length > 0 ? clean.length * 14 : 0;
+    const dmg = (n === 0 ? s.damageQueued : 0) + cleanOathDmg;
 
     let dayDoubleMissed = 0;
     for (const h of missed) {
@@ -2961,14 +3391,14 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
       s.combatLog.unshift({
         id: uid(),
         day,
-        text: `${s.name} struck for ${landed} damage`,
+        text: `${s.name} struck for ${landed} damage${cleanOathDmg > 0 ? ` (+${cleanOathDmg} Purification Oath)` : ''}`,
         type: 'hit',
       });
       if (s.bossHp === 0) {
         const vanquished = getCurrentBossDef(s);
+        const activeArc = getActiveStoryArc(s);
         bossDefeated = vanquished.name;
         s.bossWins++;
-        s.bossRotationIndex = (s.bossRotationIndex ?? (s.bossWins - 1)) + 1;
         s.bossBonusMaxHp = 0;
         s.bossEnrageCount = 0;
         s.bossHealedTotal = 0;
@@ -2979,6 +3409,45 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
           leveledUp = true;
         }
         addChallengeProgress(s, 'boss');
+
+        // Advance Map-Linked Story Arc if defeating a Campaign Stage Boss
+        if (activeArc.stage) {
+          if (!s.storyArc) s.storyArc = defaultStoryArcState();
+          const nextStageIdx = activeArc.stageIndex + 1;
+          s.storyArc.stageByArc[activeArc.arc.id] = nextStageIdx;
+
+          if (nextStageIdx >= activeArc.arc.stages.length) {
+            if (!s.storyArc.completedArcs.includes(activeArc.arc.id)) {
+              s.storyArc.completedArcs.push(activeArc.arc.id);
+              s.eggs += activeArc.arc.rewardEggs;
+              if (
+                earnRewards(
+                  s,
+                  activeArc.arc.rewardXp,
+                  activeArc.arc.rewardGold,
+                  `Chapter ${activeArc.arc.chapterNumeral} Complete: ${activeArc.arc.titleEn}!`
+                )
+              ) {
+                leveledUp = true;
+              }
+              unlockTrophy(s, activeArc.arc.rewardTrophyId);
+              storyTrophyUnlocked = activeArc.arc.rewardTrophyId;
+            }
+            storyCutsceneId = `victory:${activeArc.arc.id}`;
+            storyCutsceneArcId = activeArc.arc.id;
+
+            const nextMapId: WorldMapId | null =
+              activeArc.arc.id === 'map-1' ? 'map-2' : activeArc.arc.id === 'map-2' ? 'map-3' : null;
+            if (nextMapId && isMapUnlocked(s, nextMapId) && !s.storyArc.completedArcs.includes(nextMapId)) {
+              s.storyArc.activeArcId = nextMapId;
+            }
+          } else {
+            storyCutsceneId = activeArc.arc.stages[nextStageIdx].id;
+            storyCutsceneArcId = activeArc.arc.id;
+          }
+        } else {
+          s.bossRotationIndex = (s.bossRotationIndex ?? (s.bossWins - 1)) + 1;
+        }
 
         // Boss Milestone Chest every 3rd victory
         if (s.bossWins % 3 === 0) {
@@ -3095,6 +3564,7 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
     bossNameBefore,
     bossWinsBefore,
     bossRotationBefore,
+    bossArtBefore,
     bossHpBefore,
     bossHpAfter,
     bossMaxHpBefore,
@@ -3107,6 +3577,9 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
     rankXpLost: totalRankXpLost,
     rankUpToIndex,
     milestoneChestLoot,
+    storyCutsceneId,
+    storyCutsceneArcId,
+    storyTrophyUnlocked,
     leveledUp,
     fainted,
   };

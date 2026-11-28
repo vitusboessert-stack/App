@@ -1,5 +1,20 @@
 import { useMemo, useState } from 'react';
-import { Check, Compass, Eye, Flame, Home, Lock, MapPin, Shield, Sparkles, Swords, Tag, Trophy, X } from 'lucide-react';
+import {
+  BookOpen,
+  Check,
+  Compass,
+  Crown,
+  Eye,
+  Flame,
+  Lock,
+  MapPin,
+  Shield,
+  Sparkles,
+  Swords,
+  Tag,
+  Trophy,
+  X,
+} from 'lucide-react';
 import {
   COSMETICS,
   getActiveSeason,
@@ -10,12 +25,20 @@ import {
   ITEMS,
   WORLD_MAPS,
   WORLD_REGIONS,
+  type AtmosphereOverride,
   type HeroSave,
   type HomeRoomId,
   type WorldMapId,
 } from '../types/arcana';
 import {
+  ATMOSPHERE_PRESETS,
+  getAtmosphereLabel,
+  useAtmosphere,
+} from '../engine/atmosphere';
+import {
   canScoutRegionToday,
+  getActiveStoryArc,
+  getBossMechanicInfo,
   getDiscountedCost,
   getHeroExplorationPower,
   getHeroMaxStreak,
@@ -26,6 +49,7 @@ import {
   getNextAscensionCost,
   getRegionMastery,
   getRegionTrialThreshold,
+  getStoryArcDef,
   isMapUnlocked,
   isRegionUnlocked,
   type RegionEncounterResult,
@@ -33,7 +57,7 @@ import {
 import { getT } from '../i18n/translations';
 import { buildHeroSpriteLayers } from '../sprites/heroSprite';
 import { buildPetSprite } from '../sprites/worldSprites';
-import { HomeFurnitureIcon, HomeRoomIcon } from './PixelSprite';
+import { BossSprite, HomeFurnitureIcon, HomeRoomIcon } from './PixelSprite';
 
 function hash2d(x: number, y: number): number {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
@@ -698,19 +722,41 @@ export function WorldMapSection({
   save,
   onTravel,
   onExplore,
+  onSelectStoryArc,
+  onOpenStoryCutscene,
 }: {
   save: HeroSave;
   onTravel: (regionId: string) => void;
   onExplore: (regionId: string, mode?: 'scout' | 'trial') => RegionEncounterResult | undefined;
+  onSelectStoryArc?: (mapId: WorldMapId) => void;
+  onOpenStoryCutscene?: (arcId: WorldMapId, stageId?: string, mode?: 'stage' | 'victory') => void;
 }) {
   const t = getT(save.language);
   const lang = save.language || 'en';
+  const de = lang === 'de';
+  const atmos = useAtmosphere(save.atmosphereMode || 'auto');
   const currentRegionDef = WORLD_REGIONS.find((r) => r.id === save.world.currentRegionId) || WORLD_REGIONS[0];
   const [activeMapId, setActiveMapId] = useState<WorldMapId>(currentRegionDef.mapId);
   const [selectedId, setSelectedId] = useState(currentRegionDef.id);
   const [encounter, setEncounter] = useState<RegionEncounterResult | null>(null);
 
   const activeMapDef = WORLD_MAPS.find((m) => m.id === activeMapId) || WORLD_MAPS[0];
+  const activeStory = getActiveStoryArc(save);
+  const mapArcDef = getStoryArcDef(activeMapId);
+  const mapArcStageIdx = Math.max(
+    0,
+    Math.min(mapArcDef.stages.length, save.storyArc?.stageByArc?.[activeMapId] ?? 0)
+  );
+  const mapArcCompleted =
+    Boolean(save.storyArc?.completedArcs?.includes(activeMapId)) ||
+    mapArcStageIdx >= mapArcDef.stages.length;
+  const mapArcStage = !mapArcCompleted ? mapArcDef.stages[mapArcStageIdx] : null;
+  const mapArcIsCurrent = activeStory.arc.id === activeMapId;
+  const mapOpen = isMapUnlocked(save, activeMapId);
+  const mapArcTrophy = HOME_TROPHIES[mapArcDef.rewardTrophyId];
+  const mapStageMechanic = mapArcStage
+    ? getBossMechanicInfo(mapArcStage.mechanic, mapArcStage.mechanicDomain, lang)
+    : null;
   const mapRegions = useMemo(
     () => WORLD_REGIONS.filter((r) => r.mapId === activeMapId),
     [activeMapId]
@@ -781,6 +827,7 @@ export function WorldMapSection({
           <strong className="text-[#f5f5f7]">
             {WORLD_REGIONS.find((r) => r.id === save.world.currentRegionId)?.name || 'Whispering Woods'}
           </strong>
+          <span className="text-[#636369]"> · {getAtmosphereLabel(atmos, lang)}</span>
         </span>
         <span className="font-mono-num font-semibold text-[#30d158]">
           {save.world.exploredRegions.length} / {WORLD_REGIONS.length} {t.regionsExplored}
@@ -880,6 +927,17 @@ export function WorldMapSection({
             <rect key={`v-${i}`} x={t.x} y={t.y} width={CELL} height={CELL} fill={t.fill} />
           ))}
 
+          {/* Atmospheric Time-of-Day & Weather Lighting Overlay */}
+          <rect
+            x="14"
+            y="14"
+            width="516"
+            height="292"
+            fill={atmos.mapTintColor}
+            opacity={atmos.mapTintOpacity}
+            pointerEvents="none"
+          />
+
           {/* Subtle Cartographic Grid Overlay */}
           {[144, 272, 400].map((gx) => (
             <line key={`gx-${gx}`} x1={gx} y1={16} x2={gx} y2={304} stroke={frame.grid} strokeWidth="1" opacity="0.1" />
@@ -887,6 +945,17 @@ export function WorldMapSection({
           {[112, 208].map((gy) => (
             <line key={`gy-${gy}`} x1={16} y1={gy} x2={528} y2={gy} stroke={frame.grid} strokeWidth="1" opacity="0.1" />
           ))}
+
+          {/* Night Stars along Map Horizon */}
+          {atmos.starsVisible && (
+            <g pointerEvents="none" opacity="0.8">
+              {[
+                [88, 28], [134, 22], [198, 30], [262, 24], [336, 20], [412, 28], [488, 22], [506, 40],
+              ].map(([sx, sy], si) => (
+                <rect key={`mstar-${si}`} x={sx} y={sy} width="2" height="2" fill={si % 2 === 0 ? '#f8fafc' : '#fde68a'} />
+              ))}
+            </g>
+          )}
 
           {/* Pixel Compass Rose (Top Left) */}
           <g transform="translate(26, 24)">
@@ -960,6 +1029,13 @@ export function WorldMapSection({
                 onClick={() => setSelectedId(reg.id)}
                 className="cursor-pointer"
               >
+                {atmos.litWindows && regUnlocked && (
+                  <g pointerEvents="none">
+                    <circle cx={bx} cy={by - 6} r={14} fill="#fb923c" opacity="0.18" />
+                    <rect x={bx - 12} y={by - 3} width={2} height={4} fill="#5e3e2c" />
+                    <rect x={bx - 12} y={by - 6} width={2} height={3} fill="#fde047" />
+                  </g>
+                )}
                 <PixelBannerMarker
                   x={bx}
                   y={by}
@@ -970,6 +1046,17 @@ export function WorldMapSection({
                   hasChest={!claimed}
                   biome={reg.biome}
                 />
+
+                {/* Active Story-Arc Raid Boss Target Marker */}
+                {mapArcStage?.regionId === reg.id && (
+                  <g transform={`translate(${bx - 5}, ${by - 31})`}>
+                    <rect x={1} y={0} width={8} height={2} fill="#ef4444" />
+                    <rect x={0} y={2} width={10} height={5} fill="#18121a" stroke="#ef4444" strokeWidth="1" />
+                    <rect x={2} y={3} width={2} height={2} fill="#fca5a5" />
+                    <rect x={6} y={3} width={2} height={2} fill="#fca5a5" />
+                    <rect x={3} y={6} width={4} height={2} fill="#ef4444" />
+                  </g>
+                )}
 
                 {/* Dark translucent banner nameplate with Required Level directly under the banner */}
                 <rect
@@ -1011,15 +1098,200 @@ export function WorldMapSection({
               </g>
             );
           })}
+
+          {/* Map Weather Particles: Rain / Storm / Winter Snow */}
+          {(atmos.weather === 'rain' || atmos.weather === 'storm') && (
+            <>
+              {atmos.weather === 'storm' && (
+                <rect
+                  x="14"
+                  y="14"
+                  width="516"
+                  height="292"
+                  fill="#dbeafe"
+                  className="animate-storm-sky"
+                  pointerEvents="none"
+                />
+              )}
+              <g className="animate-weather-rain" pointerEvents="none" opacity={atmos.weather === 'storm' ? 0.78 : 0.55}>
+                {Array.from({ length: atmos.weather === 'storm' ? 18 : 10 }).map((_, idx) => {
+                  const rx = 24 + ((idx * 53) % 496);
+                  const ry = 20 + ((idx * 61) % 268);
+                  return (
+                    <g key={`mrain-a-${idx}`}>
+                      <rect x={rx} y={ry} width="1.5" height="6" fill="#93c5fd" />
+                      <rect x={rx - 1.5} y={ry + 6} width="1.5" height="5" fill="#bfdbfe" />
+                    </g>
+                  );
+                })}
+              </g>
+              <g className="animate-weather-rain-slow" pointerEvents="none" opacity={atmos.weather === 'storm' ? 0.68 : 0.45}>
+                {Array.from({ length: atmos.weather === 'storm' ? 16 : 8 }).map((_, idx) => {
+                  const rx = 38 + ((idx * 67) % 480);
+                  const ry = 28 + ((idx * 43) % 260);
+                  return (
+                    <g key={`mrain-b-${idx}`}>
+                      <rect x={rx} y={ry} width="1.5" height="5" fill="#60a5fa" />
+                      <rect x={rx - 1.5} y={ry + 5} width="1.5" height="4" fill="#dbeafe" />
+                    </g>
+                  );
+                })}
+              </g>
+            </>
+          )}
+          {atmos.weather === 'snow' && (
+            <g className="animate-weather-snow" pointerEvents="none" opacity="0.85">
+              {Array.from({ length: 24 }).map((_, idx) => {
+                const sx = 22 + ((idx * 53) % 500);
+                const sy = 22 + ((idx * 43) % 274);
+                return <rect key={`msnow-${idx}`} x={sx} y={sy} width="2.5" height="2.5" fill={idx % 2 === 0 ? '#ffffff' : '#dbeafe'} />;
+              })}
+            </g>
+          )}
         </svg>
       </div>
 
       {/* Quick Banner Legend */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-[#9b9ab0]">
-        <span>{lang === 'de' ? activeMapDef.subtitleDe : activeMapDef.subtitle}</span>
-        <span className="text-[#e8b84b]">
-          {lang === 'de' ? 'Weiß = Lager · Truhe = Ungeöffnet' : 'White Pointer = Camp · Gold Chest = Unclaimed'}
+      <div className="flex items-center justify-end px-1 text-[11px] text-[#e8b84b]">
+        <span>
+          {lang === 'de'
+            ? 'Weiß = Lager · Rot = Story-Boss · Truhe = Ungeöffnet'
+            : 'White = Camp · Red Skull = Story Boss · Chest = Unclaimed'}
         </span>
+      </div>
+
+      {/* Map Story-Arc Campaign Panel */}
+      <div className="rounded-2xl border border-white/[0.08] bg-[#16161b] p-4 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: activeMapDef.accent }}>
+              {de ? `Story-Kampagne · Kapitel ${mapArcDef.chapterNumeral}` : `Story Campaign · Chapter ${mapArcDef.chapterNumeral}`}
+              {' · '}
+              <span className="font-mono-num">
+                {Math.min(mapArcStageIdx, mapArcDef.stages.length)}/{mapArcDef.stages.length}
+              </span>
+              {mapArcIsCurrent ? (de ? ' · Aktiv' : ' · Active') : ''}
+            </p>
+            <h3 className="mt-0.5 text-base font-bold text-[#f5f5f7]">
+              {de ? mapArcDef.titleDe : mapArcDef.titleEn}
+            </h3>
+            <p className="mt-0.5 text-xs text-[#8e8e93]">
+              {de ? mapArcDef.summaryDe : mapArcDef.summaryEn}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {!mapArcIsCurrent && mapOpen && onSelectStoryArc && (
+              <button
+                type="button"
+                onClick={() => onSelectStoryArc(activeMapId)}
+                className="min-h-[38px] whitespace-nowrap rounded-full bg-[#f5f5f7] px-3.5 py-1.5 text-xs font-semibold text-[#111114] transition-colors hover:bg-white"
+              >
+                {de ? 'Kampagne aktivieren' : 'Activate Chapter'}
+              </button>
+            )}
+            {onOpenStoryCutscene && (
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenStoryCutscene(
+                    activeMapId,
+                    mapArcStage?.id,
+                    mapArcCompleted ? 'victory' : 'stage'
+                  )
+                }
+                className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.1] bg-[#202026] px-3.5 py-1.5 text-xs font-semibold text-[#f5f5f7] transition-colors hover:bg-[#2a2a32]"
+              >
+                <BookOpen className="h-3.5 w-3.5 text-[#c084fc]" />
+                {de ? 'Merlins Story' : "Merlin's Story"}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* 3 Boss Stage Progression Track */}
+        <div className="mt-3.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {mapArcDef.stages.map((st, idx) => {
+            const defeated = mapArcCompleted || idx < mapArcStageIdx;
+            const currentStage = !mapArcCompleted && idx === mapArcStageIdx;
+            const stageReg = WORLD_REGIONS.find((r) => r.id === st.regionId);
+            const mech = getBossMechanicInfo(st.mechanic, st.mechanicDomain, lang);
+            return (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => setSelectedId(st.regionId)}
+                className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition-colors ${
+                  currentStage
+                    ? 'border-[#ef4444]/45 bg-[#23171b]'
+                    : defeated
+                      ? 'border-[#30d158]/30 bg-[#15221a]'
+                      : 'border-white/[0.06] bg-[#1c1c21] opacity-75 hover:opacity-100'
+                }`}
+              >
+                <div className="h-11 w-12 shrink-0 rounded-lg bg-[#111116] p-1">
+                  <BossSprite art={st.art} wins={idx} glow={false} className="h-full w-full" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-mono-num text-[10px] font-semibold uppercase tracking-wider text-[#8e8e93]">
+                      {de ? `Boss ${idx + 1}` : `Boss ${idx + 1}`}
+                    </span>
+                    {defeated ? (
+                      <Check className="h-3.5 w-3.5 shrink-0 text-[#30d158]" />
+                    ) : currentStage ? (
+                      <Flame className="h-3.5 w-3.5 shrink-0 text-[#ef4444]" />
+                    ) : null}
+                  </div>
+                  <p className="truncate text-xs font-bold text-[#f5f5f7]">{st.bossName}</p>
+                  <p className="truncate text-[10px] text-[#9c9cb0]">
+                    {stageReg?.name || st.regionId} · {mech.shortHint}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Active Stage Mechanic & Chapter Trophy — Balanced 2-Column Footer */}
+        <div className="mt-4 grid grid-cols-1 gap-4 border-t border-white/[0.07] pt-3.5 text-xs sm:grid-cols-[1.45fr_1fr] sm:items-start">
+          {mapArcStage && mapStageMechanic ? (
+            <div className="min-w-0">
+              <p className="font-semibold" style={{ color: mapStageMechanic.accent }}>
+                {de ? 'Spezial-Mechanik' : 'Boss Mechanic'}: {mapStageMechanic.title}
+              </p>
+              <p className="mt-1 text-[12px] leading-relaxed text-[#b4b4c0]">
+                {mapStageMechanic.detail}
+              </p>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 text-[#30d158]">
+              <Crown className="h-4 w-4 shrink-0" />
+              <span className="font-semibold">
+                {de ? mapArcDef.victoryTitleDe : mapArcDef.victoryTitleEn}
+              </span>
+            </div>
+          )}
+
+          {mapArcTrophy && (
+            <div className="flex items-center gap-3 border-t border-white/[0.06] pt-3 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
+              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#201c14] text-[#e8b84b]">
+                <Trophy className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8e8e93]">
+                  {de ? 'Kapitel-Trophäe' : 'Chapter Trophy'}
+                </p>
+                <p className="truncate text-xs font-semibold text-[#e8b84b]">
+                  {de ? (mapArcTrophy.nameDe || mapArcTrophy.name) : mapArcTrophy.name}
+                </p>
+                <p className="font-mono-num text-[11px] text-[#8e8e93]">
+                  +{mapArcDef.rewardXp} XP · +{mapArcDef.rewardGold} Gold
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Selected Region Detail Card */}
@@ -1288,6 +1560,45 @@ function PixelTrophyIcon({ id, x, y, color }: { id: string; x: number; y: number
       </g>
     );
   }
+  if (id === 'eldoria-vanquisher') {
+    // Crimson Wyrm Skull
+    return (
+      <g transform={`translate(${x}, ${y})`}>
+        <rect x={1} y={0} width={2} height={3} fill="#fde047" />
+        <rect x={7} y={0} width={2} height={3} fill="#fde047" />
+        <rect x={1} y={2} width={8} height={7} fill="#14111c" />
+        <rect x={2} y={3} width={6} height={5} fill={color} />
+        <rect x={3} y={4} width={1} height={2} fill="#fff3c4" />
+        <rect x={6} y={4} width={1} height={2} fill="#fff3c4" />
+        <rect x={3} y={8} width={4} height={2} fill="#f2e6d0" />
+      </g>
+    );
+  }
+  if (id === 'frostfang-conqueror') {
+    // Skullcaller Crown
+    return (
+      <g transform={`translate(${x}, ${y})`}>
+        <rect x={1} y={1} width={2} height={3} fill="#e0f2fe" />
+        <rect x={4} y={0} width={2} height={4} fill="#e0f2fe" />
+        <rect x={7} y={1} width={2} height={3} fill="#e0f2fe" />
+        <rect x={1} y={4} width={8} height={6} fill="#14111c" />
+        <rect x={2} y={4} width={6} height={5} fill={color} />
+        <rect x={4} y={5} width={2} height={3} fill="#c084fc" />
+      </g>
+    );
+  }
+  if (id === 'aetherium-sovereign') {
+    // Eclipse Scythe Crest
+    return (
+      <g transform={`translate(${x}, ${y})`}>
+        <rect x={1} y={1} width={8} height={9} fill="#14111c" />
+        <rect x={2} y={1} width={7} height={2} fill="#e2e8f0" />
+        <rect x={7} y={3} width={2} height={2} fill={color} />
+        <rect x={4} y={3} width={2} height={7} fill="#a855f7" />
+        <rect x={2} y={5} width={2} height={2} fill="#f0abfc" />
+      </g>
+    );
+  }
   // Golden Seal
   return (
     <g transform={`translate(${x}, ${y})`}>
@@ -1300,6 +1611,43 @@ function PixelTrophyIcon({ id, x, y, color }: { id: string; x: number; y: number
   );
 }
 
+function PixelCottageIcon() {
+  return (
+    <svg
+      viewBox="0 0 18 18"
+      className="pixel-svg h-7 w-7 shrink-0"
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+    >
+      {/* Chimney & Smoke Puff */}
+      <rect x="12" y="1" width="2" height="1" fill="#cbd5e1" />
+      <rect x="11" y="3" width="3" height="4" fill="#64748b" />
+      <rect x="11" y="2" width="3" height="1" fill="#94a3b8" />
+      {/* Shingled Terracotta Roof */}
+      <rect x="8" y="2" width="2" height="1" fill="#9f1239" />
+      <rect x="6" y="3" width="6" height="1" fill="#be123c" />
+      <rect x="4" y="4" width="10" height="2" fill="#e11d48" />
+      <rect x="2" y="6" width="14" height="2" fill="#9f1239" />
+      <rect x="3" y="6" width="12" height="1" fill="#fb7185" opacity="0.45" />
+      {/* Oak Timber Cottage Walls */}
+      <rect x="3" y="8" width="12" height="7" fill="#925e3b" />
+      <rect x="4" y="8" width="10" height="6" fill="#b87b4b" />
+      {/* Arched Door */}
+      <rect x="5" y="10" width="3" height="5" fill="#451a03" />
+      <rect x="6" y="11" width="1" height="4" fill="#78350f" />
+      <rect x="7" y="13" width="1" height="1" fill="#fbbf24" />
+      {/* Lit Amber Window */}
+      <rect x="10" y="9" width="3" height="3" fill="#451a03" />
+      <rect x="10" y="9" width="3" height="3" fill="#fde047" />
+      <rect x="11" y="9" width="1" height="3" fill="#78350f" />
+      <rect x="10" y="10" width="3" height="1" fill="#78350f" />
+      {/* Emerald Lawn Base */}
+      <rect x="1" y="15" width="16" height="2" fill="#22c55e" />
+      <rect x="2" y="16" width="14" height="1" fill="#15803d" />
+    </svg>
+  );
+}
+
 export function HomeSection({
   save,
   onUpgradeRoom,
@@ -1307,6 +1655,7 @@ export function HomeSection({
   onBuyMasterwork,
   onAscendHome,
   onRenameHome,
+  onChangeAtmosphere,
 }: {
   save: HeroSave;
   onUpgradeRoom: (roomId: HomeRoomId) => void;
@@ -1314,9 +1663,11 @@ export function HomeSection({
   onBuyMasterwork?: (id: string) => void;
   onAscendHome?: () => void;
   onRenameHome: (name: string) => void;
+  onChangeAtmosphere?: (mode: AtmosphereOverride) => void;
 }) {
   const t = getT(save.language);
   const isDe = save.language === 'de';
+  const atmos = useAtmosphere(save.atmosphereMode || 'auto');
   const [editingName, setEditingName] = useState(false);
   const [nameInput, setNameInput] = useState(save.home.houseName);
   const [focusedRoom, setFocusedRoom] = useState<HomeRoomId>('living');
@@ -1407,7 +1758,7 @@ export function HomeSection({
       <div className="rounded-2xl border border-white/[0.07] bg-[#18181b] p-4 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <Home className="h-5 w-5 text-[#e8b84b]" />
+            <PixelCottageIcon />
             {editingName ? (
               <form
                 onSubmit={(e) => {
@@ -1449,6 +1800,37 @@ export function HomeSection({
           </span>
         </div>
 
+        {/* Translucent Time-of-Day & Weather Preset Bar (No text description) */}
+        {onChangeAtmosphere && (
+          <div className="mb-3 rounded-2xl border border-white/[0.08] bg-[#12131a]/65 p-1.5 backdrop-blur-md">
+            <div className="arcana-scroll flex items-center gap-1 overflow-x-auto">
+              {ATMOSPHERE_PRESETS.map((preset) => {
+                const active = (save.atmosphereMode || 'auto') === preset.id;
+                const label =
+                  preset.id === 'auto'
+                    ? 'Auto'
+                    : isDe
+                      ? preset.labelDe
+                      : preset.labelEn;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => onChangeAtmosphere(preset.id)}
+                    className={`shrink-0 whitespace-nowrap rounded-xl border px-3 py-1.5 text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'border-white/25 bg-white/[0.14] text-[#f5f5f7]'
+                        : 'border-transparent bg-transparent text-[#8e8e93] hover:bg-white/[0.06] hover:text-[#f5f5f7]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Terraria / Stardew-Inspired High-Detail Pixel Sanctuary Cross-Section */}
         <div className="overflow-hidden rounded-xl border border-[#3a364d] bg-[#0e101c]">
           <svg
@@ -1457,39 +1839,122 @@ export function HomeSection({
             shapeRendering="crispEdges"
             aria-label="Detailed Personal Pixel Home"
           >
-            {/* Layered Twilight Sky */}
-            <rect x="0" y="0" width="440" height="58" fill="#0d1122" />
-            <rect x="0" y="58" width="440" height="48" fill="#131932" />
-            <rect x="0" y="106" width="440" height="44" fill="#1b2442" />
-            <rect x="0" y="150" width="440" height="32" fill="#23304f" />
+            {/* Dynamic Layered Time & Weather Sky */}
+            <rect x="0" y="0" width="440" height="58" fill={atmos.skyBands[0]} />
+            <rect x="0" y="58" width="440" height="48" fill={atmos.skyBands[1]} />
+            <rect x="0" y="106" width="440" height="44" fill={atmos.skyBands[2]} />
+            <rect x="0" y="150" width="440" height="32" fill={atmos.skyBands[3]} />
 
-            {/* Twinkling Stars & Moon */}
-            {[
-              [24, 18], [52, 34], [84, 14], [136, 20], [282, 16], [322, 30], [412, 22], [356, 48], [18, 70],
-            ].map(([sx, sy], i) => (
-              <g key={i}>
-                <rect x={sx} y={sy} width={2} height={2} fill={i % 2 === 0 ? '#eef2ff' : '#9fb4e8'} />
-                {i % 3 === 0 && (
-                  <>
-                    <rect x={sx - 1} y={sy} width={1} height={2} fill="#7e94cc" />
-                    <rect x={sx + 2} y={sy} width={1} height={2} fill="#7e94cc" />
-                  </>
-                )}
+            {/* Subtle Storm Sky Lightning Flash */}
+            {atmos.lightningAccent && (
+              <rect
+                x="0"
+                y="0"
+                width="440"
+                height="182"
+                fill="#dbeafe"
+                className="animate-storm-sky"
+                pointerEvents="none"
+              />
+            )}
+
+            {/* Twinkling Stars (Night & Dusk) */}
+            {atmos.starsVisible &&
+              [
+                [24, 18], [52, 34], [84, 14], [136, 20], [282, 16], [322, 30], [412, 22], [356, 48], [18, 70],
+              ].map(([sx, sy], i) => (
+                <g key={i}>
+                  <rect x={sx} y={sy} width={2} height={2} fill={i % 2 === 0 ? '#eef2ff' : '#9fb4e8'} />
+                  {i % 3 === 0 && (
+                    <>
+                      <rect x={sx - 1} y={sy} width={1} height={2} fill="#7e94cc" />
+                      <rect x={sx + 2} y={sy} width={1} height={2} fill="#7e94cc" />
+                    </>
+                  )}
+                </g>
+              ))}
+
+            {/* Storm / Rain / Day Clouds */}
+            {atmos.cloudsVisible && (
+              <g opacity={atmos.weather === 'clear' ? 0.72 : 0.78}>
+                {[
+                  [34, 22],
+                  [294, 28],
+                  [374, 48],
+                ].map(([cx, cy], ci) => (
+                  <g key={ci}>
+                    <rect
+                      x={cx}
+                      y={cy}
+                      width="42"
+                      height="9"
+                      fill={atmos.weather === 'storm' ? '#21293b' : atmos.weather === 'rain' ? '#516078' : '#e0f2fe'}
+                    />
+                    <rect
+                      x={cx + 7}
+                      y={cy - 5}
+                      width="26"
+                      height="6"
+                      fill={atmos.weather === 'storm' ? '#323d54' : atmos.weather === 'rain' ? '#64748b' : '#ffffff'}
+                    />
+                  </g>
+                ))}
               </g>
-            ))}
+            )}
 
-            {/* Glowing Crescent Moon */}
-            <rect x="374" y="14" width="24" height="24" fill="#253257" opacity="0.45" />
-            <rect x="378" y="18" width="16" height="16" fill="#f7df94" />
-            <rect x="380" y="16" width="12" height="20" fill="#f7df94" />
-            <rect x="376" y="20" width="20" height="12" fill="#f7df94" />
-            <rect x="384" y="17" width="13" height="14" fill="#0d1122" />
+            {/* Animated Intermittent Pixel Lightning Bolt */}
+            {atmos.lightningAccent && (
+              <g className="animate-storm-lightning" pointerEvents="none">
+                <rect x="336" y="34" width="4" height="10" fill="#fef08a" />
+                <rect x="332" y="44" width="6" height="4" fill="#fde047" />
+                <rect x="334" y="48" width="4" height="10" fill="#fef08a" />
+                <rect x="330" y="58" width="5" height="4" fill="#fde047" />
+                <rect x="331" y="62" width="3" height="9" fill="#ffffff" />
+              </g>
+            )}
+
+            {/* Sun / Dawn Horizon Sun / Glowing Crescent Moon */}
+            {atmos.sunMoonKind === 'moon' && (
+              <>
+                <rect x="374" y="14" width="24" height="24" fill={atmos.skyBands[2]} opacity="0.45" />
+                <rect x="378" y="18" width="16" height="16" fill="#f7df94" />
+                <rect x="380" y="16" width="12" height="20" fill="#f7df94" />
+                <rect x="376" y="20" width="20" height="12" fill="#f7df94" />
+                <rect x="384" y="17" width="13" height="14" fill={atmos.skyBands[0]} />
+              </>
+            )}
+            {(atmos.sunMoonKind === 'sun' || atmos.sunMoonKind === 'dawn-sun') && (
+              <g>
+                <rect
+                  x={atmos.sunMoonKind === 'dawn-sun' ? 356 : 374}
+                  y={atmos.sunMoonKind === 'dawn-sun' ? 84 : 18}
+                  width="24"
+                  height="24"
+                  fill={atmos.sunMoonColor}
+                  opacity="0.24"
+                />
+                <rect
+                  x={atmos.sunMoonKind === 'dawn-sun' ? 360 : 378}
+                  y={atmos.sunMoonKind === 'dawn-sun' ? 88 : 22}
+                  width="16"
+                  height="16"
+                  fill={atmos.sunMoonColor}
+                />
+                <rect
+                  x={atmos.sunMoonKind === 'dawn-sun' ? 363 : 381}
+                  y={atmos.sunMoonKind === 'dawn-sun' ? 91 : 25}
+                  width="10"
+                  height="10"
+                  fill="#fef9c3"
+                />
+              </g>
+            )}
 
             {/* Distant Mountain Ridge & Horizon Mist */}
             <polygon points="0,178 46,120 98,178" fill="#161d34" />
             <polygon points="280,178 344,114 416,178" fill="#18213a" />
             <polygon points="366,178 424,126 440,148 440,178" fill="#1c2742" />
-            <rect x="0" y="166" width="440" height="14" fill="#2a3a57" opacity="0.45" />
+            <rect x="0" y="166" width="440" height="14" fill={atmos.horizonMist} opacity="0.32" />
 
             {/* Background Pine Trees (Left & Far Right) */}
             {[16, 32, 418].map((tx, idx) => (
@@ -1497,19 +1962,19 @@ export function HomeSection({
                 <rect x={tx} y={142} width={4} height={38} fill="#3d2922" />
                 <polygon points={`${tx - 10},162 ${tx + 2},132 ${tx + 14},162`} fill="#1d3c30" />
                 <polygon points={`${tx - 8},148 ${tx + 2},120 ${tx + 12},148`} fill="#264e3d" />
-                <polygon points={`${tx - 6},134 ${tx + 2},112 ${tx + 10},134`} fill="#2f614b" />
+                <polygon points={`${tx - 6},134 ${tx + 2},112 ${tx + 10},134`} fill={atmos.weather === 'snow' ? '#cbd5e1' : '#2f614b'} />
               </g>
             ))}
 
             {/* Grass, Cobble & Deep Subterranean Earth Strata */}
             <rect x="0" y="178" width="440" height="104" fill="#2b5236" />
-            <rect x="0" y="178" width="440" height="4" fill="#46804f" />
+            <rect x="0" y="178" width="440" height="4" fill={atmos.weather === 'snow' ? '#e2e8f0' : '#46804f'} />
             <rect x="0" y="188" width="440" height="94" fill="#33221b" />
             <rect x="0" y="206" width="440" height="76" fill="#261914" />
             <rect x="0" y="246" width="440" height="36" fill="#1b1414" />
             {/* Soil pebbles, stone fossils & grass tufts */}
             {[14, 28, 304, 344, 396, 422].map((gx, i) => (
-              <rect key={i} x={gx} y={175} width={4} height={3} fill="#5ca361" />
+              <rect key={i} x={gx} y={175} width={4} height={3} fill={atmos.weather === 'snow' ? '#f8fafc' : '#5ca361'} />
             ))}
             {[18, 328, 356, 394, 418, 12, 342, 382, 408].map((px, i) => (
               <rect key={i} x={px} y={194 + (i % 5) * 14} width={7} height={3} fill="#4a3b38" />
@@ -1546,12 +2011,27 @@ export function HomeSection({
             <polygon points="32,56 176,12 320,56" fill="#3a1e28" />
             <polygon points="38,56 176,16 314,56" fill="#592e3b" />
             <polygon points="48,56 176,22 304,56" fill="#733c4b" />
+            {atmos.weather === 'snow' && (
+              <polygon points="36,56 176,13 316,56 302,56 176,19 50,56" fill="#e2e8f0" opacity="0.88" />
+            )}
             {/* Shingle Horizontal Stripes */}
             <rect x="92" y="40" width="168" height="2" fill="#4a2531" />
             <rect x="66" y="48" width="220" height="2" fill="#4a2531" />
-            {/* Attic Dormer Window */}
+            {/* Attic Dormer Window (Warmly Lit at Night / Dusk / Storm) */}
+            {atmos.litWindows && (
+              <rect x="165" y="27" width="22" height="18" fill="#fb923c" opacity="0.28" />
+            )}
             <rect x="164" y="26" width="24" height="20" fill="#3a2822" />
-            <rect x="168" y="30" width="16" height="12" fill="#7ec2f2" />
+            <rect
+              x="168"
+              y="30"
+              width="16"
+              height="12"
+              fill={atmos.litWindows ? '#fde047' : '#7ec2f2'}
+            />
+            {atmos.litWindows && (
+              <rect x="170" y="32" width="12" height="8" fill="#fef9c3" opacity="0.75" />
+            )}
             <rect x="175" y="30" width="2" height="12" fill="#3a2822" />
             <rect x="168" y="35" width="16" height="2" fill="#3a2822" />
 
@@ -1568,11 +2048,30 @@ export function HomeSection({
               <rect x="48" y="96" width="126" height="16" fill="#3d2b24" />
               <rect x="48" y="96" width="126" height="2" fill="#593f34" />
 
-              {/* Arched Window Looking Out to Night Sky */}
+              {/* Arched Window Showing Live Weather & Warm Interior Glow */}
+              {atmos.litWindows && (
+                <rect x="106" y="62" width="26" height="28" fill="#fbbf24" opacity="0.16" />
+              )}
               <rect x="108" y="64" width="22" height="24" fill="#4d352b" />
-              <rect x="111" y="67" width="16" height="18" fill="#172442" />
-              <rect x="114" y="70" width="2" height="2" fill="#fff2b2" />
-              <rect x="122" y="75" width="2" height="2" fill="#c7d8ff" />
+              <rect
+                x="111"
+                y="67"
+                width="16"
+                height="18"
+                fill={atmos.litWindows ? '#fbbf24' : atmos.skyBands[1]}
+              />
+              {atmos.litWindows ? (
+                <rect x="113" y="69" width="12" height="14" fill="#fef08a" opacity="0.75" />
+              ) : (
+                <>
+                  {atmos.starsVisible && (
+                    <>
+                      <rect x="114" y="70" width="2" height="2" fill="#fff2b2" />
+                      <rect x="122" y="75" width="2" height="2" fill="#c7d8ff" />
+                    </>
+                  )}
+                </>
+              )}
               <rect x="118" y="67" width="2" height="18" fill="#4d352b" />
               <rect x="111" y="75" width="16" height="2" fill="#4d352b" />
 
@@ -1690,6 +2189,24 @@ export function HomeSection({
               <rect x="186" y="64" width="12" height="20" fill="#a13d4f" />
               <rect x="190" y="68" width="4" height="10" fill="#e8b84b" />
 
+              {/* Cozy Bedside Window with Warm Glow when Dusk / Night / Storm */}
+              {atmos.litWindows && (
+                <rect x="280" y="60" width="22" height="22" fill="#fb923c" opacity="0.2" />
+              )}
+              <rect x="282" y="62" width="18" height="18" fill="#4d352b" />
+              <rect
+                x="284"
+                y="64"
+                width="14"
+                height="14"
+                fill={atmos.litWindows ? '#fbbf24' : atmos.skyBands[1]}
+              />
+              {atmos.litWindows && (
+                <rect x="286" y="66" width="10" height="10" fill="#fef08a" opacity="0.72" />
+              )}
+              <rect x="290" y="64" width="2" height="14" fill="#4d352b" />
+              <rect x="284" y="70" width="14" height="2" fill="#4d352b" />
+
               {/* Cozy Quilted Hero Bed */}
               <rect x="254" y="92" width="44" height="18" fill="#593828" />
               <rect x="252" y="84" width="5" height="26" fill="#6e4632" />
@@ -1705,8 +2222,18 @@ export function HomeSection({
 
               {rooms.trophy > 0 || save.home.trophies.length > 0 ? (
                 <g>
-                  {save.home.trophies.slice(0, 5).map((tid, idx) => {
+                  {save.home.trophies.length > 5 && (
+                    <>
+                      <rect x="206" y="98" width="46" height="3" fill="#7d523a" />
+                      <rect x="208" y="101" width="3" height="4" fill="#543626" />
+                      <rect x="247" y="101" width="3" height="4" fill="#543626" />
+                    </>
+                  )}
+                  {save.home.trophies.map((tid, idx) => {
                     const tr = HOME_TROPHIES[tid];
+                    const row2 = idx >= 5;
+                    const tx = row2 ? 209 + (idx - 5) * 14 : 210 + idx * 14;
+                    const ty = row2 ? 87 : 67;
                     return (
                       <g
                         key={tid}
@@ -1715,9 +2242,9 @@ export function HomeSection({
                           setFocusedRoom('trophy');
                           if (tr) {
                             setInspected({
-                              title: tr.name,
-                              subtitle: 'Trophy Alcove',
-                              detail: tr.desc,
+                              title: save.language === 'de' ? (tr.nameDe || tr.name) : tr.name,
+                              subtitle: save.language === 'de' ? 'Trophäennische' : 'Trophy Alcove',
+                              detail: save.language === 'de' ? (tr.descDe || tr.desc) : tr.desc,
                               color: tr.color,
                             });
                           }
@@ -1726,8 +2253,8 @@ export function HomeSection({
                       >
                         <PixelTrophyIcon
                           id={tid}
-                          x={210 + idx * 14}
-                          y={67}
+                          x={tx}
+                          y={ty}
                           color={tr?.color || '#e8b84b'}
                         />
                       </g>
@@ -1735,7 +2262,7 @@ export function HomeSection({
                   })}
                   {/* Knight Armor Stand at Lv.2+ */}
                   {rooms.trophy >= 2 && (
-                    <g transform="translate(230, 88)">
+                    <g transform="translate(185, 89)">
                       <rect x={4} y={0} width={6} height={6} fill="#9ca3af" />
                       <rect x={2} y={6} width={10} height={10} fill="#6b7280" />
                       <rect x={5} y={16} width={4} height={6} fill="#4b3629" />
@@ -1796,7 +2323,7 @@ export function HomeSection({
                     if (def) {
                       setInspected({
                         title: def.name,
-                        subtitle: `Living Hall · Lv.${rooms.living || 0}${!furn.has('oak-hearth') ? ' (Preview)' : ''}`,
+                        subtitle: `Hearth · Lv.${rooms.living || 0}${!furn.has('oak-hearth') ? ' (Preview)' : ''}`,
                         detail: def.perk,
                         color: roomColors.living,
                       });
@@ -1841,7 +2368,7 @@ export function HomeSection({
                     if (def) {
                       setInspected({
                         title: def.name,
-                        subtitle: `Living Hall · Lv.${rooms.living || 0}${!furn.has('woven-rug') ? ' (Preview)' : ''}`,
+                        subtitle: `Hearth · Lv.${rooms.living || 0}${!furn.has('woven-rug') ? ' (Preview)' : ''}`,
                         detail: def.perk,
                         color: roomColors.living,
                       });
@@ -1963,9 +2490,12 @@ export function HomeSection({
             </g>
 
             {/* Exterior Porch Hanging Lantern */}
+            {atmos.litWindows && (
+              <circle cx="41" cy="121" r="11" fill="#fb923c" opacity="0.24" />
+            )}
             <rect x="36" y="114" width="10" height="3" fill="#3a3d4d" />
             <rect x="38" y="117" width="6" height="8" fill="#18141c" />
-            <rect x="39" y="119" width="4" height="4" fill="#fde047" />
+            <rect x="39" y="119" width="4" height="4" fill={atmos.litWindows ? '#fef08a' : '#fde047'} />
 
             {/* ================== COURTYARD RIGHT: HERB GARDEN ================== */}
             <g onClick={() => setFocusedRoom('garden')} className="cursor-pointer">
@@ -2287,6 +2817,51 @@ export function HomeSection({
                 <rect x="280" y="226" width="18" height="14" fill="#b45309" />
                 <rect x="280" y="226" width="18" height="3" fill="#fbbf24" />
                 <rect x="287" y="230" width="4" height="4" fill="#fef08a" />
+              </g>
+            )}
+
+            {/* Dynamic Weather Particles Across Cottage Sky & Yard */}
+            {(atmos.weather === 'rain' || atmos.weather === 'storm') && (
+              <>
+                <g className="animate-weather-rain" pointerEvents="none" opacity={atmos.weather === 'storm' ? 0.82 : 0.58}>
+                  {Array.from({ length: atmos.weather === 'storm' ? 18 : 10 }).map((_, idx) => {
+                    const rx = 12 + ((idx * 47) % 416);
+                    const ry = 8 + ((idx * 53) % 156);
+                    return (
+                      <g key={`hrain-a-${idx}`}>
+                        <rect x={rx} y={ry} width="1.5" height="6" fill="#93c5fd" />
+                        <rect x={rx - 1.5} y={ry + 6} width="1.5" height="4" fill="#bfdbfe" />
+                      </g>
+                    );
+                  })}
+                </g>
+                <g className="animate-weather-rain-slow" pointerEvents="none" opacity={atmos.weather === 'storm' ? 0.72 : 0.48}>
+                  {Array.from({ length: atmos.weather === 'storm' ? 16 : 8 }).map((_, idx) => {
+                    const rx = 24 + ((idx * 59) % 404);
+                    const ry = 14 + ((idx * 37) % 150);
+                    return (
+                      <g key={`hrain-b-${idx}`}>
+                        <rect x={rx} y={ry} width="1.5" height="5" fill="#60a5fa" />
+                        <rect x={rx - 1.5} y={ry + 5} width="1.5" height="4" fill="#dbeafe" />
+                      </g>
+                    );
+                  })}
+                </g>
+                {/* Ground Rain Splashes */}
+                <g pointerEvents="none" opacity="0.65">
+                  {[22, 68, 128, 232, 318, 366, 408].map((sx, si) => (
+                    <rect key={`rsplash-${si}`} x={sx} y="176" width="4" height="2" fill="#93c5fd" />
+                  ))}
+                </g>
+              </>
+            )}
+            {atmos.weather === 'snow' && (
+              <g className="animate-weather-snow" pointerEvents="none" opacity="0.9">
+                {Array.from({ length: atmos.snowFlakes }).map((_, idx) => {
+                  const sx = 12 + ((idx * 41) % 416);
+                  const sy = 8 + ((idx * 29) % 168);
+                  return <rect key={`hsnow-${idx}`} x={sx} y={sy} width="2.5" height="2.5" fill={idx % 2 === 0 ? '#ffffff' : '#dbeafe'} />;
+                })}
               </g>
             )}
             {mwProg.ascensionLevel > 0 && (
@@ -2848,8 +3423,12 @@ export function HomeSection({
                     )}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-[#f5f5f7]">{tr.name}</p>
-                    <p className="text-[11px] text-[#8e8e93]">{tr.desc}</p>
+                    <p className="text-xs font-semibold text-[#f5f5f7]">
+                      {save.language === 'de' ? (tr.nameDe || tr.name) : tr.name}
+                    </p>
+                    <p className="text-[11px] text-[#8e8e93]">
+                      {save.language === 'de' ? (tr.descDe || tr.desc) : tr.desc}
+                    </p>
                   </div>
                 </div>
               );

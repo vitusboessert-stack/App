@@ -4,6 +4,7 @@ export interface TranslationStrings {
   // Navigation & Top Bar
   navHabits: string;
   navTodos: string;
+  navFocus: string;
   navRealm: string;
   resolveDay: string;
   doneToday: string;
@@ -121,6 +122,7 @@ export interface TranslationStrings {
 const EN: TranslationStrings = {
   navHabits: 'Habits',
   navTodos: 'To-Dos',
+  navFocus: 'Focus',
   navRealm: 'Realm',
   resolveDay: 'Resolve Day',
   doneToday: 'done today',
@@ -229,6 +231,7 @@ const EN: TranslationStrings = {
 const DE: TranslationStrings = {
   navHabits: 'Gewohnheiten',
   navTodos: 'Aufgaben',
+  navFocus: 'Fokus',
   navRealm: 'Reich',
   resolveDay: 'Tag abschließen',
   doneToday: 'heute erledigt',

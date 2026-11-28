@@ -1,153 +1,480 @@
-import type { AchievementTier, GearItem, OwnedPet } from '../types/arcana';
+import type { AchievementTier, BossArtKind, GearItem, OwnedPet } from '../types/arcana';
 import { PixelGrid, SPRITE_INK, mixHex, shadeHex } from './PixelGrid';
 
-export type BossArtKind = 'wyrm' | 'golem' | 'hydra' | 'lich' | 'kraken' | 'titan' | 'reaper';
+export type { BossArtKind };
+
+export function getBossGlowColor(art?: BossArtKind): string {
+  switch (art) {
+    case 'reaper':
+      return '#c084fc';
+    case 'warlock':
+      return '#f472b6';
+    case 'plaguelich':
+      return '#4ade80';
+    case 'wyrm':
+      return '#fb923c';
+    case 'cyclops':
+      return '#f59e0b';
+    case 'shadowblade':
+      return '#f43f5e';
+    case 'lich':
+      return '#38bdf8';
+    case 'kraken':
+      return '#2dd4bf';
+    case 'titan':
+      return '#f97316';
+    case 'golem':
+      return '#60a5fa';
+    case 'hydra':
+      return '#a78bfa';
+    default:
+      return '#e879f9';
+  }
+}
 
 export function buildBossSprite(index: number, art?: BossArtKind): { width: number; height: number; rects: string } {
-  const kinds: BossArtKind[] = ['wyrm', 'golem', 'hydra', 'lich', 'kraken', 'titan', 'reaper'];
+  const kinds: BossArtKind[] = [
+    'wyrm',
+    'cyclops',
+    'plaguelich',
+    'golem',
+    'hydra',
+    'lich',
+    'warlock',
+    'kraken',
+    'shadowblade',
+    'titan',
+    'reaper',
+  ];
   const kind = art || kinds[Math.abs(index) % kinds.length];
-  const g = new PixelGrid(64, 48);
+  const g = new PixelGrid(80, 68);
 
-  if (kind === 'wyrm') {
-    g.poly([[16, 24], [4, 10], [8, 28], [18, 30]], '#59273d');
-    g.poly([[48, 24], [60, 10], [56, 28], [46, 30]], '#59273d');
-    g.line(6, 14, 16, 26, '#8c3d59', 1);
-    g.line(58, 14, 48, 26, '#8c3d59', 1);
-    g.poly([[44, 36], [58, 32], [60, 36], [46, 41]], '#7a314c');
-    g.ellipse(32, 31, 14, 11, '#7a314c');
-    g.ellipse(29, 28, 9, 7, '#a84764');
-    g.box(26, 31, 11, 9, '#cfa08c');
-    g.box(27, 34, 9, 1, '#9c6e60');
-    g.box(27, 37, 9, 1, '#9c6e60');
-    g.poly([[20, 17], [15, 6], [24, 15]], '#e6d3b8');
-    g.poly([[44, 17], [49, 6], [40, 15]], '#e6d3b8');
-    g.ellipse(32, 20, 11, 7, '#993d5a');
-    g.ellipse(30, 18, 7, 4, '#c45a76');
-    g.box(24, 18, 4, 3, '#240f1a');
-    g.box(36, 18, 4, 3, '#240f1a');
-    g.box(25, 19, 2, 2, '#ff6e6e');
-    g.box(37, 19, 2, 2, '#ff6e6e');
-    g.set(25, 19, '#fff2b2');
-    g.set(37, 19, '#fff2b2');
-    g.box(25, 24, 14, 3, '#290e19');
-    for (const fx of [26, 30, 34, 37]) {
-      g.box(fx, 24, 2, 2, '#f5e9dc');
+  if (kind === 'reaper') {
+    // Hooded Violet Reaper with Rune-Crystal Scythe, Chest Sigil & Hanging Lantern (ref: image_6b05bdc2)
+    // Staff & curved astral scythe blade
+    g.line(18, 63, 21, 13, '#5c3c28', 3);
+    g.line(19, 63, 21, 14, '#85583a', 1);
+    for (const wy of [20, 26, 35, 45, 54]) {
+      g.box(17, wy, 5, 2, '#9c836e');
     }
-  } else if (kind === 'golem') {
-    g.box(7, 14, 9, 14, '#546685');
-    g.box(9, 16, 4, 10, '#859ec4');
-    g.box(48, 14, 9, 14, '#546685');
-    g.box(50, 16, 4, 10, '#859ec4');
-    g.box(17, 16, 30, 26, '#485570');
-    g.box(19, 18, 12, 22, '#6d80a3');
-    g.box(21, 9, 22, 9, '#627394');
-    g.box(23, 6, 4, 4, '#92e8ff');
-    g.box(37, 6, 4, 4, '#92e8ff');
-    g.ellipse(32, 29, 5, 5, '#2b3447');
-    g.ellipse(32, 29, 3, 3, '#7ce4ff');
-    g.set(31, 28, '#ffffff');
-    g.box(24, 13, 16, 3, '#1a1f2e');
-    g.box(26, 14, 4, 2, '#8cebff');
-    g.box(35, 14, 4, 2, '#8cebff');
-    g.box(21, 38, 22, 2, '#7ce4ff');
+    // Ornate scythe socket & glowing purple crystal
+    g.poly([[15, 11], [22, 6], [27, 11], [22, 16]], '#4a4359');
+    g.poly([[18, 11], [22, 8], [25, 11], [22, 14]], '#7c3aed');
+    g.box(21, 10, 2, 2, '#f5d0fe');
+    g.set(22, 9, '#ffffff');
+    // Curved crescent blade
+    g.poly([[24, 8], [39, 4], [52, 8], [43, 12], [29, 12]], '#7c7694');
+    g.poly([[27, 7], [40, 5], [50, 8], [39, 9]], '#cbd5e1');
+    g.line(30, 5, 48, 7, '#ffffff', 1);
+    g.line(29, 10, 42, 10, '#c084fc', 1);
+    g.poly([[18, 12], [13, 17], [16, 19], [20, 14]], '#5e5673');
+
+    // Tattered lower robes & flying cloak shreds
+    g.poly([[20, 59], [26, 26], [56, 26], [64, 57], [56, 61], [50, 56], [44, 62], [38, 56], [32, 62], [25, 55]], '#211430');
+    g.poly([[25, 55], [29, 28], [52, 28], [58, 54], [48, 52], [40, 58], [32, 52]], '#351f4d');
+    g.poly([[15, 48], [23, 27], [28, 49], [20, 54]], '#2d1a42');
+    g.poly([[54, 27], [65, 48], [60, 54], [53, 45]], '#2d1a42');
+    // Outer cloak tattered tips
+    g.poly([[14, 59], [21, 51], [24, 60]], '#4d2b70');
+    g.poly([[58, 52], [67, 58], [61, 61]], '#4d2b70');
+
+    // Draped mantle & shoulder rings
+    g.poly([[24, 26], [30, 19], [50, 19], [56, 26], [49, 32], [31, 32]], '#472866');
+    g.poly([[26, 25], [32, 20], [48, 20], [54, 25]], '#623a8c');
+    g.ellipse(32, 24, 2, 2, '#94a3b8');
+    g.ellipse(48, 24, 2, 2, '#94a3b8');
+    g.set(32, 24, '#1e1b2e');
+    g.set(48, 24, '#1e1b2e');
+
+    // Deep pointed hood & glowing eyes
+    g.poly([[29, 21], [34, 8], [46, 8], [51, 21]], '#3a2154');
+    g.poly([[32, 20], [36, 9], [44, 9], [48, 20]], '#533078');
+    g.ellipse(40, 16, 6, 5, '#09050f');
+    g.box(36, 15, 2, 2, '#e879f9');
+    g.box(42, 15, 2, 2, '#e879f9');
+    g.set(36, 15, '#ffffff');
+    g.set(42, 15, '#ffffff');
+
+    // Glowing diamond chest rune
+    g.poly([[40, 24], [46, 30], [40, 36], [34, 30]], '#7e22ce');
+    g.poly([[40, 26], [44, 30], [40, 34], [36, 30]], '#d8b4fe');
+    g.box(39, 27, 2, 6, '#ffffff');
+    g.box(37, 29, 6, 2, '#ffffff');
+
+    // Leather belt, buckle, tabard & glowing violet lantern
+    g.box(31, 36, 18, 3, '#543526');
+    g.box(38, 35, 4, 4, '#cbd5e1');
+    g.box(39, 36, 2, 2, '#1f162b');
+    g.poly([[37, 39], [43, 39], [44, 57], [40, 61], [36, 57]], '#4a2969');
+    g.line(40, 41, 40, 56, '#a855f7', 1);
+    // Hanging lantern
+    g.box(32, 41, 4, 6, '#3f3b52');
+    g.box(33, 42, 2, 4, '#c084fc');
+    g.set(33, 43, '#ffffff');
+
+    // Gauntleted hands gripping staff & gesturing
+    g.box(17, 29, 5, 4, '#94a3b8');
+    g.box(18, 30, 3, 2, '#cbd5e1');
+    g.box(52, 39, 5, 5, '#64748b');
+    g.box(53, 40, 3, 2, '#cbd5e1');
+  } else if (kind === 'warlock') {
+    // Floating Arcane Necro-Warlock with Pink Skull Aura & Cyan Eyes (ref: image_b8239bce)
+    // Floating tattered purple robes
+    g.poly([[23, 56], [28, 30], [52, 30], [57, 56], [51, 50], [47, 61], [43, 51], [40, 63], [37, 51], [33, 61], [29, 50]], '#3b2166');
+    g.poly([[28, 52], [32, 31], [48, 31], [52, 52], [45, 49], [40, 56], [35, 49]], '#5b3499');
+    // Silver rune trim along flared skirt
+    g.line(24, 55, 31, 37, '#94a3b8', 1);
+    g.line(56, 55, 49, 37, '#94a3b8', 1);
+    g.box(34, 32, 12, 14, '#7c3aed');
+    g.box(38, 34, 4, 12, '#475569');
+
+    // Raised casting sleeves & pale clawed hands
+    g.poly([[16, 30], [26, 26], [31, 33], [20, 39]], '#4c2b82');
+    g.poly([[64, 30], [54, 26], [49, 33], [60, 39]], '#4c2b82');
+    g.box(15, 29, 3, 7, '#64748b');
+    g.box(62, 29, 3, 7, '#64748b');
+    g.box(12, 22, 6, 7, '#cbbab0');
+    g.box(62, 22, 6, 7, '#cbbab0');
+    g.set(12, 21, '#f2e8e1');
+    g.set(15, 21, '#f2e8e1');
+    g.set(64, 21, '#f2e8e1');
+    g.set(67, 21, '#f2e8e1');
+
+    // Spiked purple & silver mantle collar
+    g.poly([[22, 26], [31, 21], [49, 21], [58, 26], [50, 32], [30, 32]], '#6d28d9');
+    g.poly([[21, 25], [29, 20], [31, 23]], '#cbd5e1');
+    g.poly([[59, 25], [51, 20], [49, 23]], '#cbd5e1');
+
+    // Horned dark cowl, pale scarred face, flowing beard & glowing cyan eyes
+    g.poly([[28, 25], [27, 10], [34, 15], [46, 15], [53, 10], [52, 25]], '#271745');
+    g.box(32, 15, 16, 12, '#b8a9bd');
+    g.box(34, 16, 12, 5, '#d6cad9');
+    g.box(33, 18, 5, 3, '#0f172a');
+    g.box(42, 18, 5, 3, '#0f172a');
+    g.box(34, 19, 4, 2, '#38bdf8');
+    g.box(42, 19, 4, 2, '#38bdf8');
+    g.set(35, 19, '#e0f2fe');
+    g.set(43, 19, '#e0f2fe');
+    // Dark forked beard & forehead rune
+    g.box(36, 15, 2, 2, '#9333ea');
+    g.poly([[34, 24], [46, 24], [43, 38], [40, 41], [37, 38]], '#1e1b2e');
+    g.line(40, 26, 40, 37, '#334155', 1);
+
+    // Floating radiant pink/violet spectral skull above head
+    g.ellipse(40, 8, 8, 6, '#d946ef');
+    g.ellipse(40, 8, 6, 5, '#f5d0fe');
+    g.box(36, 7, 3, 3, '#3b0764');
+    g.box(41, 7, 3, 3, '#3b0764');
+    g.box(39, 10, 2, 2, '#3b0764');
+    g.box(37, 12, 6, 2, '#fbcfe8');
+  } else if (kind === 'plaguelich') {
+    // Horned Green-Flame Lich with Grinning Skull & Twin Emerald Fireballs (ref: image_35fc2463)
+    // Flowing tattered moss & slate cloak behind
+    g.poly([[10, 42], [24, 24], [56, 24], [64, 58], [22, 58], [13, 52], [18, 47]], '#3f4539');
+    g.poly([[26, 56], [29, 27], [52, 27], [58, 56], [42, 58]], '#687a6a');
+    g.poly([[28, 36], [42, 32], [54, 55], [27, 55]], '#869c87');
+    g.line(11, 46, 25, 36, '#7a8f7b', 2);
+    g.line(14, 52, 26, 46, '#566357', 2);
+
+    // Armored collar & crimson ruby clasp
+    g.poly([[30, 25], [50, 25], [47, 32], [33, 32]], '#4b5563');
+    g.ellipse(36, 29, 2, 2, '#eab308');
+    g.set(36, 29, '#ef4444');
+
+    // Crowned skull with sweeping curved ivory horns
+    g.poly([[31, 14], [24, 9], [22, 13], [27, 17]], '#d6cbb5');
+    g.poly([[49, 14], [57, 7], [60, 12], [54, 17]], '#e8dec8');
+    g.box(33, 7, 14, 5, '#594833');
+    g.box(39, 6, 2, 5, '#60a5fa');
+    g.ellipse(40, 17, 7, 7, '#e2e8f0');
+    g.box(36, 20, 8, 5, '#cbd5e1');
+    g.box(36, 15, 3, 3, '#052e16');
+    g.box(42, 15, 3, 3, '#052e16');
+    g.set(37, 16, '#4ade80');
+    g.set(43, 16, '#4ade80');
+    g.box(37, 21, 6, 3, '#450a0a');
+    g.box(38, 21, 4, 1, '#f8fafc');
+    g.box(38, 23, 4, 1, '#f8fafc');
+
+    // Skeletal arms & twin blazing emerald fireballs
+    g.line(30, 32, 22, 38, '#cbd5e1', 2);
+    g.line(50, 32, 52, 38, '#cbd5e1', 2);
+    // Left large emerald fireball
+    g.ellipse(19, 34, 8, 9, '#16a34a');
+    g.poly([[19, 17], [25, 29], [19, 36], [13, 29]], '#4ade80');
+    g.ellipse(19, 34, 5, 6, '#86efac');
+    g.ellipse(19, 34, 3, 3, '#ecfccb');
+    g.set(14, 24, '#bbf7d0');
+    g.set(24, 21, '#bbf7d0');
+    // Right emerald fireball
+    g.ellipse(53, 36, 7, 8, '#16a34a');
+    g.poly([[53, 22], [58, 32], [53, 38], [48, 32]], '#4ade80');
+    g.ellipse(53, 36, 4, 5, '#86efac');
+    g.ellipse(53, 36, 2, 2, '#ffffff');
+  } else if (kind === 'wyrm') {
+    // Classic Crimson Fire Wyrm with Huge Spread Amber Wings & Spiked Tail (ref: image_2d3cab36)
+    // Back wing (left/upper sweep)
+    g.poly([[32, 24], [14, 7], [10, 9], [23, 25]], '#8c1d18');
+    g.poly([[23, 23], [15, 11], [19, 14], [29, 25]], '#dc2626');
+    g.box(10, 8, 4, 2, '#e2e8f0');
+
+    // Front huge spread wing with golden-orange membrane
+    g.poly([[38, 24], [64, 7], [70, 9], [58, 21], [66, 24], [52, 33], [42, 41]], '#991b1b');
+    g.poly([[41, 25], [61, 12], [55, 22], [62, 24], [51, 31], [42, 37]], '#f59e0b');
+    g.poly([[43, 27], [56, 17], [51, 29]], '#fde047');
+    // Wing rib bones
+    g.line(39, 24, 67, 8, '#7f1d1d', 2);
+    g.line(41, 25, 64, 24, '#7f1d1d', 1);
+    g.line(41, 27, 53, 33, '#7f1d1d', 1);
+    g.box(67, 7, 3, 2, '#f8fafc');
+
+    // Curving spiked crimson tail
+    g.poly([[38, 44], [48, 54], [60, 52], [67, 36], [63, 35], [57, 48], [48, 49], [41, 41]], '#991b1b');
+    g.line(42, 46, 58, 50, '#dc2626', 2);
+    g.set(67, 35, '#fca5a5');
+
+    // Muscular wyrm torso & golden belly scales
+    g.ellipse(36, 36, 10, 12, '#b91c1c');
+    g.ellipse(34, 34, 6, 8, '#dc2626');
+    for (const [bx, by] of [[28, 30], [29, 34], [31, 38], [33, 41]] as const) {
+      g.box(bx, by, 5, 2, '#fbbf24');
+    }
+
+    // Haunches, legs & white talons
+    g.poly([[29, 41], [38, 43], [36, 53], [26, 53]], '#991b1b');
+    g.line(31, 52, 24, 57, '#dc2626', 2);
+    g.box(21, 56, 3, 3, '#f8fafc');
+    g.box(34, 54, 3, 3, '#f8fafc');
+
+    // Neck, horned dragon skull, roaring jaw & glowing eye
+    g.poly([[21, 26], [31, 22], [35, 30], [26, 33]], '#b91c1c');
+    g.poly([[16, 26], [27, 25], [28, 37], [17, 38]], '#dc2626');
+    // Twin ivory horns
+    g.poly([[19, 25], [16, 17], [21, 23]], '#f8fafc');
+    g.poly([[24, 25], [24, 17], [27, 24]], '#e2e8f0');
+    // Glowing eye & roaring fangs
+    g.box(19, 29, 2, 3, '#fef08a');
+    g.set(19, 30, '#ffffff');
+    g.box(17, 37, 7, 5, '#450a0a');
+    g.box(17, 37, 2, 2, '#f8fafc');
+    g.box(21, 37, 2, 2, '#f8fafc');
+    g.box(19, 41, 6, 3, '#991b1b');
+  } else if (kind === 'cyclops') {
+    // Hulking Ironclad Cyclops Titan with Spiked Pauldron & Stone Club (ref: image_af9d4652)
+    // Raised massive left fist
+    g.box(11, 6, 11, 17, '#c99386');
+    g.box(13, 8, 6, 11, '#dfb0a4');
+    g.box(13, 21, 14, 7, '#b57f72');
+
+    // Towering torso & scarred musculature
+    g.box(23, 14, 31, 32, '#c99386');
+    g.box(25, 16, 16, 26, '#dba79a');
+    g.box(26, 28, 12, 3, '#9e685c');
+    g.box(38, 18, 3, 14, '#8f594d');
+
+    // Single fierce cyclops eye & ivory crown horn
+    g.poly([[33, 11], [37, 3], [41, 11]], '#fef3c7');
+    g.box(36, 4, 2, 5, '#ffffff');
+    g.box(29, 13, 11, 8, '#f8fafc');
+    g.box(32, 15, 5, 5, '#334155');
+    g.box(33, 16, 3, 3, '#ef4444');
+    g.set(34, 16, '#ffffff');
+    g.box(29, 21, 11, 2, '#9e685c');
+
+    // Spiked iron shoulder pauldron & right arm holding stone club
+    g.poly([[49, 12], [63, 10], [66, 25], [51, 25]], '#64748b');
+    g.poly([[51, 13], [61, 12], [63, 22], [52, 22]], '#94a3b8');
+    g.poly([[54, 12], [58, 5], [61, 12]], '#cbd5e1');
+    g.box(55, 25, 9, 20, '#b57f72');
+    // Massive iron-banded war club
+    g.line(59, 44, 61, 62, '#475569', 5);
+    g.box(57, 54, 9, 8, '#334155');
+    g.box(59, 56, 4, 4, '#64748b');
+
+    // Fur loincloth, legs & heavy feet
+    g.poly([[22, 43], [54, 43], [56, 52], [44, 54], [38, 50], [32, 54], [22, 51]], '#784b2a');
+    g.box(25, 45, 26, 4, '#945f37');
+    g.box(25, 52, 11, 12, '#b57f72');
+    g.box(42, 52, 11, 12, '#b57f72');
+    g.box(21, 61, 15, 5, '#c99386');
+    g.box(41, 61, 15, 5, '#c99386');
+    g.box(22, 64, 3, 2, '#fef3c7');
+    g.box(27, 64, 3, 2, '#fef3c7');
+    g.box(43, 64, 3, 2, '#fef3c7');
+    g.box(48, 64, 3, 2, '#fef3c7');
+  } else if (kind === 'shadowblade') {
+    // Crouching Crimson-Eyed Abyssal Phantom with Dark Rune Dagger (ref: image_297410f3)
+    // Flowing wind-whipped shadow cloak tail
+    g.poly([[18, 60], [34, 49], [37, 25], [53, 25], [51, 42], [63, 51], [48, 55], [37, 55], [27, 62]], '#0e0b16');
+    g.poly([[39, 28], [50, 28], [58, 49], [46, 51], [35, 56]], '#1a1529');
+    g.poly([[16, 58], [28, 54], [24, 61]], '#2b2240');
+
+    // Crouching legs
+    g.poly([[51, 45], [64, 50], [54, 59], [50, 56], [56, 50]], '#1a1529');
+    g.box(50, 58, 9, 3, '#0e0b16');
+
+    // Extended left dagger arm & dark rune-blade
+    g.poly([[39, 22], [23, 35], [27, 41], [42, 28]], '#141021');
+    // Tattered sleeve wisps
+    g.line(31, 35, 30, 44, '#241c38', 1);
+    g.line(34, 34, 34, 41, '#241c38', 1);
+    // Crossguard & obsidian dagger
+    g.line(21, 35, 27, 42, '#312e47', 2);
+    g.set(24, 37, '#ef4444');
+    g.line(23, 39, 7, 56, '#1e1b2e', 3);
+    g.line(22, 39, 8, 54, '#6366f1', 1);
+    g.set(7, 56, '#c7d2fe');
+
+    // Raised clawed hand
+    g.poly([[52, 24], [61, 29], [66, 24], [68, 29], [59, 34]], '#141021');
+    g.line(58, 32, 58, 39, '#241c38', 1);
+    g.set(67, 22, '#475569');
+    g.set(69, 25, '#475569');
+    g.set(69, 28, '#475569');
+
+    // Deep shadow hood & glowing crimson eyes
+    g.poly([[42, 24], [45, 11], [55, 11], [58, 23]], '#181326');
+    g.ellipse(50, 18, 5, 5, '#050308');
+    g.box(46, 16, 3, 2, '#ef4444');
+    g.box(52, 16, 3, 2, '#ef4444');
+    g.set(47, 16, '#fca5a5');
+    g.set(53, 16, '#fca5a5');
   } else if (kind === 'lich') {
-    // The Ashen Timekeeper: floating horned arcane lich with hourglass phylactery
-    g.poly([[18, 41], [22, 21], [42, 21], [46, 41], [38, 38], [32, 43], [26, 38]], '#263852');
-    g.poly([[21, 39], [24, 22], [40, 22], [43, 39]], '#395782');
-    g.box(27, 23, 10, 16, '#1f2b40');
-    g.box(30, 25, 4, 10, '#64d2ff');
-    g.ellipse(32, 15, 7, 7, '#e2e8f0');
-    g.box(28, 19, 8, 4, '#cbd5e1');
-    g.poly([[25, 13], [19, 6], [27, 11]], '#64d2ff');
-    g.poly([[39, 13], [45, 6], [37, 11]], '#64d2ff');
-    g.box(28, 13, 3, 3, '#0f172a');
-    g.box(34, 13, 3, 3, '#0f172a');
-    g.box(29, 14, 2, 2, '#7ceeff');
-    g.box(35, 14, 2, 2, '#7ceeff');
-    // Floating hourglass staff & Frost runes
-    g.line(12, 40, 12, 14, '#7d93b5', 2);
-    g.box(9, 10, 6, 2, '#f5d47a');
-    g.box(9, 17, 6, 2, '#f5d47a');
-    g.poly([[10, 12], [14, 12], [12, 15]], '#64d2ff');
-    g.poly([[12, 14], [10, 17], [14, 17]], '#64d2ff');
-    g.ellipse(51, 20, 4, 4, '#244b66');
-    g.ellipse(51, 20, 2, 2, '#99f6ff');
+    // Frost-Horned Ashen Timekeeper with Floating Hourglass Staff & Frost Runes
+    g.poly([[23, 59], [28, 27], [52, 27], [57, 59], [48, 55], [40, 62], [32, 55]], '#1e314a');
+    g.poly([[28, 55], [32, 29], [48, 29], [52, 55]], '#2d4d75');
+    g.box(35, 30, 10, 22, '#172336');
+    g.box(38, 33, 4, 16, '#38bdf8');
+    g.box(39, 36, 2, 10, '#e0f2fe');
+    // Armored frost pauldrons
+    g.poly([[22, 31], [30, 24], [34, 31]], '#476b99');
+    g.poly([[58, 31], [50, 24], [46, 31]], '#476b99');
+    // Crowned frost skull
+    g.ellipse(40, 18, 8, 8, '#e2e8f0');
+    g.box(35, 23, 10, 4, '#cbd5e1');
+    g.poly([[32, 15], [23, 5], [34, 12]], '#38bdf8');
+    g.poly([[48, 15], [57, 5], [46, 12]], '#38bdf8');
+    g.box(35, 16, 3, 3, '#0f172a');
+    g.box(42, 16, 3, 3, '#0f172a');
+    g.box(36, 17, 2, 2, '#7ceeff');
+    g.box(43, 17, 2, 2, '#7ceeff');
+    // Hourglass staff
+    g.line(15, 60, 15, 16, '#64748b', 2);
+    g.box(10, 10, 10, 2, '#f5d47a');
+    g.box(10, 21, 10, 2, '#f5d47a');
+    g.poly([[12, 12], [18, 12], [15, 16]], '#64d2ff');
+    g.poly([[15, 16], [12, 21], [18, 21]], '#64d2ff');
+    g.set(15, 16, '#ffffff');
+    // Floating frost orb
+    g.ellipse(64, 24, 5, 5, '#1d4ed8');
+    g.ellipse(64, 24, 3, 3, '#67e8f9');
+    g.set(63, 23, '#ffffff');
   } else if (kind === 'kraken') {
-    // The Abyssal Leviathan: deep-sea horror with bioluminescent crest & tentacles
-    for (const [tx1, ty1, tx2, ty2] of [
-      [18, 34, 7, 25],
-      [21, 37, 10, 42],
-      [46, 34, 57, 25],
-      [43, 37, 54, 42],
-      [27, 38, 22, 44],
-      [37, 38, 42, 44],
+    // Abyssal Reef Leviathan with Surging Tentacles & Bioluminescent Crown
+    for (const [tx1, ty1, tx2, ty2, tx3, ty3] of [
+      [25, 44, 12, 36, 7, 22],
+      [28, 49, 14, 54, 10, 62],
+      [55, 44, 68, 36, 73, 22],
+      [52, 49, 66, 54, 70, 62],
+      [33, 52, 26, 60, 24, 64],
+      [47, 52, 54, 60, 56, 64],
     ] as const) {
-      g.line(tx1, ty1, tx2, ty2, '#286e5c', 3);
-      g.set(tx2, ty2, '#5ce09e');
+      g.line(tx1, ty1, tx2, ty2, '#1e5e50', 4);
+      g.line(tx2, ty2, tx3, ty3, '#2d826e', 3);
+      g.set(tx3, ty3, '#5eead4');
     }
-    g.ellipse(32, 22, 13, 14, '#205749');
-    g.ellipse(30, 18, 9, 10, '#2e7d68');
-    g.poly([[23, 11], [16, 17], [22, 18]], '#3aa687');
-    g.poly([[41, 11], [48, 17], [42, 18]], '#3aa687');
-    g.box(24, 23, 5, 3, '#102922');
-    g.box(35, 23, 5, 3, '#102922');
-    g.box(25, 24, 3, 2, '#7affc2');
-    g.box(36, 24, 3, 2, '#7affc2');
-    g.set(32, 13, '#aefce0');
-    g.set(32, 16, '#5ce09e');
-    g.box(28, 30, 8, 2, '#e2f7ec');
+    // Bulbous armored cephalopod mantle & dorsal fins
+    g.poly([[27, 15], [16, 22], [25, 27]], '#38bdf8');
+    g.poly([[53, 15], [64, 22], [55, 27]], '#38bdf8');
+    g.ellipse(40, 28, 15, 17, '#1b4d42');
+    g.ellipse(38, 24, 10, 12, '#287362');
+    g.ellipse(36, 19, 5, 6, '#3ca38b');
+    // Glowing crest & piercing sea-monster eyes
+    g.box(38, 11, 4, 8, '#5eead4');
+    g.box(30, 29, 6, 4, '#091f1a');
+    g.box(44, 29, 6, 4, '#091f1a');
+    g.box(31, 30, 4, 2, '#5eead4');
+    g.box(45, 30, 4, 2, '#5eead4');
+    g.set(32, 30, '#ffffff');
+    g.set(46, 30, '#ffffff');
+    // Serrated maw
+    g.box(34, 38, 12, 4, '#0f241f');
+    for (const fx of [35, 38, 41, 44]) {
+      g.box(fx, 38, 2, 2, '#e2f7ec');
+    }
   } else if (kind === 'titan') {
-    // The Ironward Colossus: magma-forged siege titan
-    g.box(6, 16, 10, 16, '#523c35');
-    g.box(8, 18, 5, 11, '#856256');
-    g.box(48, 16, 10, 16, '#523c35');
-    g.box(51, 18, 5, 11, '#856256');
-    g.box(17, 14, 30, 28, '#42302b');
-    g.box(20, 17, 24, 22, '#63483f');
-    g.poly([[23, 9], [25, 5], [39, 5], [41, 9], [41, 16], [23, 16]], '#755449');
-    g.box(26, 11, 12, 3, '#1f110d');
-    g.box(27, 12, 4, 2, '#ff8d3b');
-    g.box(33, 12, 4, 2, '#ff8d3b');
-    g.poly([[25, 22], [39, 22], [36, 33], [28, 33]], '#26140f');
-    g.ellipse(32, 27, 4, 4, '#ff7726');
-    g.ellipse(32, 27, 2, 2, '#fff099');
-    g.box(19, 36, 26, 3, '#fb923c');
-  } else if (kind === 'reaper') {
-    // The Eclipse Harbinger: hooded shadow phantom wielding astral scythe
-    g.line(48, 43, 46, 9, '#7a5942', 2);
-    g.poly([[46, 9], [28, 7], [22, 13], [36, 14], [46, 14]], '#c9d7e8');
-    g.line(23, 12, 45, 9, '#ffffff', 1);
-    g.poly([[18, 42], [23, 18], [41, 18], [45, 42], [36, 38], [32, 44], [26, 39]], '#2c1b3b');
-    g.poly([[21, 39], [25, 20], [38, 20], [41, 39]], '#472a61');
-    g.poly([[23, 19], [27, 9], [37, 9], [41, 19]], '#3b2252');
-    g.box(26, 13, 12, 6, '#140b1c');
-    g.box(28, 15, 3, 2, '#f07dff');
-    g.box(34, 15, 3, 2, '#f07dff');
-    g.set(29, 15, '#ffffff');
-    g.set(35, 15, '#ffffff');
-    g.ellipse(29, 28, 3, 4, '#9b4dca');
-    g.ellipse(29, 28, 1, 2, '#ffd6ff');
+    // Ironward Magma Colossus with Furnace Heart & Siege Gauntlets
+    g.box(8, 22, 13, 22, '#473029');
+    g.box(10, 24, 7, 16, '#7a5245');
+    g.box(59, 22, 13, 22, '#473029');
+    g.box(63, 24, 7, 16, '#7a5245');
+    g.box(9, 44, 11, 6, '#94a3b8');
+    g.box(60, 44, 11, 6, '#94a3b8');
+    // Pauldrons & massive iron torso
+    g.poly([[18, 22], [26, 15], [54, 15], [62, 22], [58, 52], [22, 52]], '#382621');
+    g.box(25, 20, 30, 28, '#593d35');
+    // Horned helm & glowing furnace visor
+    g.poly([[29, 13], [32, 6], [48, 6], [51, 13], [50, 21], [30, 21]], '#69493f');
+    g.poly([[29, 10], [23, 4], [28, 13]], '#cbd5e1');
+    g.poly([[51, 10], [57, 4], [52, 13]], '#cbd5e1');
+    g.box(33, 13, 14, 4, '#1c0f0c');
+    g.box(34, 14, 5, 2, '#fb923c');
+    g.box(41, 14, 5, 2, '#fb923c');
+    // Molten reactor core in chest
+    g.poly([[32, 27], [48, 27], [45, 41], [35, 41]], '#1c0f0c');
+    g.ellipse(40, 34, 5, 5, '#ea580c');
+    g.ellipse(40, 34, 3, 3, '#fde047');
+    g.set(39, 33, '#ffffff');
+    // Heavy legs
+    g.box(24, 52, 13, 12, '#473029');
+    g.box(43, 52, 13, 12, '#473029');
+    g.box(22, 46, 36, 4, '#f97316');
+  } else if (kind === 'golem') {
+    // Obsidian Archivist Rune Golem with Floating Crystal Runes
+    g.box(9, 20, 12, 20, '#3e4c66');
+    g.box(11, 22, 6, 15, '#667ca6');
+    g.box(59, 20, 12, 20, '#3e4c66');
+    g.box(63, 22, 6, 15, '#667ca6');
+    g.box(22, 21, 36, 33, '#333f54');
+    g.box(25, 24, 16, 27, '#4f6080');
+    g.box(27, 10, 26, 12, '#4b5b78');
+    // Floating frost crystal horns
+    g.poly([[28, 10], [25, 3], [32, 8]], '#7dd3fc');
+    g.poly([[52, 10], [55, 3], [48, 8]], '#7dd3fc');
+    g.box(30, 15, 20, 4, '#141926');
+    g.box(32, 16, 5, 2, '#7dd3fc');
+    g.box(43, 16, 5, 2, '#7dd3fc');
+    // Rune reactor & legs
+    g.ellipse(40, 37, 6, 6, '#1a2233');
+    g.ellipse(40, 37, 4, 4, '#38bdf8');
+    g.set(39, 36, '#ffffff');
+    g.box(26, 48, 28, 3, '#7dd3fc');
+    g.box(25, 54, 12, 10, '#2a3447');
+    g.box(43, 54, 12, 10, '#2a3447');
   } else {
-    g.ellipse(32, 34, 16, 9, '#3e6b5b');
-    g.ellipse(30, 32, 10, 6, '#59947b');
-    g.line(23, 29, 15, 17, '#4c806c', 4);
-    g.line(32, 28, 32, 12, '#59947b', 4);
-    g.line(41, 29, 49, 17, '#4c806c', 4);
-    g.box(28, 5, 8, 3, '#e8c468');
-    for (const [hx, hy, tint] of [
-      [15, 16, '#59947b'],
-      [32, 11, '#7858a6'],
-      [49, 16, '#59947b'],
+    // Nightshade Hydra: Triple-Headed Serpent Sovereign with Crown & Bioluminescent Fangs
+    g.ellipse(40, 47, 19, 12, '#345e4f');
+    g.ellipse(37, 45, 13, 8, '#4a856f');
+    g.line(29, 41, 18, 22, '#3e6e5c', 5);
+    g.line(40, 39, 40, 16, '#56437a', 5);
+    g.line(51, 41, 62, 22, '#3e6e5c', 5);
+    // Golden crown above central head
+    g.poly([[34, 10], [36, 5], [40, 8], [44, 5], [46, 10]], '#fbbf24');
+    for (const [hx, hy, tint, eye] of [
+      [17, 21, '#4f8f77', '#86efac'],
+      [40, 15, '#7c52ab', '#f0abfc'],
+      [63, 21, '#4f8f77', '#86efac'],
     ] as const) {
-      g.ellipse(hx, hy, 6, 5, tint);
-      g.box(hx - 3, hy - 1, 2, 2, '#b8ffcf');
-      g.box(hx + 2, hy - 1, 2, 2, '#b8ffcf');
-      g.box(hx - 2, hy + 3, 5, 1, '#f2e8dc');
+      g.ellipse(hx, hy, 8, 6, tint);
+      g.box(hx - 4, hy - 2, 3, 2, eye);
+      g.box(hx + 2, hy - 2, 3, 2, eye);
+      g.box(hx - 3, hy + 3, 7, 2, '#f8fafc');
     }
+    g.box(34, 53, 12, 3, '#a78bfa');
   }
 
   g.applyOutline(SPRITE_INK);
-  return { width: 64, height: 48, rects: g.toSvgRects() };
+  return { width: 80, height: 68, rects: g.toSvgRects() };
 }
 
 export function buildPetSprite(pet: Pick<OwnedPet, 'sprite' | 'color'> & { level?: number }): {

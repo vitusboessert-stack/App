@@ -13,12 +13,32 @@ export type HabitKind = 'good' | 'bad';
 export type HabitRhythm = 'daily' | 'every' | 'monthly' | 'weekdays';
 export type TaskPriority = 'A' | 'B' | 'C';
 export type LifeDomain = 'Knowledge' | 'Strength' | 'Discipline' | 'Mindfulness';
-export type TabId = 'habits' | 'todos' | 'realm';
+export type TabId = 'habits' | 'todos' | 'focus' | 'realm';
+export type AtmosphereOverride =
+  | 'auto'
+  | 'dawn'
+  | 'day'
+  | 'dusk'
+  | 'night'
+  | 'rain'
+  | 'storm'
+  | 'snow';
 export type SeasonTheme = 'fall' | 'christmas';
 export type AppLanguage = 'en' | 'de';
 export type TimeOfDay = 'morning' | 'day' | 'evening' | 'any';
 export type TodoResetMode = 'clear-done' | 'uncheck-all' | 'clear-all';
 export type AchievementTier = 'Basic' | 'Rare' | 'Epic' | 'Legendary';
+export type AmbientSoundscapeId =
+  | 'guild-hall'
+  | 'forest-path'
+  | 'boss-arena'
+  | 'arcane-study'
+  | 'dark-castle'
+  | 'hide-drift'
+  | 'sunken-temple'
+  | 'starlight-observatory'
+  | 'alchemist-cellar'
+  | 'nordic-fjord';
 
 export type RealmSection =
   | ''
@@ -408,7 +428,7 @@ export interface HomeState {
 }
 
 export interface ActiveFocusSession {
-  durationMin: 25 | 50 | 90;
+  durationMin: number;
   startedAt: number;
   questRefType: 'habit' | 'todo' | 'free';
   questRefId: string;
@@ -528,6 +548,75 @@ export interface HeroSave {
   todoResetMode?: TodoResetMode;
   rankXp?: number;
   highestRankIndex?: number;
+  storyArc?: StoryArcState;
+  ambientEnabled?: boolean;
+  ambientTrack?: AmbientSoundscapeId;
+  ambientVolume?: number;
+  ambientAutoWeather?: boolean;
+  atmosphereMode?: AtmosphereOverride;
+}
+
+export type BossArtKind =
+  | 'wyrm'
+  | 'golem'
+  | 'hydra'
+  | 'lich'
+  | 'kraken'
+  | 'titan'
+  | 'reaper'
+  | 'warlock'
+  | 'plaguelich'
+  | 'cyclops'
+  | 'shadowblade';
+
+export type BossMechanicKind =
+  | 'none'
+  | 'focus-ward'
+  | 'priority-a-armor'
+  | 'domain-resonance'
+  | 'clean-oath'
+  | 'routine-sync';
+
+export interface StoryArcStageDef {
+  id: string;
+  regionId: string;
+  bossName: string;
+  bossSubtitleEn: string;
+  bossSubtitleDe: string;
+  hp: number;
+  color: string;
+  art: BossArtKind;
+  mechanic: BossMechanicKind;
+  mechanicDomain?: LifeDomain;
+  cutsceneTitleEn: string;
+  cutsceneTitleDe: string;
+  merlinTextEn: string;
+  merlinTextDe: string;
+}
+
+export interface StoryArcDef {
+  id: WorldMapId;
+  chapterNumeral: string;
+  titleEn: string;
+  titleDe: string;
+  summaryEn: string;
+  summaryDe: string;
+  rewardXp: number;
+  rewardGold: number;
+  rewardEggs: number;
+  rewardTrophyId: string;
+  victoryTitleEn: string;
+  victoryTitleDe: string;
+  victoryMerlinEn: string;
+  victoryMerlinDe: string;
+  stages: StoryArcStageDef[];
+}
+
+export interface StoryArcState {
+  activeArcId: WorldMapId;
+  stageByArc: Record<WorldMapId, number>;
+  completedArcs: WorldMapId[];
+  seenCutscenes: string[];
 }
 
 export type GearSpriteId =
@@ -1253,14 +1342,24 @@ export const PETS: { name: string; rarity: PetRarity; weight: number; color: str
   { name: 'Solar Phoenix', rarity: 'Legendary', weight: 1, color: '#ff7447', sprite: 'phoenix' },
 ];
 
-export const BOSSES = [
-  { name: 'THE HOLLOW WYRM', subtitle: 'The hunger beneath unfinished plans', hp: 220, color: '#d37479', art: 'wyrm' as const },
-  { name: 'THE OBSIDIAN ARCHIVIST', subtitle: 'A keeper of unanswered promises', hp: 260, color: '#91a7e2', art: 'golem' as const },
-  { name: 'THE NIGHTSHADE SOVEREIGN', subtitle: 'The shadow that grows when time is lost', hp: 310, color: '#a887d4', art: 'hydra' as const },
-  { name: 'THE ASHEN TIMEKEEPER', subtitle: 'An undying lich who hoards wasted hours', hp: 340, color: '#64d2ff', art: 'lich' as const },
-  { name: 'THE ABYSSAL LEVIATHAN', subtitle: 'Terror rising from tides of delay', hp: 370, color: '#5ce09e', art: 'kraken' as const },
-  { name: 'THE IRONWARD COLOSSUS', subtitle: 'Forged from broken routines and rust', hp: 400, color: '#fb923c', art: 'titan' as const },
-  { name: 'THE ECLIPSE HARBINGER', subtitle: 'Phantom reaper of slipping resolve', hp: 440, color: '#e879f9', art: 'reaper' as const },
+export const BOSSES: {
+  name: string;
+  subtitle: string;
+  hp: number;
+  color: string;
+  art: BossArtKind;
+}[] = [
+  { name: 'THE HOLLOW WYRM', subtitle: 'The hunger beneath unfinished plans', hp: 230, color: '#ef4444', art: 'wyrm' },
+  { name: 'KRAGOR THE IRONBOUND', subtitle: 'Horned colossus guarding broken oaths', hp: 250, color: '#fb923c', art: 'cyclops' },
+  { name: 'MALAKOR THE PLAGUE-CROWNED', subtitle: 'Horned lich of emerald stagnation', hp: 280, color: '#4ade80', art: 'plaguelich' },
+  { name: 'THE OBSIDIAN ARCHIVIST', subtitle: 'A keeper of unanswered promises', hp: 300, color: '#91a7e2', art: 'golem' },
+  { name: 'THE NIGHTSHADE SOVEREIGN', subtitle: 'The shadow that grows when time is lost', hp: 320, color: '#a887d4', art: 'hydra' },
+  { name: 'THE ASHEN TIMEKEEPER', subtitle: 'An undying lich who hoards wasted hours', hp: 350, color: '#64d2ff', art: 'lich' },
+  { name: 'MORDRIN THE SKULLCALLER', subtitle: 'Arcane necromancer of fractured focus', hp: 380, color: '#c084fc', art: 'warlock' },
+  { name: 'THE ABYSSAL LEVIATHAN', subtitle: 'Terror rising from tides of delay', hp: 400, color: '#38bdf8', art: 'kraken' },
+  { name: 'NYX, THE SHADOWBLADE', subtitle: 'Abyssal phantom stalking hesitant minds', hp: 420, color: '#f43f5e', art: 'shadowblade' },
+  { name: 'THE IRONWARD COLOSSUS', subtitle: 'Forged from broken routines and rust', hp: 450, color: '#fb923c', art: 'titan' },
+  { name: 'THE ECLIPSE HARBINGER', subtitle: 'Phantom reaper of slipping resolve', hp: 490, color: '#e879f9', art: 'reaper' },
 ];
 
 export const PRIORITY_CONFIG: Record<
@@ -1869,7 +1968,7 @@ export const HOME_ROOMS: {
   baseCost: number;
   maxLevel: number;
 }[] = [
-  { id: 'living', name: 'Hearth & Living Hall', desc: '+2 Gold per completed quest per level', baseCost: 40, maxLevel: 5 },
+  { id: 'living', name: 'Hearth', desc: '+2 Gold per completed quest per level', baseCost: 40, maxLevel: 5 },
   { id: 'library', name: 'Study Library', desc: '+2 XP per completed quest per level', baseCost: 45, maxLevel: 5 },
   { id: 'training', name: 'Training Room', desc: '+1 STR & +2 Boss DMG per level', baseCost: 45, maxLevel: 5 },
   { id: 'garden', name: 'Herb Garden', desc: 'Restore +1 HP on clean day rollover per level', baseCost: 35, maxLevel: 5 },
@@ -1894,13 +1993,282 @@ export const HOME_FURNITURE: {
   { id: 'alchemy-cauldron', name: 'Bubbling Alchemy Cauldron', room: 'basement', cost: 65, perk: '+3 MP restored on clean days' },
 ];
 
-export const HOME_TROPHIES: Record<string, { name: string; desc: string; color: string }> = {
-  'first-weekly-boss': { name: 'Warden Banner', desc: 'Defeated or survived your first Weekly Boss.', color: '#fb923c' },
-  'boss-slayer': { name: 'Wyrmfang Crest', desc: 'Vanquished a Raid Boss.', color: '#e25f5f' },
-  'focus-adept': { name: 'Hourglass Relic', desc: 'Completed 25 Habits & To-Dos.', color: '#60a5fa' },
-  'world-explorer': { name: 'Cartographer Compass', desc: 'Explored 3 regions of the RPG World.', color: '#5ce09e' },
-  'board-master': { name: 'Golden Seal', desc: 'Completed a full Daily Quest Board.', color: '#e8b84b' },
+export const HOME_TROPHIES: Record<string, { name: string; nameDe?: string; desc: string; descDe?: string; color: string }> = {
+  'first-weekly-boss': {
+    name: 'Warden Banner',
+    nameDe: 'Wächter-Banner',
+    desc: 'Defeated or survived your first Weekly Boss.',
+    descDe: 'Deinen ersten Wochen-Boss bekämpft oder bezwungen.',
+    color: '#fb923c',
+  },
+  'boss-slayer': {
+    name: 'Wyrmfang Crest',
+    nameDe: 'Drachenzahn-Wappen',
+    desc: 'Vanquished a Raid Boss.',
+    descDe: 'Einen Raid-Boss bezwungen.',
+    color: '#e25f5f',
+  },
+  'focus-adept': {
+    name: 'Hourglass Relic',
+    nameDe: 'Stundenglas-Relikt',
+    desc: 'Completed 25 Habits & To-Dos.',
+    descDe: '25 Gewohnheiten & To-Dos abgeschlossen.',
+    color: '#60a5fa',
+  },
+  'world-explorer': {
+    name: 'Cartographer Compass',
+    nameDe: 'Kartographen-Kompass',
+    desc: 'Explored 3 regions of the RPG World.',
+    descDe: '3 Regionen der Weltkarte erkundet.',
+    color: '#5ce09e',
+  },
+  'board-master': {
+    name: 'Golden Seal',
+    nameDe: 'Goldenes Siegel',
+    desc: 'Completed a full Daily Quest Board.',
+    descDe: 'Ein komplettes Tagesbrett abgeschlossen.',
+    color: '#e8b84b',
+  },
+  'eldoria-vanquisher': {
+    name: 'Crimson Wyrm Skull',
+    nameDe: 'Purpur-Drachenschädel',
+    desc: 'Completed Story Arc I: Chronicle of Eldoria Valley.',
+    descDe: 'Story-Kampagne I: Chronik von Eldoria abgeschlossen.',
+    color: '#ef4444',
+  },
+  'frostfang-conqueror': {
+    name: 'Skullcaller Crown',
+    nameDe: 'Schädelrufer-Krone',
+    desc: 'Completed Story Arc II: Storms of Frostfang.',
+    descDe: 'Story-Kampagne II: Stürme des Frostzahns abgeschlossen.',
+    color: '#38bdf8',
+  },
+  'aetherium-sovereign': {
+    name: 'Eclipse Scythe Crest',
+    nameDe: 'Finsternis-Sensenwappen',
+    desc: 'Completed Story Arc III: The Aetherium Eclipse.',
+    descDe: 'Story-Kampagne III: Die Ätherium-Finsternis abgeschlossen.',
+    color: '#e879f9',
+  },
 };
+
+export const STORY_ARCS: StoryArcDef[] = [
+  {
+    id: 'map-1',
+    chapterNumeral: 'I',
+    titleEn: 'Chronicle of Eldoria Valley',
+    titleDe: 'Chronik des Tals von Eldoria',
+    summaryEn: 'Three warlords threaten the valley from the Moss Catacombs to the Obsidian Citadel.',
+    summaryDe: 'Drei Kriegsherren bedrohen das Tal von den Moos-Katakomben bis zur Obsidian-Zitadelle.',
+    rewardXp: 140,
+    rewardGold: 120,
+    rewardEggs: 1,
+    rewardTrophyId: 'eldoria-vanquisher',
+    victoryTitleEn: 'Eldoria Valley Liberated',
+    victoryTitleDe: 'Das Tal von Eldoria ist befreit',
+    victoryMerlinEn:
+      'Magnificent! As Ignis falls into the Obsidian Citadel’s embers, the pine winds of Eldoria clear at last. Take this Crimson Wyrm Skull for your Trophy Alcove — and prepare your sails for Frostfang.',
+    victoryMerlinDe:
+      'Großartig! Als Ignis in der Glut der Obsidian-Zitadelle fällt, klaren die Wälder von Eldoria endlich auf. Nimm diesen Purpur-Drachenschädel für deine Trophäennische — bald rufen die Stürme von Frostzahn!',
+    stages: [
+      {
+        id: 'arc1-cyclops',
+        regionId: 'moss-catacombs',
+        bossName: 'KRAGOR THE IRONBOUND',
+        bossSubtitleEn: 'Horned Cyclops blocking the Moss Catacombs',
+        bossSubtitleDe: 'Gehörnter Zyklop der Moos-Katakomben',
+        hp: 210,
+        color: '#fb923c',
+        art: 'cyclops',
+        mechanic: 'priority-a-armor',
+        cutsceneTitleEn: 'Chapter I · The Brute at the Gate',
+        cutsceneTitleDe: 'Kapitel I · Der Koloss am Tor',
+        merlinTextEn:
+          'Welcome to Eldoria’s campaign! Kragor the Ironbound wears heavy iron pauldrons that blunt casual strikes. Prioritize your most important Priority-A quests to shatter his vanguard armor for double damage!',
+        merlinTextDe:
+          'Willkommen in der Eldoria-Kampagne! Kragor trägt schwere Eisenschultern, die leichte Treffer abfangen. Priorität-A-Quests durchbrechen seine Rüstung und verursachen doppelten Schaden!',
+      },
+      {
+        id: 'arc1-plaguelich',
+        regionId: 'sunspire-keep',
+        bossName: 'MALAKOR THE PLAGUE-CROWNED',
+        bossSubtitleEn: 'Emerald-flame Lich haunting Sunspire Keep',
+        bossSubtitleDe: 'Grünflammen-Lich der Sonnenspitzen-Festung',
+        hp: 270,
+        color: '#4ade80',
+        art: 'plaguelich',
+        mechanic: 'focus-ward',
+        cutsceneTitleEn: 'Chapter I · The Emerald Ward',
+        cutsceneTitleDe: 'Kapitel I · Der Smaragd-Bann',
+        merlinTextEn:
+          'Kragor has fallen, yet emerald fires now burn atop Sunspire Keep! Malakor shields himself with a Focus Ward — complete Focus Sessions (Timer) to strike through his barrier with 2.2× arcane damage.',
+        merlinTextDe:
+          'Kragor ist gefallen, doch über der Sonnenspitzen-Festung lodern grüne Flammen! Malakor hüllt sich in einen Fokus-Schild — nutze Fokus-Sitzungen, um seine Barriere mit 2,2× Schaden zu sprengen.',
+      },
+      {
+        id: 'arc1-wyrm',
+        regionId: 'obsidian-citadel',
+        bossName: 'IGNIS, THE HOLLOW WYRM',
+        bossSubtitleEn: 'Winged Sovereign of the Obsidian Citadel',
+        bossSubtitleDe: 'Geflügelter Drache der Obsidian-Zitadelle',
+        hp: 340,
+        color: '#ef4444',
+        art: 'wyrm',
+        mechanic: 'domain-resonance',
+        mechanicDomain: 'Strength',
+        cutsceneTitleEn: 'Chapter I Finale · Wings Over Obsidian',
+        cutsceneTitleDe: 'Kapitel-I-Finale · Schwingen über Obsidian',
+        merlinTextEn:
+          'At last, the Obsidian Citadel opens before us! Ignis feeds on stagnation — channel your Strength domain quests for 2× resonant strikes, slay the wyrm, and claim Eldoria’s trophy for your cottage.',
+        merlinTextDe:
+          'Endlich liegt die Obsidian-Zitadelle vor uns! Ignis nährt sich von Trägheit — nutze Quests aus dem Bereich Stärke für 2× Resonanzschaden und erobere die Trophäe für dein Zuhause!',
+      },
+    ],
+  },
+  {
+    id: 'map-2',
+    chapterNumeral: 'II',
+    titleEn: 'Storms of Frostfang',
+    titleDe: 'Stürme des Frostzahns',
+    summaryEn: 'Sail the glacial isles to break the Sea Leviathan, Timekeeper Lich & Skullcaller.',
+    summaryDe: 'Segle durch das Eis-Archipel gegen Leviathan, Zeit-Lich und Schädelrufer.',
+    rewardXp: 230,
+    rewardGold: 200,
+    rewardEggs: 1,
+    rewardTrophyId: 'frostfang-conqueror',
+    victoryTitleEn: 'Frostfang Archipelago Pacified',
+    victoryTitleDe: 'Frostzahn-Archipel bezwungen',
+    victoryMerlinEn:
+      'Remarkable discipline, hero! Mordrin’s floating skull aura shatters across the northern aurora. Display the Skullcaller Crown proudly at home — only the Aetherium Rift remains.',
+    victoryMerlinDe:
+      'Beeindruckende Disziplin! Mordrins schwebende Schädel-Aura zerbricht unter dem Nordlicht. Stelle die Schädelrufer-Krone stolz in deiner Trophäennische aus — nun wartet nur noch der Ätherium-Riss.',
+    stages: [
+      {
+        id: 'arc2-kraken',
+        regionId: 'siren-strait',
+        bossName: 'VEXIS OF THE ABYSSAL REEF',
+        bossSubtitleEn: 'Leviathan stirring whirlpools in Siren Reef',
+        bossSubtitleDe: 'Tiefsee-Leviathan im Sirenenriff',
+        hp: 380,
+        color: '#38bdf8',
+        art: 'kraken',
+        mechanic: 'clean-oath',
+        cutsceneTitleEn: 'Chapter II · Tides of Temptation',
+        cutsceneTitleDe: 'Kapitel II · Gezeiten der Versuchung',
+        merlinTextEn:
+          'Welcome to Frostfang! Beneath Siren Reef lurks Vexis, drawn to impulsive slips. Every clean day where you resist bad habits unleashes a massive +14 Boss DMG purification wave upon it!',
+        merlinTextDe:
+          'Willkommen im Frostzahn-Archipel! Unter dem Sirenenriff lauert Vexis. Jeder saubere Tag ohne Rückfall entfesselt bei der Auswertung eine +14 Boss-Schaden Läuterungswelle!',
+      },
+      {
+        id: 'arc2-lich',
+        regionId: 'glacier-spire',
+        bossName: 'AURELIUS, ASHEN TIMEKEEPER',
+        bossSubtitleEn: 'Glacial Lich freezing hours in Glacier Spire',
+        bossSubtitleDe: 'Frost-Lich der Gletscherspitze',
+        hp: 440,
+        color: '#60a5fa',
+        art: 'lich',
+        mechanic: 'routine-sync',
+        cutsceneTitleEn: 'Chapter II · The Frozen Hourglass',
+        cutsceneTitleDe: 'Kapitel II · Das gefrorene Stundenglas',
+        merlinTextEn:
+          'Atop Glacier Spire, Aurelius freezes wasted afternoons in solid ice. Chain your Morning, Day, and Evening habits into Routine Combos to deal devastating 2.2× temporal surges!',
+        merlinTextDe:
+          'Auf der Gletscherspitze friert Aurelius ungenutzte Stunden ein. Schließe Morgen-, Tages- und Abend-Routinen als Kombo ab, um vernichtende 2,2× Zeitschläge zu landen!',
+      },
+      {
+        id: 'arc2-warlock',
+        regionId: 'valkyrie-bastion',
+        bossName: 'MORDRIN THE SKULLCALLER',
+        bossSubtitleEn: 'Necro-Warlock commanding Valkyrie Bastion',
+        bossSubtitleDe: 'Nekro-Hexenmeister der Walküren-Bastion',
+        hp: 510,
+        color: '#c084fc',
+        art: 'warlock',
+        mechanic: 'focus-ward',
+        cutsceneTitleEn: 'Chapter II Finale · The Bastion Summit',
+        cutsceneTitleDe: 'Kapitel-II-Finale · Gipfel der Bastion',
+        merlinTextEn:
+          'Only Mordrin stands between us and the dimensional rift! His phantom skull shields him against scattered effort — lock in deep Focus Sessions to pierce his veil and claim Frostfang’s Crown.',
+        merlinTextDe:
+          'Nur Mordrin steht noch zwischen uns und dem Dimensionsriss! Sein Geisterschädel wehrt halbe Sachen ab — tiefgehende Fokus-Sitzungen durchbrechen seinen Schleier für 2,2× Schaden.',
+      },
+    ],
+  },
+  {
+    id: 'map-3',
+    chapterNumeral: 'III',
+    titleEn: 'The Aetherium Eclipse',
+    titleDe: 'Die Ätherium-Finsternis',
+    summaryEn: 'Ascend the astral islands to face the Shadowblade, Ironward Colossus & Eclipse Harbinger.',
+    summaryDe: 'Steige zu den Äther-Inseln auf gegen Schattenklinge, Eisenkoloss und Finsternis-Schnitter.',
+    rewardXp: 360,
+    rewardGold: 300,
+    rewardEggs: 2,
+    rewardTrophyId: 'aetherium-sovereign',
+    victoryTitleEn: 'Master of the Aetherium Rift',
+    victoryTitleDe: 'Meister des Ätherium-Risses',
+    victoryMerlinEn:
+      'Legendary! The Eclipse Harbinger dissolves into starlight at Eternity Apex. Your name echoes across every realm, and the Eclipse Scythe Crest gleams forever in your sanctuary.',
+    victoryMerlinDe:
+      'Legendär! Der Finsternis-Schnitter löst sich auf der Ewigkeitsspitze in Sternenlicht auf. Dein Name hallt durch alle Reiche, und das Finsternis-Sensenwappen schmückt für immer dein Heim.',
+    stages: [
+      {
+        id: 'arc3-shadowblade',
+        regionId: 'chrono-labyrinth',
+        bossName: 'NYX, THE SHADOWBLADE',
+        bossSubtitleEn: 'Abyssal assassin lurking in the Chrono Labyrinth',
+        bossSubtitleDe: 'Schatten-Assassinin des Zeit-Labyrinths',
+        hp: 560,
+        color: '#f43f5e',
+        art: 'shadowblade',
+        mechanic: 'priority-a-armor',
+        cutsceneTitleEn: 'Chapter III · Blade in the Starlight',
+        cutsceneTitleDe: 'Kapitel III · Klinge im Sternenlicht',
+        merlinTextEn:
+          'The Aetherium Rift warps every careless habit! Nyx strikes from the blind spots of procrastination. Only decisive Priority-A quests pin down her shadow-cloak for double damage!',
+        merlinTextDe:
+          'Der Ätherium-Riss bestraft Zögern! Nyx lauert im Schatten aufgeschobener Aufgaben. Nur entschlossene Priorität-A-Quests nageln ihren Umhang fest und treffen doppelt so hart!',
+      },
+      {
+        id: 'arc3-titan',
+        regionId: 'eclipse-throne',
+        bossName: 'VULKAN, IRONWARD COLOSSUS',
+        bossSubtitleEn: 'Molten siege titan upon the Eclipse Throne',
+        bossSubtitleDe: 'Geschmolzener Belagerungskoloss des Finsternis-Throns',
+        hp: 640,
+        color: '#fb923c',
+        art: 'titan',
+        mechanic: 'domain-resonance',
+        mechanicDomain: 'Discipline',
+        cutsceneTitleEn: 'Chapter III · Forge of the Eclipse',
+        cutsceneTitleDe: 'Kapitel III · Schmiede der Finsternis',
+        merlinTextEn:
+          'Vulkan’s furnace armor is tempered by chaos. Bring unshakeable Discipline quests to resonate with his core and melt his defenses at 2× power!',
+        merlinTextDe:
+          'Vulkans Glutpanzer besteht aus reinem Chaos. Quests aus dem Bereich Disziplin bringen seinen Kern ins Wanken und treffen mit 2× Kraft!',
+      },
+      {
+        id: 'arc3-reaper',
+        regionId: 'eternity-apex',
+        bossName: 'MALVUS, ECLIPSE HARBINGER',
+        bossSubtitleEn: 'Scythe-bearing reaper crowning Eternity Apex',
+        bossSubtitleDe: 'Sensenträger auf der Ewigkeitsspitze',
+        hp: 750,
+        color: '#e879f9',
+        art: 'reaper',
+        mechanic: 'focus-ward',
+        cutsceneTitleEn: 'Grand Finale · The Scythe at Eternity’s Edge',
+        cutsceneTitleDe: 'Großes Finale · Die Sense am Rand der Ewigkeit',
+        merlinTextEn:
+          'The final trial awaits at Eternity Apex! Malvus wields the astral rune-scythe against every fractured mind. Anchor yourself in deep Focus Sessions and Priority-A mastery to end the Eclipse once and for all!',
+        merlinTextDe:
+          'Die letzte Prüfung auf der Ewigkeitsspitze! Malvus führt die arkane Runensense gegen zerstreute Geister. Ankere dich in tiefen Fokus-Sitzungen, um die Finsternis endgültig zu brechen!',
+      },
+    ],
+  },
+];
 
 export interface HomeMasterworkDef {
   id: string;

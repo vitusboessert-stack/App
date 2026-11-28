@@ -1,7 +1,8 @@
-import { useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type PointerEvent, type TouchEvent } from 'react';
 import {
   Award,
   BarChart3,
+  BookOpen,
   CalendarCheck2,
   Check,
   Crown,
@@ -14,16 +15,24 @@ import {
   Map as MapIcon,
   Package,
   Paintbrush,
+  Pause,
   PawPrint,
   Pencil,
   Pin,
+  Play,
   Search,
   Settings,
+  ShieldAlert,
+  SkipBack,
+  SkipForward,
   Smartphone,
   Sparkles,
   Store,
   Swords,
   Tag,
+  Trophy,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import {
@@ -36,23 +45,29 @@ import {
   EQUIP_SLOTS,
   getActiveSeason,
   getPetRarityStyle,
+  HOME_TROPHIES,
   ITEMS,
   PETS,
   QUEST_SHOP,
   WEEKLY_CHALLENGE_POOL,
   WORLD_REGIONS,
   type AchievementTier,
+  type AmbientSoundscapeId,
   type AppLanguage,
+  type AtmosphereOverride,
   type EquipSlot,
   type HeroSave,
   type HomeRoomId,
   type OwnedPet,
   type RealmSection,
+  type WorldMapId,
 } from '../types/arcana';
 import {
   calcStats,
   formatPetPerkTags,
   getActivePet,
+  getActiveStoryArc,
+  getBossMechanicInfo,
   getBossRemainingDays,
   getCurrentBossDef,
   getCurrentBossMaxHp,
@@ -78,6 +93,7 @@ import {
   xpNeeded,
   type RegionEncounterResult,
 } from '../engine/game';
+import { AMBIENT_SOUNDSCAPES } from '../engine/sound';
 import { getRealmSectionTitle, getT } from '../i18n/translations';
 import {
   AchievementBadgeIcon,
@@ -139,6 +155,13 @@ interface RealmViewsProps {
   onImportSave: (file: File) => void;
   onGoStart: () => void;
   onOpenResetConfirm: () => void;
+  onSelectStoryArc?: (mapId: WorldMapId) => void;
+  onOpenStoryCutscene?: (arcId: WorldMapId, stageId?: string, mode?: 'stage' | 'victory') => void;
+  onToggleAmbient: (enabled: boolean) => void;
+  onSelectAmbientTrack: (trackId: AmbientSoundscapeId) => void;
+  onChangeAmbientVolume: (volume: number) => void;
+  onToggleAmbientAutoWeather?: (enabled: boolean) => void;
+  onChangeAtmosphere?: (mode: AtmosphereOverride) => void;
 }
 
 export function RealmViews(props: RealmViewsProps) {
@@ -149,68 +172,41 @@ export function RealmViews(props: RealmViewsProps) {
 
   if (!section) {
     const activeSeason = getActiveSeason();
-    const currentRegion =
-      WORLD_REGIONS.find((r) => r.id === save.world.currentRegionId)?.name || 'Whispering Woods';
 
-    const growthGroup: { name: RealmSection; icon: typeof Sparkles; subtitle?: string; badge?: string }[] = [
-      {
-        name: 'Skill Tree',
-        icon: GitBranch,
-        subtitle:
-          lang === 'de'
-            ? 'Wissen · Stärke · Disziplin · Achtsamkeit'
-            : 'Knowledge · Strength · Discipline · Mindfulness',
-        badge: save.skillTree.skillPoints > 0 ? `${save.skillTree.skillPoints} SP` : undefined,
-      },
-      {
-        name: 'Stats',
-        icon: Dumbbell,
-        subtitle:
-          lang === 'de'
-            ? `Level ${save.level} · Klasse, Gear, Baum & Haus`
-            : `Level ${save.level} · Class, Gear, Tree & Home`,
-      },
+    const growthGroup: { name: RealmSection; icon: typeof Sparkles; badge?: string }[] = [
+      { name: 'Skill Tree', icon: GitBranch },
+      { name: 'Stats', icon: Dumbbell },
       { name: 'Skills', icon: Sparkles },
       { name: 'Achievements', icon: Award },
     ];
 
-    const worldGroup: { name: RealmSection; icon: typeof Sparkles; subtitle?: string; badge?: string }[] = [
-      { name: 'World Map', icon: MapIcon, subtitle: currentRegion },
-      { name: 'My Home', icon: Home, subtitle: save.home.houseName },
-      {
-        name: 'Boss',
-        icon: Flame,
-        subtitle: lang === 'de' ? 'Wöchentlicher Raid-Boss' : 'Weekly Raid Boss',
-      },
+    const worldGroup: { name: RealmSection; icon: typeof Sparkles; badge?: string }[] = [
+      { name: 'World Map', icon: MapIcon },
+      { name: 'My Home', icon: Home },
+      { name: 'Boss', icon: Flame },
       { name: 'Challenges', icon: Crown },
     ];
 
-    const insightsGroup: { name: RealmSection; icon: typeof Sparkles; subtitle?: string; badge?: string }[] = [
-      {
-        name: 'Analytics',
-        icon: BarChart3,
-        subtitle: lang === 'de' ? 'Heatmap · Erfolgsrate · Quest-XP' : 'Heatmap · Success Rate · Quest XP',
-      },
-      {
-        name: 'Weekly Review',
-        icon: CalendarCheck2,
-        subtitle:
-          lang === 'de'
-            ? 'Sonntags-Rückblick & Top 3 Wochenziele'
-            : 'Sunday Reflection & Top 3 Next-Week Goals',
-        badge: isSunday() && save.weeklyReview.lastReviewedWeek === '' ? (lang === 'de' ? 'Bereit' : 'Ready') : undefined,
-      },
+    const insightsGroup: { name: RealmSection; icon: typeof Sparkles; badge?: string }[] = [
+      { name: 'Analytics', icon: BarChart3 },
+      { name: 'Weekly Review', icon: CalendarCheck2 },
     ];
 
-    const gearShopGroup: { name: RealmSection | 'Avatar Customization'; icon: typeof Store; subtitle?: string; badge?: string }[] = [
+    const gearShopGroup: { name: RealmSection | 'Avatar Customization'; icon: typeof Store; badge?: string }[] = [
       { name: 'Equipment', icon: Swords },
       { name: 'Avatar Customization', icon: Paintbrush },
       { name: 'Pets', icon: PawPrint },
       {
         name: 'Market',
         icon: Store,
-        subtitle: lang === 'de' ? 'Ausrüstung · Truhen · Kosmetik · Saisonales' : 'Gear · Chests · Cosmetics · Seasonal · Time Vault',
-        badge: activeSeason === 'christmas' ? (lang === 'de' ? 'Winter-Event' : 'Winter Event') : (lang === 'de' ? 'Herbst-Event' : 'Fall Event'),
+        badge:
+          activeSeason === 'christmas'
+            ? lang === 'de'
+              ? 'Winter-Event'
+              : 'Winter Event'
+            : lang === 'de'
+              ? 'Herbst-Event'
+              : 'Fall Event',
       },
     ];
 
@@ -225,7 +221,7 @@ export function RealmViews(props: RealmViewsProps) {
     const handleTag = save.name.toLowerCase().replace(/[^a-z0-9_]+/g, '') || 'hero';
 
     const renderGroup = (
-      rows: { name: RealmSection | 'Avatar Customization'; icon: typeof Sparkles; subtitle?: string; badge?: string }[]
+      rows: { name: RealmSection | 'Avatar Customization'; icon: typeof Sparkles; badge?: string }[]
     ) => (
       <div className="divide-y divide-white/[0.06] rounded-2xl border border-white/[0.07] bg-[#18181b]">
         {rows.map((row) => {
@@ -248,7 +244,6 @@ export function RealmViews(props: RealmViewsProps) {
                 <p className="text-[15px] font-semibold tracking-[-0.01em] text-[#f5f5f7]">
                   {displayTitle}
                 </p>
-                {row.subtitle && <p className="truncate text-xs text-[#8e8e93]">{row.subtitle}</p>}
               </div>
               {row.badge && (
                 <span className="font-mono-num shrink-0 rounded-full border border-white/[0.08] bg-[#27272c] px-2.5 py-0.5 text-[11px] font-semibold text-[#f5f5f7]">
@@ -301,6 +296,16 @@ export function RealmViews(props: RealmViewsProps) {
             </button>
           </div>
         </div>
+
+        <AmbientPlayerCard
+          lang={lang}
+          enabled={Boolean(save.ambientEnabled)}
+          trackId={save.ambientTrack || 'guild-hall'}
+          volume={typeof save.ambientVolume === 'number' ? save.ambientVolume : 0.45}
+          onToggle={props.onToggleAmbient}
+          onSelectTrack={props.onSelectAmbientTrack}
+          onChangeVolume={props.onChangeAmbientVolume}
+        />
 
         {renderGroup(growthGroup)}
         {renderGroup(worldGroup)}
@@ -387,6 +392,8 @@ export function RealmViews(props: RealmViewsProps) {
           save={save}
           onTravel={props.onTravelRegion}
           onExplore={props.onExploreRegion}
+          onSelectStoryArc={props.onSelectStoryArc}
+          onOpenStoryCutscene={props.onOpenStoryCutscene}
         />
       )}
       {section === 'My Home' && (
@@ -397,6 +404,7 @@ export function RealmViews(props: RealmViewsProps) {
           onBuyMasterwork={props.onBuyHomeMasterwork}
           onAscendHome={props.onAscendHome}
           onRenameHome={props.onRenameHome}
+          onChangeAtmosphere={props.onChangeAtmosphere}
         />
       )}
       {section === 'Analytics' && <AnalyticsSection save={save} />}
@@ -430,6 +438,8 @@ export function RealmViews(props: RealmViewsProps) {
         <BossSection
           save={save}
           onOpenResolve={props.onOpenResolveDay}
+          onOpenCutscene={props.onOpenStoryCutscene}
+          onOpenWorldMap={() => props.onOpenSection('World Map')}
         />
       )}
       {section === 'Challenges' && (
@@ -1254,36 +1264,137 @@ function PetsSection({
 function BossSection({
   save,
   onOpenResolve,
+  onOpenCutscene,
+  onOpenWorldMap,
 }: {
   save: HeroSave;
   onOpenResolve: () => void;
+  onOpenCutscene?: (arcId: WorldMapId, stageId?: string, mode?: 'stage' | 'victory') => void;
+  onOpenWorldMap?: () => void;
 }) {
-  const de = save.language === 'de';
+  const lang = save.language || 'en';
+  const de = lang === 'de';
   const boss = getCurrentBossDef(save);
   const maxBossHp = getCurrentBossMaxHp(save);
   const daysLeft = getBossRemainingDays();
   const rotIdx = save.bossRotationIndex ?? save.bossWins;
+  const activeArc = getActiveStoryArc(save);
+  const mech = getBossMechanicInfo(boss.mechanic, boss.mechanicDomain, lang);
+  const targetRegion = boss.regionId
+    ? WORLD_REGIONS.find((r) => r.id === boss.regionId)
+    : undefined;
+  const chapterTrophy = HOME_TROPHIES[activeArc.arc.rewardTrophyId];
+  const isStoryBoss = Boolean(activeArc.stage && boss.arcId);
 
   return (
     <div className="space-y-4">
-      {/* Weekly Raid Boss Card */}
-      <div className="rounded-2xl border border-white/[0.08] bg-[#18181b] p-6 text-center">
-        <p className="text-xs font-semibold uppercase tracking-wider text-[#e3a4a9]">
-          {de
-            ? `Wochen-Raid · Begegnung ${save.bossWins + 1} · Noch ${daysLeft} Tag${daysLeft === 1 ? '' : 'e'}`
-            : `Weekly Raid · Encounter ${save.bossWins + 1} · ${daysLeft}d left`}
-        </p>
-        <div className="mx-auto my-4 h-36 max-w-xs">
-          <BossSprite wins={rotIdx} art={boss.art} className="h-full w-full" />
-        </div>
-        <h2 className="text-2xl font-bold tracking-[-0.02em] text-[#f5f5f7]">{boss.name}</h2>
-        <p className="mt-1 text-sm text-[#8e8e93]">{boss.subtitle}</p>
-        <p className="mt-1.5 text-xs text-[#8e8e93]">
-          {de
-            ? 'Verschwindet am Montag, falls unbesiegt. Ausrutscher & offene Gewohnheiten heilen oder verstärken ihn!'
-            : 'Vanishes next Monday if undefeated · Slips & missed habits heal or fortify it!'}
-        </p>
+      {/* Raid Boss Arena Card */}
+      <div className="rounded-2xl border border-white/[0.08] bg-[#18181b] p-5 sm:p-6">
+        {/* Header Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="min-w-0">
+            <p className="font-semibold uppercase tracking-wider" style={{ color: boss.color }}>
+              {isStoryBoss ? (
+                <>
+                  {de ? `Story-Kampagne · Kapitel ${activeArc.arc.chapterNumeral}` : `Story Campaign · Chapter ${activeArc.arc.chapterNumeral}`}
+                  {' · '}
+                  <span className="font-mono-num">
+                    {(boss.stageIndex ?? 0) + 1}/{boss.totalStages ?? 3}
+                  </span>
+                </>
+              ) : (
+                <>
+                  {de
+                    ? `Endlos-Raid · Begegnung ${save.bossWins + 1} · Noch ${daysLeft} Tag${daysLeft === 1 ? '' : 'e'}`
+                    : `Endless Raid · Encounter ${save.bossWins + 1} · ${daysLeft}d left`}
+                </>
+              )}
+            </p>
+            {targetRegion && (
+              <button
+                type="button"
+                onClick={onOpenWorldMap}
+                className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-[#a1a1aa] transition-colors hover:text-[#f5f5f7]"
+              >
+                <MapIcon className="h-3 w-3" />
+                {de ? 'Schauplatz:' : 'Region:'} {targetRegion.name}
+              </button>
+            )}
+          </div>
 
+          {onOpenCutscene && (
+            <button
+              type="button"
+              onClick={() =>
+                onOpenCutscene(
+                  activeArc.arc.id,
+                  activeArc.stage?.id,
+                  activeArc.completed ? 'victory' : 'stage'
+                )
+              }
+              className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.1] bg-[#202026] px-3.5 py-1.5 text-xs font-semibold text-[#f5f5f7] transition-colors hover:bg-[#2a2a32]"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-[#c084fc]" />
+              {de ? 'Merlins Briefing' : "Merlin's Briefing"}
+            </button>
+          )}
+        </div>
+
+        {/* 3-Stage Chapter Progress Pips */}
+        {isStoryBoss && (
+          <div className="mt-3 grid grid-cols-3 gap-1.5">
+            {activeArc.arc.stages.map((st, idx) => {
+              const cleared = idx < activeArc.stageIndex;
+              const current = idx === activeArc.stageIndex;
+              return (
+                <div
+                  key={st.id}
+                  className="h-1.5 rounded-full transition-colors"
+                  style={{
+                    backgroundColor: cleared
+                      ? '#30d158'
+                      : current
+                        ? boss.color
+                        : 'rgba(255,255,255,0.08)',
+                  }}
+                  title={st.bossName}
+                />
+              );
+            })}
+          </div>
+        )}
+
+        {/* Dark Radial-Glow Boss Showcase Frame */}
+        <div
+          className="relative mx-auto mt-4 flex items-center justify-center overflow-hidden rounded-2xl border border-white/[0.06] px-4 py-5"
+          style={{
+            background: `radial-gradient(circle at 50% 45%, ${boss.color}26 0%, #111116 74%)`,
+          }}
+        >
+          <div className="h-44 w-full max-w-[260px] sm:h-52">
+            <BossSprite wins={rotIdx} art={boss.art} className="h-full w-full" />
+          </div>
+        </div>
+
+        <div className="mt-4 text-center">
+          <h2 className="text-xl font-bold tracking-[-0.02em] text-[#f5f5f7] sm:text-2xl">
+            {boss.name}
+          </h2>
+          <p className="mt-1 text-sm text-[#a1a1aa]">
+            {de ? (boss.subtitleDe || boss.subtitle) : boss.subtitle}
+          </p>
+          <p className="mt-1.5 text-xs text-[#8e8e93]">
+            {isStoryBoss
+              ? de
+                ? 'Ausrutscher & verpasste Gewohnheiten heilen oder verstärken diesen Story-Boss.'
+                : 'Slips & missed habits heal or fortify this campaign boss.'
+              : de
+                ? 'Verschwindet am Montag, falls unbesiegt. Ausrutscher & offene Gewohnheiten heilen oder verstärken ihn!'
+                : 'Vanishes next Monday if undefeated · Slips & missed habits heal or fortify it!'}
+          </p>
+        </div>
+
+        {/* HP Meter */}
         <div className="mx-auto mt-5 max-w-md">
           <div className="mb-1.5 flex justify-between text-xs">
             <span className="font-semibold text-[#d1d1d6]">Boss HP</span>
@@ -1313,6 +1424,41 @@ function BossSection({
             )}
           </div>
         )}
+
+        {/* Active Boss Special Mechanic & Chapter Trophy Panel */}
+        <div className="mt-5 grid grid-cols-1 gap-2.5 text-left sm:grid-cols-2">
+          <div className="rounded-xl border border-white/[0.06] bg-[#121216] p-3.5">
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="h-4 w-4 shrink-0" style={{ color: mech.accent }} />
+              <p className="text-xs font-bold" style={{ color: mech.accent }}>
+                {de ? 'Boss-Mechanik:' : 'Special Mechanic:'} {mech.title}
+              </p>
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-[#b4b4c0]">{mech.detail}</p>
+          </div>
+
+          <div className="rounded-xl border border-white/[0.06] bg-[#121216] p-3.5">
+            <div className="flex items-center gap-2">
+              <Trophy className="h-4 w-4 shrink-0 text-[#e8b84b]" />
+              <p className="text-xs font-bold text-[#e8b84b]">
+                {isStoryBoss
+                  ? de
+                    ? `Kapitel-${activeArc.arc.chapterNumeral}-Trophäe`
+                    : `Chapter ${activeArc.arc.chapterNumeral} Trophy`
+                  : de
+                    ? 'Endlos-Raid Belohnung'
+                    : 'Endless Raid Reward'}
+              </p>
+            </div>
+            <p className="mt-1 text-xs text-[#d4d4d8]">
+              {isStoryBoss && chapterTrophy
+                ? `${de ? (chapterTrophy.nameDe || chapterTrophy.name) : chapterTrophy.name} · +${activeArc.arc.rewardXp} XP · +${activeArc.arc.rewardGold} Gold`
+                : de
+                  ? 'Gold, Bonus-XP & Gefährten-Ei beim Sieg.'
+                  : 'Gold, bonus XP & Companion Egg upon victory.'}
+            </p>
+          </div>
+        </div>
       </div>
 
       <div className="grid grid-cols-3 gap-3">
@@ -1322,27 +1468,387 @@ function BossSection({
         </div>
         <div className="rounded-2xl border border-white/[0.07] bg-[#18181b] p-4 text-center">
           <p className="font-mono-num text-2xl font-semibold text-[#f5f5f7]">{save.bossWins}</p>
-          <p className="mt-1 text-xs text-[#8e8e93]">Victories</p>
+          <p className="mt-1 text-xs text-[#8e8e93]">{de ? 'Siege' : 'Victories'}</p>
         </div>
         <div className="rounded-2xl border border-white/[0.07] bg-[#18181b] p-4 text-center">
           <p className="font-mono-num text-2xl font-semibold text-[#30d158]">{save.eggs}</p>
-          <p className="mt-1 text-xs text-[#8e8e93]">Eggs Ready</p>
+          <p className="mt-1 text-xs text-[#8e8e93]">{de ? 'Eier bereit' : 'Eggs Ready'}</p>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.07] bg-[#18181b] p-5">
         <div className="max-w-md">
-          <h3 className="text-base font-semibold text-[#f5f5f7]">Daily Battle Resolution</h3>
+          <h3 className="text-base font-semibold text-[#f5f5f7]">
+            {de ? 'Tägliche Kampf-Auswertung' : 'Daily Battle Resolution'}
+          </h3>
           <p className="mt-1 text-xs leading-relaxed text-[#8e8e93]">
-            Completed quests queue damage. Strike the boss whenever your day is done.
+            {de
+              ? 'Abgeschlossene Quests laden Schaden auf. Schlage am Ende des Tages zu.'
+              : 'Completed quests queue damage. Strike the boss whenever your day is done.'}
           </p>
         </div>
         <button
           type="button"
           onClick={onOpenResolve}
-          className="min-h-[40px] rounded-full bg-[#f5f5f7] px-5 py-2 text-xs font-semibold text-[#111113] hover:bg-white whitespace-nowrap"
+          className="min-h-[40px] whitespace-nowrap rounded-full bg-[#f5f5f7] px-5 py-2 text-xs font-semibold text-[#111113] hover:bg-white"
         >
-          End Day &amp; Strike Boss
+          {de ? 'Tag abschließen & zuschlagen' : 'End Day & Strike Boss'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SoundscapeCoverArt({ trackId }: { trackId: AmbientSoundscapeId }) {
+  if (trackId === 'guild-hall') {
+    return (
+      <svg viewBox="0 0 24 24" className="pixel-svg h-full w-full" shapeRendering="crispEdges" aria-hidden="true">
+        <rect width="24" height="24" fill="#251611" />
+        <rect x="2" y="16" width="20" height="8" fill="#3b2319" />
+        <rect x="6" y="7" width="12" height="12" fill="#180e0b" />
+        <rect x="5" y="6" width="14" height="2" fill="#5e3a29" />
+        <rect x="10" y="11" width="4" height="6" fill="#f97316" />
+        <rect x="11" y="9" width="2" height="4" fill="#fde047" />
+        <rect x="9" y="14" width="6" height="4" fill="#ea580c" />
+        <rect x="8" y="17" width="8" height="2" fill="#7c2d12" />
+      </svg>
+    );
+  }
+  if (trackId === 'forest-path') {
+    return (
+      <svg viewBox="0 0 24 24" className="pixel-svg h-full w-full" shapeRendering="crispEdges" aria-hidden="true">
+        <rect width="24" height="24" fill="#0d2119" />
+        <rect x="16" y="3" width="4" height="4" fill="#d9f99d" />
+        <rect x="4" y="12" width="6" height="7" fill="#14532d" />
+        <rect x="5" y="8" width="4" height="5" fill="#166534" />
+        <rect x="6" y="5" width="2" height="4" fill="#22c55e" />
+        <rect x="13" y="10" width="7" height="9" fill="#14532d" />
+        <rect x="14" y="7" width="5" height="4" fill="#15803d" />
+        <rect x="0" y="19" width="24" height="5" fill="#1a3b2a" />
+        <rect x="9" y="19" width="6" height="5" fill="#5c4738" />
+      </svg>
+    );
+  }
+  if (trackId === 'boss-arena') {
+    return (
+      <svg viewBox="0 0 24 24" className="pixel-svg h-full w-full" shapeRendering="crispEdges" aria-hidden="true">
+        <rect width="24" height="24" fill="#1b0d12" />
+        <rect x="4" y="4" width="3" height="6" fill="#7f1d1d" />
+        <rect x="17" y="4" width="3" height="6" fill="#7f1d1d" />
+        <rect x="7" y="8" width="10" height="9" fill="#38131d" />
+        <rect x="9" y="11" width="2" height="2" fill="#f87171" />
+        <rect x="13" y="11" width="2" height="2" fill="#f87171" />
+        <rect x="10" y="15" width="4" height="2" fill="#ef4444" />
+        <rect x="2" y="19" width="20" height="5" fill="#271018" />
+        <rect x="6" y="19" width="12" height="2" fill="#dc2626" />
+      </svg>
+    );
+  }
+  if (trackId === 'arcane-study') {
+    return (
+      <svg viewBox="0 0 24 24" className="pixel-svg h-full w-full" shapeRendering="crispEdges" aria-hidden="true">
+        <rect width="24" height="24" fill="#161124" />
+        <rect x="5" y="4" width="14" height="10" fill="#241c3d" />
+        <rect x="7" y="6" width="1" height="3" fill="#93c5fd" />
+        <rect x="12" y="5" width="1" height="4" fill="#c4b5fd" />
+        <rect x="16" y="7" width="1" height="3" fill="#93c5fd" />
+        <rect x="6" y="15" width="12" height="6" fill="#4c1d95" />
+        <rect x="8" y="16" width="8" height="4" fill="#a855f7" />
+        <rect x="11" y="15" width="2" height="6" fill="#e9d5ff" />
+      </svg>
+    );
+  }
+  if (trackId === 'dark-castle') {
+    return (
+      <svg viewBox="0 0 24 24" className="pixel-svg h-full w-full" shapeRendering="crispEdges" aria-hidden="true">
+        <rect width="24" height="24" fill="#0d111a" />
+        <rect x="17" y="3" width="4" height="4" fill="#cbd5e1" />
+        <rect x="4" y="9" width="4" height="15" fill="#1e293b" />
+        <rect x="16" y="9" width="4" height="15" fill="#1e293b" />
+        <rect x="8" y="12" width="8" height="12" fill="#334155" />
+        <rect x="10" y="6" width="4" height="6" fill="#1e293b" />
+        <rect x="11" y="3" width="2" height="3" fill="#475569" />
+        <rect x="10" y="17" width="4" height="7" fill="#0f172a" />
+        <rect x="5" y="13" width="2" height="2" fill="#f59e0b" />
+        <rect x="17" y="13" width="2" height="2" fill="#f59e0b" />
+      </svg>
+    );
+  }
+  if (trackId === 'hide-drift') {
+    return (
+      <svg viewBox="0 0 24 24" className="pixel-svg h-full w-full" shapeRendering="crispEdges" aria-hidden="true">
+        <rect width="24" height="24" fill="#1f1024" />
+        <rect x="0" y="15" width="24" height="9" fill="#2e1042" />
+        <rect x="5" y="4" width="14" height="10" fill="#be185d" />
+        <rect x="6" y="6" width="12" height="6" fill="#f472b6" />
+        <rect x="7" y="9" width="10" height="5" fill="#fb923c" />
+        <rect x="8" y="11" width="8" height="3" fill="#fde047" />
+        <rect x="0" y="16" width="24" height="2" fill="#831843" />
+        <rect x="4" y="19" width="16" height="2" fill="#db2777" />
+      </svg>
+    );
+  }
+  if (trackId === 'sunken-temple') {
+    return (
+      <svg viewBox="0 0 24 24" className="pixel-svg h-full w-full" shapeRendering="crispEdges" aria-hidden="true">
+        <rect width="24" height="24" fill="#081c2b" />
+        <rect x="4" y="3" width="2" height="2" fill="#7dd3fc" />
+        <rect x="16" y="5" width="2" height="2" fill="#bae6fd" />
+        <rect x="5" y="10" width="3" height="12" fill="#0f3d56" />
+        <rect x="16" y="10" width="3" height="12" fill="#0f3d56" />
+        <rect x="4" y="8" width="16" height="3" fill="#155e75" />
+        <rect x="10" y="13" width="4" height="5" fill="#38bdf8" />
+        <rect x="11" y="14" width="2" height="3" fill="#e0f2fe" />
+        <rect x="0" y="20" width="24" height="4" fill="#0c4a6e" />
+      </svg>
+    );
+  }
+  if (trackId === 'starlight-observatory') {
+    return (
+      <svg viewBox="0 0 24 24" className="pixel-svg h-full w-full" shapeRendering="crispEdges" aria-hidden="true">
+        <rect width="24" height="24" fill="#0c0f24" />
+        <rect x="4" y="4" width="2" height="2" fill="#fde047" />
+        <rect x="17" y="5" width="2" height="2" fill="#c7d2fe" />
+        <rect x="9" y="3" width="1" height="1" fill="#ffffff" />
+        <rect x="14" y="9" width="1" height="1" fill="#ffffff" />
+        <rect x="7" y="11" width="10" height="8" fill="#1e1b4b" />
+        <rect x="9" y="9" width="6" height="3" fill="#312e81" />
+        <rect x="12" y="8" width="6" height="2" fill="#818cf8" />
+        <rect x="5" y="19" width="14" height="5" fill="#3730a3" />
+      </svg>
+    );
+  }
+  if (trackId === 'alchemist-cellar') {
+    return (
+      <svg viewBox="0 0 24 24" className="pixel-svg h-full w-full" shapeRendering="crispEdges" aria-hidden="true">
+        <rect width="24" height="24" fill="#121c16" />
+        <rect x="9" y="4" width="6" height="3" fill="#4ade80" />
+        <rect x="11" y="2" width="2" height="2" fill="#bbf7d0" />
+        <rect x="6" y="11" width="12" height="8" fill="#1f2937" />
+        <rect x="7" y="9" width="10" height="3" fill="#374151" />
+        <rect x="8" y="10" width="8" height="2" fill="#22c55e" />
+        <rect x="8" y="20" width="8" height="2" fill="#f97316" />
+        <rect x="10" y="19" width="4" height="2" fill="#fde047" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" className="pixel-svg h-full w-full" shapeRendering="crispEdges" aria-hidden="true">
+      <rect width="24" height="24" fill="#0d1e2b" />
+      <rect x="3" y="4" width="16" height="2" fill="#2dd4bf" />
+      <rect x="6" y="6" width="12" height="2" fill="#67e8f9" />
+      <rect x="3" y="13" width="7" height="7" fill="#1e3a5f" />
+      <rect x="5" y="10" width="4" height="4" fill="#93c5fd" />
+      <rect x="13" y="11" width="8" height="9" fill="#164e63" />
+      <rect x="15" y="9" width="4" height="3" fill="#e0f2fe" />
+      <rect x="0" y="19" width="24" height="5" fill="#0f293d" />
+    </svg>
+  );
+}
+
+function AmbientPlayerCard({
+  lang,
+  enabled,
+  trackId,
+  volume,
+  onToggle,
+  onSelectTrack,
+  onChangeVolume,
+}: {
+  lang: AppLanguage;
+  enabled: boolean;
+  trackId: AmbientSoundscapeId;
+  volume: number;
+  onToggle: (enabled: boolean) => void;
+  onSelectTrack: (trackId: AmbientSoundscapeId) => void;
+  onChangeVolume: (volume: number) => void;
+}) {
+  const de = lang === 'de';
+  const currentIdx = Math.max(
+    0,
+    AMBIENT_SOUNDSCAPES.findIndex((t) => t.id === trackId)
+  );
+  const track = AMBIENT_SOUNDSCAPES[currentIdx] || AMBIENT_SOUNDSCAPES[0];
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const swipeStartXRef = useRef<number | null>(null);
+
+  const cycleSeconds = 60;
+
+  useEffect(() => {
+    setElapsedSec(0);
+  }, [trackId]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const id = window.setInterval(() => {
+      setElapsedSec((prev) => (prev + 1) % cycleSeconds);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [enabled, trackId]);
+
+  const stepTrack = (delta: number) => {
+    const nextIdx =
+      (currentIdx + delta + AMBIENT_SOUNDSCAPES.length) % AMBIENT_SOUNDSCAPES.length;
+    onSelectTrack(AMBIENT_SOUNDSCAPES[nextIdx].id);
+  };
+
+  const handleTouchStart = (e: TouchEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, input')) return;
+    swipeStartXRef.current = e.touches[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (e: TouchEvent<HTMLDivElement>) => {
+    const startX = swipeStartXRef.current;
+    swipeStartXRef.current = null;
+    if (startX === null) return;
+    const endX = e.changedTouches[0]?.clientX ?? startX;
+    const diff = endX - startX;
+    if (Math.abs(diff) >= 40) {
+      stepTrack(diff < 0 ? 1 : -1);
+    }
+  };
+
+  const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch') return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, input')) return;
+    swipeStartXRef.current = e.clientX;
+  };
+
+  const handlePointerUp = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch') return;
+    const startX = swipeStartXRef.current;
+    swipeStartXRef.current = null;
+    if (startX === null) return;
+    const diff = e.clientX - startX;
+    if (Math.abs(diff) >= 44) {
+      stepTrack(diff < 0 ? 1 : -1);
+    }
+  };
+
+  const volPct = Math.round(volume * 100);
+  const progressPct = enabled ? Math.max(4, Math.round((elapsedSec / cycleSeconds) * 100)) : 0;
+  const mins = Math.floor(elapsedSec / 60);
+  const secs = String(elapsedSec % 60).padStart(2, '0');
+
+  return (
+    <div
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      onPointerDown={handlePointerDown}
+      onPointerUp={handlePointerUp}
+      className="cursor-grab select-none rounded-2xl border border-white/[0.08] bg-[#151519] px-4 py-3.5 active:cursor-grabbing"
+    >
+      {/* Top Row: Cover + Track Name (Top-Left) & Volume Slider (Top-Right) */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-white/[0.1] bg-[#111114] shadow-sm">
+            <SoundscapeCoverArt trackId={track.id} />
+          </div>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold leading-tight text-[#f5f5f7]">
+              {de ? track.nameDe : track.name}
+            </p>
+            <p className="mt-0.5 truncate text-[11px] text-[#8e8e93]">
+              {de ? track.subtitleDe : track.subtitle}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onChangeVolume(volume > 0 ? 0 : 0.45)}
+            aria-label={
+              volume === 0
+                ? de
+                  ? 'Ton einschalten'
+                  : 'Unmute ambient audio'
+                : de
+                  ? 'Stummschalten'
+                  : 'Mute ambient audio'
+            }
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-[#8e8e93] transition-colors hover:bg-[#222228] hover:text-[#f5f5f7]"
+          >
+            {volume === 0 || !enabled ? (
+              <VolumeX className="h-4 w-4" strokeWidth={1.75} />
+            ) : (
+              <Volume2 className="h-4 w-4" strokeWidth={1.75} />
+            )}
+          </button>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={volPct}
+            onChange={(e) => onChangeVolume(Number(e.target.value) / 100)}
+            aria-label={de ? 'Lautstärke' : 'Volume'}
+            className="h-1.5 w-14 cursor-pointer accent-[#f5f5f7] sm:w-20"
+          />
+        </div>
+      </div>
+
+      {/* Playleiste (Looping Progress Bar) */}
+      <div className="mt-3">
+        <div className="relative h-1 w-full overflow-hidden rounded-full bg-white/[0.1]">
+          <div
+            className="h-full rounded-full transition-[width] duration-700 ease-linear"
+            style={{
+              width: `${progressPct}%`,
+              backgroundColor: enabled ? '#f5f5f7' : 'rgba(255,255,255,0.28)',
+            }}
+          />
+        </div>
+        <div className="font-mono-num mt-1 flex items-center justify-between text-[10px] text-[#71717a]">
+          <span>
+            {mins}:{secs}
+          </span>
+          <span>
+            {currentIdx + 1}/{AMBIENT_SOUNDSCAPES.length} · ∞
+          </span>
+        </div>
+      </div>
+
+      {/* Spotify-Style Transport Controls: Previous / Play-Pause / Next */}
+      <div className="mt-1 flex items-center justify-center gap-6">
+        <button
+          type="button"
+          onClick={() => stepTrack(-1)}
+          aria-label={de ? 'Vorheriges Theme' : 'Previous theme'}
+          className="grid h-11 w-11 place-items-center rounded-full text-[#a1a1aa] transition-colors hover:bg-white/[0.06] hover:text-[#f5f5f7]"
+        >
+          <SkipBack className="h-5 w-5 fill-current" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onToggle(!enabled)}
+          aria-label={
+            enabled
+              ? de
+                ? 'Pausieren'
+                : 'Pause'
+              : de
+                ? 'Abspielen'
+                : 'Play'
+          }
+          className="grid h-11 w-11 place-items-center rounded-full bg-[#f5f5f7] text-[#111113] transition-transform hover:scale-105 hover:bg-white active:scale-95"
+        >
+          {enabled ? (
+            <Pause className="h-5 w-5 fill-current" />
+          ) : (
+            <Play className="ml-0.5 h-5 w-5 fill-current" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => stepTrack(1)}
+          aria-label={de ? 'Nächstes Theme' : 'Next theme'}
+          className="grid h-11 w-11 place-items-center rounded-full text-[#a1a1aa] transition-colors hover:bg-white/[0.06] hover:text-[#f5f5f7]"
+        >
+          <SkipForward className="h-5 w-5 fill-current" />
         </button>
       </div>
     </div>
