@@ -13,6 +13,7 @@ import {
   PALETTES,
   PETS,
   PRIORITY_CONFIG,
+  RANKS,
   type AvatarConfig,
   type ClassName,
   type EquipSlot,
@@ -21,6 +22,7 @@ import {
   type HabitRhythm,
   type HeroSave,
   type LifeDomain,
+  type RankDef,
   type TaskPriority,
   type TimeOfDay,
   type TodoItem,
@@ -30,6 +32,9 @@ import {
   getActivePet,
   getBossForWins,
   getPetPerkEffects,
+  getRankBonuses,
+  getRankProgress,
+  getRankSlipPenalty,
   getSkillTreeBonuses,
   inferDomain,
   isGearAllowedForClass,
@@ -39,6 +44,7 @@ import {
 } from '../engine/game';
 import { getDomainLabel, getT, getTimeOfDayLabel } from '../i18n/translations';
 import { AvatarAttributeIcon, BossSprite, GearIcon, HeroAvatar, PetSprite } from './PixelSprite';
+import { RankEmblem } from './RankBadgeArt';
 
 export type ActiveModal =
   | { type: 'habit-add' }
@@ -51,6 +57,8 @@ export type ActiveModal =
   | { type: 'wish-pet' }
   | { type: 'resolve-preview' }
   | { type: 'resolution-summary'; summary: DayResolutionSummary }
+  | { type: 'rank-detail' }
+  | { type: 'rank-up'; rankIndex: number }
   | { type: 'confirm-reset' }
   | null;
 
@@ -90,6 +98,7 @@ interface ModalsProps {
   onClaimWishPet: (petIndex: number) => void;
   onConfirmResolveDay: () => void;
   onConfirmResetGame: () => void;
+  onOpenRankDetail?: () => void;
 }
 
 const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -99,10 +108,11 @@ export function Modals(props: ModalsProps) {
   if (!modal) return null;
   const lang = save.language || 'en';
   const t = getT(lang);
+  const isRankView = modal.type === 'rank-detail' || modal.type === 'rank-up';
 
   return (
     <div
-      className="fixed inset-0 z-50 grid place-items-center bg-black/75 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-3 backdrop-blur-md sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -110,7 +120,11 @@ export function Modals(props: ModalsProps) {
       <div
         role="dialog"
         aria-modal="true"
-        className="arcana-scroll max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/[0.1] bg-[#18181b] p-5 shadow-2xl sm:p-6"
+        className={`arcana-scroll max-h-[92dvh] w-full overflow-y-auto rounded-3xl border shadow-2xl ${
+          isRankView
+            ? 'max-w-lg border-white/[0.08] bg-[#09090c] p-5 sm:p-6'
+            : 'max-w-2xl rounded-2xl border-white/[0.1] bg-[#18181b] p-5 sm:p-6'
+        }`}
       >
         {modal.type === 'habit-add' && (
           <HabitFormModal
@@ -189,7 +203,25 @@ export function Modals(props: ModalsProps) {
         )}
 
         {modal.type === 'resolution-summary' && (
-          <ResolutionSummaryModal lang={lang} summary={modal.summary} onClose={onClose} />
+          <ResolutionSummaryModal
+            lang={lang}
+            summary={modal.summary}
+            onClose={onClose}
+            onOpenRankDetail={props.onOpenRankDetail}
+          />
+        )}
+
+        {modal.type === 'rank-detail' && (
+          <RankDetailModal save={save} onClose={onClose} />
+        )}
+
+        {modal.type === 'rank-up' && (
+          <RankUpModal
+            save={save}
+            rankIndex={modal.rankIndex}
+            onClose={onClose}
+            onViewRank={props.onOpenRankDetail}
+          />
         )}
 
         {modal.type === 'confirm-reset' && (
@@ -1088,16 +1120,18 @@ function ResolvePreviewModal({
   const cleanBad = save.habits.filter((h) => h.kind === 'bad' && isHabitDue(h, d) && !h.slips.includes(d));
   const petPerk = getPetPerkEffects(getActivePet(save));
   const skillB = getSkillTreeBonuses(save);
-  const totalBlock = save.protection + petPerk.rolloverBlock + skillB.rolloverBlock;
+  const rankB = getRankBonuses(save);
+  const totalBlock = save.protection + petPerk.rolloverBlock + skillB.rolloverBlock + rankB.rolloverBlock;
   const incomingDmg = doubleMisses.length > 0 ? Math.max(0, doubleMisses.length * skillB.slipPenalty - totalBlock) : 0;
+  const rankXpPenalty = doubleMisses.length > 0 ? doubleMisses.length * getRankSlipPenalty(save) : 0;
 
   return (
     <div>
       <ModalHeader title={lang === 'de' ? 'Tag abschließen & Kampf auswerten' : 'End Day & Resolve Battle'} onClose={onClose} />
       <p className="text-sm text-[#8e8e93]">
         {lang === 'de'
-          ? 'Beim Tagesabschluss greift dein Held den Raid-Boss an. Regel „Never Miss Twice“: 1× Aussetzen kostet 0 HP; 2× in Folge zieht vollen Schaden ab und stärkt den Boss.'
-          : 'Resolving the day strikes the Raid Boss. Never Miss Twice: your 1st missed day is forgiven (0 HP), while 2+ consecutive misses deal full slip damage and strengthen the Boss.'}
+          ? 'Beim Tagesabschluss greift dein Held den Raid-Boss an. Regel „Never Miss Twice“: 1× Aussetzen kostet 0 HP; 2× in Folge zieht HP & Rank-XP ab und stärkt den Boss.'
+          : 'Resolving the day strikes the Raid Boss. Never Miss Twice: your 1st missed day is forgiven (0 HP), while 2+ consecutive misses deal slip damage, drain Rank XP, and strengthen the Boss.'}
       </p>
 
       <div className="mt-4 space-y-2.5 rounded-xl border border-white/[0.07] bg-[#111114] p-4 text-sm">
@@ -1123,9 +1157,9 @@ function ResolvePreviewModal({
           <span className="text-[#8e8e93]">
             {lang === 'de' ? '2× in Folge verpasst' : 'Missed 2+ Days in a Row'} ({doubleMisses.length})
           </span>
-          <span className={`font-mono-num font-semibold ${incomingDmg > 0 ? 'text-[#ff6961]' : 'text-[#30d158]'}`}>
+          <span className={`font-mono-num font-semibold ${incomingDmg > 0 || rankXpPenalty > 0 ? 'text-[#ff6961]' : 'text-[#30d158]'}`}>
             {doubleMisses.length > 0
-              ? `-${incomingDmg} HP · +${doubleMisses.length * 18} Boss${totalBlock > 0 ? ` (${totalBlock} blocked)` : ''}`
+              ? `-${incomingDmg} HP · -${rankXpPenalty} Rank XP · +${doubleMisses.length * 18} Boss${totalBlock > 0 ? ` (${totalBlock} blocked)` : ''}`
               : '0 HP'}
           </span>
         </div>
@@ -1155,10 +1189,12 @@ function ResolutionSummaryModal({
   lang,
   summary,
   onClose,
+  onOpenRankDetail,
 }: {
   lang: 'en' | 'de';
   summary: DayResolutionSummary;
   onClose: () => void;
+  onOpenRankDetail?: () => void;
 }) {
   const t = getT(lang);
   const [animatedHp, setAnimatedHp] = useState(summary.bossHpBefore);
@@ -1357,6 +1393,12 @@ function ResolutionSummaryModal({
               <span className="font-mono-num font-semibold text-[#30d158]">+{summary.healed} HP</span>
             </div>
           )}
+          {summary.rankXpLost > 0 && (
+            <div className="flex justify-between">
+              <span className="text-[#8e8e93]">{lang === 'de' ? 'Rang-XP verloren (2× verpasst)' : 'Rank XP Lost (2+ Misses)'}</span>
+              <span className="font-mono-num font-semibold text-[#ff6961]">−{summary.rankXpLost} XP</span>
+            </div>
+          )}
           {summary.todosResetCount > 0 && (
             <div className="flex justify-between">
               <span className="text-[#8e8e93]">{lang === 'de' ? 'To-Dos für heute zurückgesetzt' : 'To-Dos Refreshed for New Day'}</span>
@@ -1364,6 +1406,31 @@ function ResolutionSummaryModal({
             </div>
           )}
         </div>
+
+        {summary.rankUpToIndex !== null && RANKS[summary.rankUpToIndex] && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-[#eab949]/40 bg-[#241c0d] p-3.5">
+            <div className="flex items-center gap-3 min-w-0">
+              <RankEmblem rank={RANKS[summary.rankUpToIndex]} size="sm" />
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#eab949]">
+                  {lang === 'de' ? 'Neuer Rang erreicht!' : 'Rank Promoted!'}
+                </p>
+                <p className="truncate text-sm font-semibold text-[#f5f5f7]">
+                  {lang === 'de' ? RANKS[summary.rankUpToIndex].nameDe : RANKS[summary.rankUpToIndex].nameEn} ({RANKS[summary.rankUpToIndex].tierNumeral})
+                </p>
+              </div>
+            </div>
+            {onOpenRankDetail && (
+              <button
+                type="button"
+                onClick={onOpenRankDetail}
+                className="min-h-[34px] shrink-0 whitespace-nowrap rounded-full bg-[#eab949] px-3.5 py-1 text-xs font-semibold text-[#111113] hover:brightness-110"
+              >
+                {lang === 'de' ? 'Rang ansehen' : 'View Rank'}
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       <button
@@ -1373,6 +1440,370 @@ function ResolutionSummaryModal({
       >
         {t.continueAdventure}
       </button>
+    </div>
+  );
+}
+
+function formatRankPerkList(rank: RankDef, lang: 'en' | 'de'): { label: string; value: string }[] {
+  const rows: { label: string; value: string }[] = [];
+  if (rank.perks.xpMult > 1) {
+    rows.push({
+      label: lang === 'de' ? 'Quest-Erfahrung' : 'Quest EXP Bonus',
+      value: `+${Math.round((rank.perks.xpMult - 1) * 100)}%`,
+    });
+  }
+  if (rank.perks.goldBonus > 0) {
+    rows.push({
+      label: lang === 'de' ? 'Gold pro Quest' : 'Bonus Gold / Quest',
+      value: `+${rank.perks.goldBonus}`,
+    });
+  }
+  if (rank.perks.bossDmgMult > 1) {
+    rows.push({
+      label: lang === 'de' ? 'Raid-Boss-Schaden' : 'Boss Attack Power',
+      value: `+${Math.round((rank.perks.bossDmgMult - 1) * 100)}%`,
+    });
+  }
+  if (rank.perks.focusXpMult > 1) {
+    rows.push({
+      label: lang === 'de' ? 'Fokus-Sitzungs-XP' : 'Focus Session EXP',
+      value: `+${Math.round((rank.perks.focusXpMult - 1) * 100)}%`,
+    });
+  }
+  if (rank.perks.rolloverBlock > 0) {
+    rows.push({
+      label: lang === 'de' ? 'Schadens-Schild (Tageswechsel)' : 'Rollover Damage Shield',
+      value: `-${rank.perks.rolloverBlock} HP`,
+    });
+  }
+  if (rank.perks.cleanHealHp > 0) {
+    rows.push({
+      label: lang === 'de' ? 'Heilung bei starkem Tag' : 'Clean-Day Recovery',
+      value: `+${rank.perks.cleanHealHp} HP`,
+    });
+  }
+  return rows;
+}
+
+function formatPromoRewardParts(rank: RankDef, lang: 'en' | 'de'): string[] {
+  const parts: string[] = [];
+  const s = rank.promotionReward.stats;
+  const statEntries = (
+    [
+      ['STR', s.str],
+      ['DEF', s.def],
+      ['INT', s.int],
+      ['AGI', s.agi],
+    ] as const
+  ).filter(([, v]) => Boolean(v && v > 0));
+  if (statEntries.length > 0) {
+    parts.push(statEntries.map(([k, v]) => `+${v} ${k}`).join(' · '));
+  }
+  if (rank.promotionReward.gold > 0) {
+    parts.push(`+${rank.promotionReward.gold} Gold`);
+  }
+  if (rank.promotionReward.xp > 0) {
+    parts.push(`+${rank.promotionReward.xp} ${lang === 'de' ? 'Bonus-EXP' : 'Bonus EXP'}`);
+  }
+  return parts;
+}
+
+function RankDetailModal({ save, onClose }: { save: HeroSave; onClose: () => void }) {
+  const lang = save.language || 'en';
+  const prog = getRankProgress(save);
+  const [selectedIdx, setSelectedIdx] = useState<number>(prog.index);
+  const previewRank = RANKS[selectedIdx] || prog.rank;
+  const previewName = lang === 'de' ? previewRank.nameDe : previewRank.nameEn;
+  const previewDesc = lang === 'de' ? previewRank.descDe : previewRank.descEn;
+  const nextName = prog.nextRank ? (lang === 'de' ? prog.nextRank.nameDe : prog.nextRank.nameEn) : null;
+  const highestUnlockedIdx = Math.max(prog.index, save.highestRankIndex ?? prog.index);
+  const activePerks = formatRankPerkList(previewRank, lang);
+  const promoParts = formatPromoRewardParts(previewRank, lang);
+  const slipLoss = getRankSlipPenalty(save);
+
+  return (
+    <div className="space-y-6">
+      {/* Top Bar: Back Button + Centered "RANK" Title */}
+      <div className="grid grid-cols-[44px_1fr_44px] items-center">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={lang === 'de' ? 'Schließen' : 'Close'}
+          className="grid h-10 w-10 place-items-center rounded-full border border-white/[0.1] bg-[#16161c] text-[#f5f5f7] transition-colors hover:bg-[#22222b]"
+        >
+          <ChevronLeft className="h-5 w-5" />
+        </button>
+        <h2 className="text-center text-sm font-bold tracking-[0.22em] text-[#f5f5f7] uppercase">
+          RANK
+        </h2>
+        <div aria-hidden="true" />
+      </div>
+
+      {/* Sculpted Shield Emblem Centerpiece */}
+      <div className="flex flex-col items-center pt-1 text-center">
+        <RankEmblem rank={previewRank} size="xl" animated locked={selectedIdx > prog.index} />
+        <p
+          className="mt-2 text-[11px] font-bold tracking-[0.22em] uppercase"
+          style={{ color: previewRank.accentHex }}
+        >
+          {lang === 'de' ? `Rang ${previewRank.tierNumeral} von XIV` : `Rank ${previewRank.tierNumeral} of XIV`}
+          {selectedIdx === prog.index
+            ? lang === 'de'
+              ? ' · Aktuell'
+              : ' · Current'
+            : selectedIdx < prog.index
+              ? lang === 'de'
+                ? ' · Erreicht'
+                : ' · Cleared'
+              : ` · ${previewRank.minXp.toLocaleString()} XP`}
+        </p>
+        <h3 className="mt-1 text-2xl font-bold tracking-[-0.02em] text-[#f5f5f7]">{previewName}</h3>
+        <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-[#9c9cb0]">{previewDesc}</p>
+      </div>
+
+      {/* Current XP Block (clean, no Global Rank) */}
+      <div className="rounded-2xl border border-white/[0.08] bg-[#111116] p-4">
+        <div className="flex items-baseline justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-semibold tracking-[0.14em] text-[#8e8e93] uppercase">
+              CURRENT XP
+            </p>
+            <p className="font-mono-num mt-0.5 text-3xl font-bold tracking-tight text-[#f5f5f7]">
+              {prog.currentXp.toLocaleString()}
+            </p>
+          </div>
+          <p className="font-mono-num text-right text-xs font-semibold text-[#8e8e93]">
+            {prog.isMax
+              ? lang === 'de'
+                ? 'Höchster Rang'
+                : 'Apex Reached'
+              : `${Math.round(prog.pct)}%`}
+          </p>
+        </div>
+
+        <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-[#1e1e26]">
+          <div
+            className="h-full rounded-full transition-all duration-500"
+            style={{
+              width: `${prog.pct}%`,
+              background: `linear-gradient(90deg, ${prog.rank.coreHex}, #eab949)`,
+              boxShadow: `0 0 12px ${prog.rank.coreHex}88`,
+            }}
+          />
+        </div>
+
+        <p className="font-mono-num mt-2 text-xs text-[#8e8e93]">
+          {prog.isMax
+            ? lang === 'de'
+              ? 'Du hast den höchsten Rang des Ordens gemeistert.'
+              : 'You have mastered the highest rank of the Order.'
+            : lang === 'de'
+              ? `${prog.xpToGo.toLocaleString()} XP bis ${nextName}`
+              : `${prog.xpToGo.toLocaleString()} XP to ${nextName}`}
+        </p>
+
+        <p className="mt-2.5 border-t border-white/[0.06] pt-2 text-[11px] leading-relaxed text-[#6e6e7a]">
+          {lang === 'de'
+            ? `Schlechte Gewohnheiten oder 2× verpasste Aufgaben in Folge ziehen deinen Rang um −${slipLoss} XP zurück.`
+            : `Bad habit slips or 2+ missed days in a row pull your rank bar down by −${slipLoss} XP.`}
+        </p>
+      </div>
+
+      {/* Selected Rank Perks & Benefits */}
+      <div className="space-y-3 rounded-2xl border border-white/[0.08] bg-[#111116] p-4">
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="text-xs font-bold tracking-[0.12em] text-[#f5f5f7] uppercase">
+            {selectedIdx === prog.index
+              ? lang === 'de'
+                ? 'Aktive Rang-Vorteile'
+                : 'Active Rank Perks'
+              : lang === 'de'
+                ? `Vorteile: ${previewName}`
+                : `Perks: ${previewName}`}
+          </h4>
+          <span className="font-mono-num text-[11px] font-semibold" style={{ color: previewRank.accentHex }}>
+            {previewRank.minXp.toLocaleString()} XP
+          </span>
+        </div>
+
+        {activePerks.length > 0 ? (
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {activePerks.map((perk) => (
+              <div
+                key={perk.label}
+                className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#17171e] px-3 py-2 text-xs"
+              >
+                <span className="text-[#a1a1aa]">{perk.label}</span>
+                <span className="font-mono-num font-bold text-[#f5f5f7]">{perk.value}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-[#8e8e93]">
+            {lang === 'de'
+              ? 'Erreiche 300 XP für Novize, um erste dauerhafte Boni und Stats freizuschalten.'
+              : 'Reach 300 XP for Novice to unlock your first permanent bonuses and stat gains.'}
+          </p>
+        )}
+
+        {promoParts.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-2.5 text-xs">
+            <span className="text-[#8e8e93]">
+              {selectedIdx <= highestUnlockedIdx
+                ? lang === 'de'
+                  ? 'Aufstiegsbelohnung (erhalten)'
+                  : 'Promotion Reward (claimed)'
+                : lang === 'de'
+                  ? 'Aufstiegsbelohnung'
+                  : 'Promotion Reward'}
+            </span>
+            <span className="font-mono-num font-semibold text-[#eab949]">
+              {promoParts.join(' · ')}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* All 14 Ranks Progression Selector */}
+      <div>
+        <div className="mb-2.5 flex items-center justify-between">
+          <h4 className="text-xs font-bold tracking-[0.12em] text-[#8e8e93] uppercase">
+            {lang === 'de' ? 'Alle 14 Ränge antippen' : 'Tap any Rank to Inspect'}
+          </h4>
+          <span className="font-mono-num text-[11px] text-[#6e6e7a]">I – XIV</span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          {RANKS.map((r, i) => {
+            const isCurrent = i === prog.index;
+            const isSelected = i === selectedIdx;
+            const unlocked = i <= prog.index;
+            const rName = lang === 'de' ? r.nameDe : r.nameEn;
+
+            return (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => setSelectedIdx(i)}
+                className={`flex min-h-[56px] items-center gap-2.5 rounded-2xl border p-2.5 text-left transition-colors ${
+                  isSelected
+                    ? 'border-white/30 bg-[#1a1a24]'
+                    : isCurrent
+                      ? 'border-[#eab949]/40 bg-[#181612]'
+                      : unlocked
+                        ? 'border-white/[0.08] bg-[#121217] hover:bg-[#181820]'
+                        : 'border-white/[0.05] bg-[#0e0e13] opacity-70 hover:opacity-95'
+                }`}
+              >
+                <RankEmblem rank={r} size="sm" locked={!unlocked} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="truncate text-xs font-semibold text-[#f5f5f7]">{rName}</span>
+                    <span
+                      className="font-mono-num shrink-0 text-[10px] font-bold"
+                      style={{ color: unlocked ? r.accentHex : '#636369' }}
+                    >
+                      {r.tierNumeral}
+                    </span>
+                  </div>
+                  <p className="font-mono-num mt-0.5 text-[10px] text-[#8e8e93]">
+                    {r.minXp.toLocaleString()} XP
+                    {isCurrent ? (lang === 'de' ? ' · Aktiv' : ' · Active') : ''}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RankUpModal({
+  save,
+  rankIndex,
+  onClose,
+  onViewRank,
+}: {
+  save: HeroSave;
+  rankIndex: number;
+  onClose: () => void;
+  onViewRank?: () => void;
+}) {
+  const lang = save.language || 'en';
+  const rank = RANKS[rankIndex] || RANKS[0];
+  const rankName = lang === 'de' ? rank.nameDe : rank.nameEn;
+  const rankDesc = lang === 'de' ? rank.descDe : rank.descEn;
+  const promoParts = formatPromoRewardParts(rank, lang);
+  const perks = formatRankPerkList(rank, lang);
+
+  return (
+    <div className="space-y-5 text-center">
+      <p className="text-[11px] font-bold tracking-[0.26em] text-[#eab949] uppercase">
+        {lang === 'de' ? 'Rangaufstieg' : 'Rank Promotion'}
+      </p>
+
+      <div className="flex flex-col items-center">
+        <RankEmblem rank={rank} size="xl" animated />
+        <p
+          className="mt-2 text-xs font-bold tracking-[0.2em] uppercase"
+          style={{ color: rank.accentHex }}
+        >
+          {lang === 'de' ? `Rang ${rank.tierNumeral}` : `Rank ${rank.tierNumeral}`}
+        </p>
+        <h2 className="mt-1 text-3xl font-bold tracking-[-0.02em] text-[#f5f5f7]">{rankName}</h2>
+        <p className="mt-2 max-w-sm text-xs leading-relaxed text-[#a1a1aa]">{rankDesc}</p>
+      </div>
+
+      {promoParts.length > 0 && (
+        <div className="rounded-2xl border border-[#eab949]/35 bg-[#1b170e] p-4">
+          <p className="text-[11px] font-bold tracking-wider text-[#eab949] uppercase">
+            {lang === 'de' ? 'Aufstiegs-Belohnung erhalten' : 'Promotion Rewards Claimed'}
+          </p>
+          <p className="font-mono-num mt-1.5 text-sm font-bold text-[#f5f5f7]">
+            {promoParts.join(' · ')}
+          </p>
+        </div>
+      )}
+
+      {perks.length > 0 && (
+        <div className="rounded-2xl border border-white/[0.08] bg-[#111116] p-4 text-left">
+          <p className="mb-2.5 text-center text-[11px] font-bold tracking-wider text-[#8e8e93] uppercase">
+            {lang === 'de' ? 'Neue Rang-Vorteile aktiv' : 'Active Rank Benefits'}
+          </p>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {perks.map((p) => (
+              <div
+                key={p.label}
+                className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#17171e] px-3 py-2 text-xs"
+              >
+                <span className="text-[#a1a1aa]">{p.label}</span>
+                <span className="font-mono-num font-bold text-[#f5f5f7]">{p.value}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-col gap-2.5 sm:flex-row">
+        {onViewRank && (
+          <button
+            type="button"
+            onClick={onViewRank}
+            className="min-h-[44px] flex-1 rounded-full border border-white/[0.12] bg-[#17171e] px-5 py-2.5 text-sm font-semibold text-[#f5f5f7] hover:bg-[#22222b] whitespace-nowrap"
+          >
+            {lang === 'de' ? 'Rang & Vorteile ansehen' : 'Inspect Rank'}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-h-[44px] flex-1 rounded-full bg-[#f5f5f7] px-5 py-2.5 text-sm font-semibold text-[#111113] hover:bg-white whitespace-nowrap"
+        >
+          {lang === 'de' ? 'Weiter' : 'Continue'}
+        </button>
+      </div>
     </div>
   );
 }

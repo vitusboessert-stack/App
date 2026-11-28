@@ -65,6 +65,8 @@ import {
   getPetPerkEffects,
   getPetStageLabel,
   getPetStatBonus,
+  getRankBonuses,
+  getRankProgress,
   getSkillTreeBonuses,
   isGearAllowedForClass,
   isSunday,
@@ -89,6 +91,7 @@ import {
   PetSprite,
   SkillBadgeIcon,
 } from './PixelSprite';
+import { RankEmblem } from './RankBadgeArt';
 import { AnalyticsSection, SkillTreeSection, WeeklyReviewSection } from './GrowthAnalyticsViews';
 import { HomeSection, WorldMapSection } from './WorldHomeViews';
 import { PWAInstallButton } from './PwaControls';
@@ -342,6 +345,21 @@ export function RealmViews(props: RealmViewsProps) {
           <p className="mt-1 text-sm text-[#8e8e93]">
             Level {save.level} · {save.className} · {save.home.houseName}
           </p>
+          {(() => {
+            const rp = getRankProgress(save);
+            const rName = lang === 'de' ? rp.rank.nameDe : rp.rank.nameEn;
+            return (
+              <div className="mt-3 inline-flex items-center gap-2 rounded-2xl border border-white/[0.08] bg-[#111114] px-3.5 py-1.5">
+                <RankEmblem rank={rp.rank} size="xs" />
+                <span className="text-xs font-semibold text-[#f5f5f7]">
+                  {rName} ({rp.rank.tierNumeral})
+                </span>
+                <span className="font-mono-num text-[11px] text-[#8e8e93]">
+                  · {rp.currentXp.toLocaleString()} XP
+                </span>
+              </div>
+            );
+          })()}
           <div className="mt-5 flex flex-wrap justify-center gap-2.5">
             <button
               type="button"
@@ -460,11 +478,20 @@ function MeterBar({ value, max, color }: { value: number; max: number; color: st
 }
 
 function StatsSection({ save }: { save: HeroSave }) {
+  const lang = save.language || 'en';
   const st = calcStats(save);
   const classBonus = CLASS_BONUS[save.className];
   const petStats = getPetStatBonus(save);
   const treeStats = getSkillTreeBonuses(save).stats;
   const homeStats = getHomeBonuses(save).stats;
+  const rankStats = getRankBonuses(save).stats;
+  const rankProg = getRankProgress(save);
+  const rankName = lang === 'de' ? rankProg.rank.nameDe : rankProg.rank.nameEn;
+  const nextRankName = rankProg.nextRank
+    ? lang === 'de'
+      ? rankProg.nextRank.nameDe
+      : rankProg.nextRank.nameEn
+    : null;
   const activePet = getActivePet(save);
   return (
     <div className="space-y-4">
@@ -501,6 +528,40 @@ function StatsSection({ save }: { save: HeroSave }) {
         </div>
       </div>
 
+      <div className="rounded-2xl border border-white/[0.07] bg-[#18181b] p-4">
+        <div className="flex items-center gap-3.5">
+          <RankEmblem rank={rankProg.rank} size="md" />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="truncate text-sm font-semibold text-[#f5f5f7]">
+                {rankName} · {rankProg.rank.tierNumeral}
+              </p>
+              <span className="font-mono-num shrink-0 text-xs font-semibold text-[#8e8e93]">
+                {rankProg.currentXp.toLocaleString()} XP
+              </span>
+            </div>
+            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#111114]">
+              <div
+                className="h-full rounded-full transition-all duration-300"
+                style={{
+                  width: `${rankProg.pct}%`,
+                  background: `linear-gradient(90deg, ${rankProg.rank.coreHex}, #eab949)`,
+                }}
+              />
+            </div>
+            <p className="font-mono-num mt-1.5 text-[11px] text-[#8e8e93]">
+              {rankProg.isMax
+                ? lang === 'de'
+                  ? 'Höchster Rang erreicht'
+                  : 'Highest rank achieved'
+                : lang === 'de'
+                  ? `${rankProg.xpToGo.toLocaleString()} XP bis ${nextRankName}`
+                  : `${rankProg.xpToGo.toLocaleString()} XP to ${nextRankName}`}
+            </p>
+          </div>
+        </div>
+      </div>
+
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {(['str', 'def', 'int', 'agi'] as const).map((k) => (
           <div key={k} className="rounded-2xl border border-white/[0.07] bg-[#18181b] p-4 text-center">
@@ -508,6 +569,7 @@ function StatsSection({ save }: { save: HeroSave }) {
             <p className="font-mono-num mt-1 text-3xl font-semibold text-[#f5f5f7]">{st[k]}</p>
             <p className="mt-1 text-[11px] leading-snug text-[#636369]">
               Class +{classBonus[k]}
+              {rankStats[k] > 0 ? ` · Rank +${rankStats[k]}` : ''}
               {petStats[k] > 0 ? ` · Pet +${petStats[k]}` : ''}
               {treeStats[k] > 0 ? ` · Tree +${treeStats[k]}` : ''}
               {homeStats[k] > 0 ? ` · Home +${homeStats[k]}` : ''}

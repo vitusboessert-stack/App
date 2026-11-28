@@ -19,12 +19,14 @@ import {
   PETS,
   PRIORITY_CONFIG,
   QUEST_SHOP,
+  RANKS,
   SKILL_TREE_NODES,
   STORE_KEY,
   WEEKLY_BOSSES,
   WEEKLY_CHALLENGE_POOL,
   WORLD_MAPS,
   WORLD_REGIONS,
+  type RankDef,
   type AvatarConfig,
   type AppLanguage,
   type ClassName,
@@ -97,6 +99,116 @@ export function uid(): string {
 export const maxHp = (level: number) => 50 + 2 * Math.floor(level / 5);
 export const maxMp = (level: number) => 20 + 2 * Math.floor(level / 5);
 export const xpNeeded = (level: number) => 50 + level * 25;
+
+export function getTotalXpForLevel(level: number, currentXp = 0): number {
+  let total = Math.max(0, currentXp);
+  for (let l = 1; l < level; l++) {
+    total += xpNeeded(l);
+  }
+  return total;
+}
+
+export function getHeroRankXp(s: HeroSave): number {
+  if (typeof s.rankXp === 'number' && Number.isFinite(s.rankXp)) {
+    return Math.max(0, Math.round(s.rankXp));
+  }
+  return getTotalXpForLevel(s.level, s.xp);
+}
+
+export function getRankIndexForXp(xp: number): number {
+  let idx = 0;
+  for (let i = 0; i < RANKS.length; i++) {
+    if (xp >= RANKS[i].minXp) idx = i;
+    else break;
+  }
+  return idx;
+}
+
+export function getRankProgress(s: HeroSave): {
+  index: number;
+  rank: RankDef;
+  nextRank: RankDef | null;
+  currentXp: number;
+  tierStartXp: number;
+  tierTargetXp: number;
+  xpInTier: number;
+  xpToGo: number;
+  pct: number;
+  isMax: boolean;
+} {
+  const currentXp = getHeroRankXp(s);
+  const index = getRankIndexForXp(currentXp);
+  const rank = RANKS[index] || RANKS[0];
+  const nextRank = index < RANKS.length - 1 ? RANKS[index + 1] : null;
+  if (!nextRank) {
+    return {
+      index,
+      rank,
+      nextRank: null,
+      currentXp,
+      tierStartXp: rank.minXp,
+      tierTargetXp: rank.minXp,
+      xpInTier: currentXp - rank.minXp,
+      xpToGo: 0,
+      pct: 100,
+      isMax: true,
+    };
+  }
+  const tierStartXp = rank.minXp;
+  const tierTargetXp = nextRank.minXp;
+  const span = Math.max(1, tierTargetXp - tierStartXp);
+  const xpInTier = Math.max(0, currentXp - tierStartXp);
+  const xpToGo = Math.max(0, tierTargetXp - currentXp);
+  const pct = Math.max(0, Math.min(100, (100 * xpInTier) / span));
+  return {
+    index,
+    rank,
+    nextRank,
+    currentXp,
+    tierStartXp,
+    tierTargetXp,
+    xpInTier,
+    xpToGo,
+    pct,
+    isMax: false,
+  };
+}
+
+export function getRankSlipPenalty(s: HeroSave): number {
+  const idx = getRankIndexForXp(getHeroRankXp(s));
+  return Math.round(25 + idx * 18);
+}
+
+export function getRankBonuses(s: HeroSave): {
+  stats: StatBlock;
+  xpMult: number;
+  goldBonus: number;
+  bossDmgMult: number;
+  focusXpMult: number;
+  rolloverBlock: number;
+  cleanHealHp: number;
+} {
+  const currentIdx = getRankIndexForXp(getHeroRankXp(s));
+  const highestIdx = Math.max(currentIdx, s.highestRankIndex ?? currentIdx);
+  const stats: StatBlock = { str: 0, def: 0, int: 0, agi: 0 };
+  for (let i = 0; i <= highestIdx && i < RANKS.length; i++) {
+    const r = RANKS[i].promotionReward.stats;
+    if (r.str) stats.str += r.str;
+    if (r.def) stats.def += r.def;
+    if (r.int) stats.int += r.int;
+    if (r.agi) stats.agi += r.agi;
+  }
+  const activeRank = RANKS[currentIdx] || RANKS[0];
+  return {
+    stats,
+    xpMult: activeRank.perks.xpMult,
+    goldBonus: activeRank.perks.goldBonus,
+    bossDmgMult: activeRank.perks.bossDmgMult,
+    focusXpMult: activeRank.perks.focusXpMult,
+    rolloverBlock: activeRank.perks.rolloverBlock,
+    cleanHealHp: activeRank.perks.cleanHealHp,
+  };
+}
 
 const STARTER_WEAPON_BY_CLASS: Record<ClassName, string> = {
   Knight: 'training-sword',
@@ -354,6 +466,8 @@ export function defaultSave(
     weeklyChallenges: pickWeeklyChallengesForWeek(weekKey),
     weeklyChallengesCompletedCount: 0,
     todoResetMode: 'clear-done',
+    rankXp: 0,
+    highestRankIndex: 0,
   };
 }
 
@@ -538,7 +652,18 @@ export function hydrate(raw: Partial<HeroSave> & Record<string, unknown>): HeroS
       raw.todoResetMode === 'uncheck-all' || raw.todoResetMode === 'clear-all'
         ? raw.todoResetMode
         : 'clear-done',
+    rankXp:
+      typeof raw.rankXp === 'number' && Number.isFinite(raw.rankXp)
+        ? Math.max(0, Math.round(raw.rankXp))
+        : getTotalXpForLevel(Number(raw.level) || 1, Number(raw.xp) || 0),
+    highestRankIndex: 0,
   };
+
+  const initialRankIdx = getRankIndexForXp(merged.rankXp || 0);
+  merged.highestRankIndex =
+    typeof raw.highestRankIndex === 'number'
+      ? Math.max(raw.highestRankIndex, initialRankIdx)
+      : initialRankIdx;
 
   ensureValidClassWeapon(merged);
   syncDailyQuestBoard(merged);
@@ -933,23 +1058,18 @@ export function calcStats(s: HeroSave): StatBlock {
   const petStats = getPetStatBonus(s);
   const skillStats = getSkillTreeBonuses(s).stats;
   const homeStats = getHomeBonuses(s).stats;
+  const rankStats = getRankBonuses(s).stats;
 
-  v.str += petStats.str + skillStats.str + homeStats.str;
-  v.def += petStats.def + skillStats.def + homeStats.def;
-  v.int += petStats.int + skillStats.int + homeStats.int;
-  v.agi += petStats.agi + skillStats.agi + homeStats.agi;
+  v.str += petStats.str + skillStats.str + homeStats.str + rankStats.str;
+  v.def += petStats.def + skillStats.def + homeStats.def + rankStats.def;
+  v.int += petStats.int + skillStats.int + homeStats.int + rankStats.int;
+  v.agi += petStats.agi + skillStats.agi + homeStats.agi + rankStats.agi;
 
   return v;
 }
 
-export function earnRewards(s: HeroSave, xp = 0, gold = 0, msg = ''): boolean {
+function applyHeroXpLevelUps(s: HeroSave): boolean {
   let leveledUp = false;
-  s.xp += xp;
-  s.gold += gold;
-  if (xp > 0) {
-    ensureDailyRecord(s).xpEarned += xp;
-  }
-  if (msg) addLog(s, msg);
   while (s.xp >= xpNeeded(s.level)) {
     s.xp -= xpNeeded(s.level);
     s.level++;
@@ -959,6 +1079,49 @@ export function earnRewards(s: HeroSave, xp = 0, gold = 0, msg = ''): boolean {
     s.classProgress[s.className] = Math.max(s.classProgress[s.className] || 1, s.level);
     addLog(s, `Level ${s.level} achieved!`);
   }
+  return leveledUp;
+}
+
+export function earnRewards(s: HeroSave, xp = 0, gold = 0, msg = ''): boolean {
+  let leveledUp = false;
+  s.xp += xp;
+  s.gold += gold;
+  if (xp > 0) {
+    ensureDailyRecord(s).xpEarned += xp;
+    s.rankXp = getHeroRankXp(s) + xp;
+  }
+  if (msg) addLog(s, msg);
+  if (applyHeroXpLevelUps(s)) leveledUp = true;
+
+  // Check Rank Promotion & award Stats + Gold + EXP
+  let safety = 0;
+  while (safety < RANKS.length) {
+    safety++;
+    const currentIdx = getRankIndexForXp(getHeroRankXp(s));
+    const highest = s.highestRankIndex ?? 0;
+    if (currentIdx <= highest) break;
+    const nextIdx = highest + 1;
+    const newRank = RANKS[nextIdx];
+    if (!newRank) break;
+    s.highestRankIndex = nextIdx;
+    const rew = newRank.promotionReward;
+    s.gold += rew.gold;
+    s.xp += rew.xp;
+    s.rankXp = getHeroRankXp(s) + rew.xp;
+    if (rew.xp > 0) {
+      ensureDailyRecord(s).xpEarned += rew.xp;
+    }
+    const statSummary = Object.entries(rew.stats)
+      .filter(([, val]) => (val || 0) > 0)
+      .map(([k, val]) => `+${val} ${k.toUpperCase()}`)
+      .join(' ');
+    addLog(
+      s,
+      `Rank Up! ${newRank.nameEn} (${newRank.tierNumeral}) · ${statSummary} · +${rew.gold} Gold · +${rew.xp} EXP`
+    );
+    if (applyHeroXpLevelUps(s)) leveledUp = true;
+  }
+
   return leveledUp;
 }
 
@@ -1014,6 +1177,7 @@ export function getHabitRewardPreview(s: HeroSave, priority: TaskPriority = 'B')
   const petPerk = getPetPerkEffects(getActivePet(s));
   const skillB = getSkillTreeBonuses(s);
   const homeB = getHomeBonuses(s);
+  const rankB = getRankBonuses(s);
   const pCfg = getPriorityConfig(priority);
 
   const baseXp =
@@ -1027,10 +1191,11 @@ export function getHabitRewardPreview(s: HeroSave, priority: TaskPriority = 'B')
     Math.floor(st.agi / 5) +
     homeB.bonusGoldPerQuest +
     petPerk.bonusGold +
-    skillB.bonusGoldPerQuest;
+    skillB.bonusGoldPerQuest +
+    rankB.goldBonus;
 
   return {
-    xp: Math.max(4, Math.round(baseXp * pCfg.xpMult * skillB.questXpMult * homeB.questXpMult)),
+    xp: Math.max(4, Math.round(baseXp * pCfg.xpMult * skillB.questXpMult * homeB.questXpMult * rankB.xpMult)),
     gold: Math.max(2, Math.round(baseGold * pCfg.goldMult)),
   };
 }
@@ -1040,6 +1205,7 @@ export function getTodoRewardPreview(s: HeroSave, priority: TaskPriority = 'B'):
   const petPerk = getPetPerkEffects(getActivePet(s));
   const skillB = getSkillTreeBonuses(s);
   const homeB = getHomeBonuses(s);
+  const rankB = getRankBonuses(s);
   const pCfg = getPriorityConfig(priority);
 
   const baseXp =
@@ -1053,10 +1219,11 @@ export function getTodoRewardPreview(s: HeroSave, priority: TaskPriority = 'B'):
     Math.floor(st.agi / 5) +
     homeB.bonusGoldPerQuest +
     petPerk.bonusGold +
-    skillB.bonusGoldPerQuest;
+    skillB.bonusGoldPerQuest +
+    rankB.goldBonus;
 
   return {
-    xp: Math.max(6, Math.round(baseXp * pCfg.xpMult * skillB.questXpMult * homeB.questXpMult)),
+    xp: Math.max(6, Math.round(baseXp * pCfg.xpMult * skillB.questXpMult * homeB.questXpMult * rankB.xpMult)),
     gold: Math.max(3, Math.round(baseGold * pCfg.goldMult)),
   };
 }
@@ -1332,6 +1499,7 @@ export function completeHabit(
   const petPerk = getPetPerkEffects(getActivePet(s));
   const skillB = getSkillTreeBonuses(s);
   const homeB = getHomeBonuses(s);
+  const rankB = getRankBonuses(s);
   const priority = h.priority || 'B';
   const pCfg = getPriorityConfig(priority);
   const domain = h.domain || inferDomain(h.title);
@@ -1346,7 +1514,7 @@ export function completeHabit(
     skillB.bonusBossDmg +
     homeB.bonusBossDmg;
   let dmgGain = Math.round(
-    rawDmg * pCfg.dmgMult * (isSpecial ? skillB.specialAttackMult : 1) * (affinityHit ? 1.35 : 1)
+    rawDmg * pCfg.dmgMult * (isSpecial ? skillB.specialAttackMult : 1) * (affinityHit ? 1.35 : 1) * rankB.bossDmgMult
   );
 
   h.doneDates.push(d);
@@ -1488,21 +1656,25 @@ export function applyBossPunishment(
   return { healedAmount, fortifiedAmount, bossName: boss.name };
 }
 
-export function recordSlip(s: HeroSave, id: string): boolean {
+export function recordSlip(s: HeroSave, id: string): { ok: boolean; rankXpLost: number } {
   const h = s.habits.find((x) => x.id === id);
   const d = today();
-  if (!h || h.kind !== 'bad' || h.slips.includes(d)) return false;
+  if (!h || h.kind !== 'bad' || h.slips.includes(d)) return { ok: false, rankXpLost: 0 };
   const penalty = getSkillTreeBonuses(s).slipPenalty;
+  const rankPenalty = getRankSlipPenalty(s);
+  const currentRankXp = getHeroRankXp(s);
+  const rankXpLost = Math.min(currentRankXp, rankPenalty);
   h.slips.push(d);
   h.streak = 0;
   s.hp = Math.max(0, s.hp - penalty);
+  s.rankXp = Math.max(0, currentRankXp - rankPenalty);
   ensureDailyRecord(s, d).hpLost += penalty;
   const pun = applyBossPunishment(s, 18, h.title, d);
   addLog(
     s,
-    `A slip on ${h.title} (−${penalty} HP). ${pun.bossName} ${pun.healedAmount > 0 ? `+${pun.healedAmount} HP` : `+${pun.fortifiedAmount} Max HP`}.`
+    `A slip on ${h.title} (−${penalty} HP${rankXpLost > 0 ? ` · −${rankXpLost} Rank XP` : ''}). ${pun.bossName} ${pun.healedAmount > 0 ? `+${pun.healedAmount} HP` : `+${pun.fortifiedAmount} Max HP`}.`
   );
-  return true;
+  return { ok: true, rankXpLost };
 }
 
 export function addHabit(
@@ -1605,6 +1777,7 @@ export function completeTodo(
   const petPerk = getPetPerkEffects(getActivePet(s));
   const skillB = getSkillTreeBonuses(s);
   const homeB = getHomeBonuses(s);
+  const rankB = getRankBonuses(s);
   const priority = t.priority || 'B';
   const pCfg = getPriorityConfig(priority);
   const domain = t.domain || inferDomain(t.title);
@@ -1619,7 +1792,7 @@ export function completeTodo(
     skillB.bonusBossDmg +
     homeB.bonusBossDmg;
   const dmgGain = Math.round(
-    rawDmg * pCfg.dmgMult * (isSpecial ? skillB.specialAttackMult : 1) * (affinityHit ? 1.35 : 1)
+    rawDmg * pCfg.dmgMult * (isSpecial ? skillB.specialAttackMult : 1) * (affinityHit ? 1.35 : 1) * rankB.bossDmgMult
   );
 
   t.done = true;
@@ -2024,12 +2197,13 @@ export function completeFocusSession(
 
   const skillB = getSkillTreeBonuses(s);
   const homeB = getHomeBonuses(s);
+  const rankB = getRankBonuses(s);
   const baseXp = active.durationMin === 90 ? 90 : active.durationMin === 50 ? 45 : 20;
   const baseGold = active.durationMin === 90 ? 36 : active.durationMin === 50 ? 18 : 8;
   const domainXp = active.durationMin === 90 ? 65 : active.durationMin === 50 ? 32 : 15;
   const bossDmg = active.durationMin === 90 ? 35 : active.durationMin === 50 ? 18 : 8;
 
-  const xpGain = Math.round(baseXp * skillB.focusXpMult * homeB.focusXpMult);
+  const xpGain = Math.round(baseXp * skillB.focusXpMult * homeB.focusXpMult * rankB.focusXpMult);
   const d = today();
 
   s.focus.active = null;
@@ -2668,6 +2842,8 @@ export interface DayResolutionSummary {
   todosResetCount: number;
   firstMissForgivenCount: number;
   doubleMissedCount: number;
+  rankXpLost: number;
+  rankUpToIndex: number | null;
   milestoneChestLoot: string | null;
   leveledUp: boolean;
   fainted: boolean;
@@ -2683,10 +2859,12 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
   const bossNameBefore = getCurrentBossDef(s).name;
   const bossHpBefore = s.bossHp;
   const bossMaxHpBefore = getCurrentBossMaxHp(s);
+  const highestRankBefore = s.highestRankIndex ?? getRankIndexForXp(getHeroRankXp(s));
 
   const clamped = Math.min(elapsed, 366);
   const skillB = getSkillTreeBonuses(s);
   const homeB = getHomeBonuses(s);
+  const rankB = getRankBonuses(s);
   let totalDealt = 0;
   let totalTaken = 0;
   let totalHealed = 0;
@@ -2699,6 +2877,7 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
   let milestoneChestLoot: string | null = null;
   let firstMissForgivenCount = 0;
   let totalDoubleMissedCount = 0;
+  let totalRankXpLost = 0;
   let leveledUp = false;
 
   for (let n = 0; n < clamped; n++) {
@@ -2726,8 +2905,8 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
     totalDoubleMissedCount += dayDoubleMissed;
 
     const petPerk = getPetPerkEffects(getActivePet(s));
-    const totalProtection = s.protection + petPerk.rolloverBlock + skillB.rolloverBlock;
-    // Never Miss Twice: 1st miss = 0 HP / 0 boss punish; 2nd+ consecutive miss = exact slipPenalty (5 HP or 3 HP) + +18 boss heal/fortify
+    const totalProtection = s.protection + petPerk.rolloverBlock + skillB.rolloverBlock + rankB.rolloverBlock;
+    // Never Miss Twice: 1st miss = 0 HP / 0 boss punish; 2nd+ consecutive miss = exact slipPenalty (5 HP or 3 HP) + +18 boss heal/fortify + Rank XP pullback
     const defend =
       dayDoubleMissed > 0
         ? Math.max(0, dayDoubleMissed * skillB.slipPenalty - totalProtection)
@@ -2736,6 +2915,13 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
     totalTaken += defend;
     if (defend > 0) {
       ensureDailyRecord(s, day).hpLost += defend;
+    }
+    if (dayDoubleMissed > 0) {
+      const rankDrop = dayDoubleMissed * getRankSlipPenalty(s);
+      const curRankXp = getHeroRankXp(s);
+      const actualDrop = Math.min(curRankXp, rankDrop);
+      s.rankXp = Math.max(0, curRankXp - rankDrop);
+      totalRankXpLost += actualDrop;
     }
     s.protection = 0;
 
@@ -2751,8 +2937,8 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
       addChallengeProgress(s, 'clean');
     }
 
-    // Home Herb Garden, Alchemist Cellar, Skill Tree Mindfulness, & active pet passive regen on clean days
-    const totalCleanHeal = homeB.cleanHealHp + skillB.cleanHealHp + petPerk.cleanHealHp;
+    // Home Herb Garden, Alchemist Cellar, Skill Tree Mindfulness, Rank Perks & active pet passive regen on clean days
+    const totalCleanHeal = homeB.cleanHealHp + skillB.cleanHealHp + petPerk.cleanHealHp + rankB.cleanHealHp;
     if (missed.length === 0) {
       ensureDailyRecord(s, day).cleanDay = true;
       if (totalCleanHeal > 0) {
@@ -2895,6 +3081,9 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
     });
   }
 
+  const highestRankAfter = s.highestRankIndex ?? highestRankBefore;
+  const rankUpToIndex = highestRankAfter > highestRankBefore ? highestRankAfter : null;
+
   return {
     daysProcessed: clamped,
     damageDealt: totalDealt,
@@ -2915,6 +3104,8 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
     todosResetCount,
     firstMissForgivenCount,
     doubleMissedCount: totalDoubleMissedCount,
+    rankXpLost: totalRankXpLost,
+    rankUpToIndex,
     milestoneChestLoot,
     leveledUp,
     fainted,

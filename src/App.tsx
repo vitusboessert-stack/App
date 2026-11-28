@@ -67,6 +67,7 @@ import {
   getHabitRewardPreview,
   getIsoWeekKey,
   getOnboardingTasks,
+  getRankProgress,
   getTodoRewardPreview,
   getWeeklyBossAffinity,
   hatchEgg,
@@ -110,6 +111,7 @@ import { Modals, type ActiveModal } from './components/Modals';
 import { OnboardingFlow } from './components/OnboardingFlow';
 import { BossSprite, HeroAvatar, MerlinAvatar, QuestBoardIcon } from './components/PixelSprite';
 import { OfflineIndicator, PWAInstallButton } from './components/PwaControls';
+import { RankEmblem } from './components/RankBadgeArt';
 import { RealmViews } from './components/RealmViews';
 
 type AppScreen = 'splash' | 'start' | 'onboarding' | 'game';
@@ -182,12 +184,21 @@ export default function App() {
     };
   }, [screen]);
 
-  const mutate = <T,>(fn: (draft: HeroSave) => T): T | undefined => {
+  const mutate = <T,>(
+    fn: (draft: HeroSave) => T,
+    opts?: { suppressRankModal?: boolean }
+  ): T | undefined => {
     if (!save) return undefined;
+    const prevHighestRank = save.highestRankIndex ?? 0;
     const draft = cloneSave(save);
     const result = fn(draft);
     persistSave(draft);
     setSave(draft);
+    if (!opts?.suppressRankModal && (draft.highestRankIndex ?? 0) > prevHighestRank) {
+      const reachedIdx = draft.highestRankIndex ?? 0;
+      playSfx('level', draft.soundEnabled);
+      setModal({ type: 'rank-up', rankIndex: reachedIdx });
+    }
     return result;
   };
 
@@ -372,6 +383,8 @@ export default function App() {
   const bossRotIdx = save.bossRotationIndex ?? save.bossWins;
   const bossAffinity = getWeeklyBossAffinity(save);
   const heroStats = calcStats(save);
+  const rankProg = getRankProgress(save);
+  const rankName = lang === 'de' ? rankProg.rank.nameDe : rankProg.rank.nameEn;
   const dueGoodCount = save.habits.filter((h) => isHabitDue(h) && h.kind === 'good').length;
   const doneGoodCount = save.habits.filter(
     (h) => isHabitDue(h) && h.kind === 'good' && h.doneDates.includes(today())
@@ -469,10 +482,16 @@ export default function App() {
 
       {/* Mobile Top Header (safe-area aware for notched/Dynamic Island devices) */}
       {tab !== 'realm' && (
-        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-white/[0.06] bg-[#0d0d0f]/92 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3.5 backdrop-blur-xl lg:hidden">
-          <div className="flex min-w-[40px] items-center">
-            <PWAInstallButton lang={lang} variant="compact" />
-          </div>
+        <header className="sticky top-0 z-20 grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-white/[0.06] bg-[#0d0d0f]/92 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3.5 backdrop-blur-xl lg:hidden">
+          <button
+            type="button"
+            onClick={() => setModal({ type: 'rank-detail' })}
+            aria-label={`${lang === 'de' ? 'Rang' : 'Rank'}: ${rankName}`}
+            className="inline-flex min-h-[40px] max-w-[140px] items-center gap-1.5 justify-self-start text-left transition-opacity hover:opacity-80"
+          >
+            <RankEmblem rank={rankProg.rank} size="sm" />
+            <span className="truncate text-xs font-semibold text-[#f5f5f7]">{rankName}</span>
+          </button>
 
           <h1 className="text-center text-[15px] font-semibold tracking-[-0.01em] text-[#f5f5f7]">{pageTitle}</h1>
 
@@ -480,7 +499,7 @@ export default function App() {
             type="button"
             onClick={handleQuickAdd}
             aria-label="Quick Add"
-            className="grid h-10 w-10 place-items-center rounded-full border border-white/[0.1] bg-[#18181b] text-[#f5f5f7] transition-colors hover:bg-[#242429]"
+            className="grid h-10 w-10 justify-self-end place-items-center rounded-full border border-white/[0.1] bg-[#18181b] text-[#f5f5f7] transition-colors hover:bg-[#242429]"
           >
             <Plus className="h-4 w-4" strokeWidth={2.2} />
           </button>
@@ -571,7 +590,17 @@ export default function App() {
           {tab === 'habits' && (
             <section className="space-y-6">
               <div className="flex flex-col items-center gap-3 py-1 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:gap-4">
-                <div className="hidden sm:block" aria-hidden="true" />
+                <div className="hidden sm:block">
+                  <button
+                    type="button"
+                    onClick={() => setModal({ type: 'rank-detail' })}
+                    aria-label={`${lang === 'de' ? 'Rang' : 'Rank'}: ${rankName}`}
+                    className="hidden min-h-[44px] items-center gap-2 text-left transition-opacity hover:opacity-80 lg:inline-flex"
+                  >
+                    <RankEmblem rank={rankProg.rank} size="sm" />
+                    <span className="truncate text-sm font-semibold text-[#f5f5f7]">{rankName}</span>
+                  </button>
+                </div>
                 <div className="text-center">
                   <h1 className="text-2xl font-semibold tracking-[-0.02em] text-[#f5f5f7]">{t.navHabits}</h1>
                   <p className="font-mono-num mt-0.5 text-xs text-[#8e8e93]">
@@ -1055,22 +1084,22 @@ export default function App() {
                             disabled={slipped}
                             onClick={() => {
                               const out = mutate((d) => {
-                                const ok = recordSlip(d, h.id);
-                                if (!ok) return null;
+                                const slipRes = recordSlip(d, h.id);
+                                if (!slipRes.ok) return null;
                                 const speech = generateMerlinSpeech(d, 'bad-habit-slip', {
                                   title: h.title,
                                   bossHpAfter: d.bossHp,
                                   bossName: getCurrentBossDef(d).name,
                                 });
-                                return { ok, speech };
+                                return { slipRes, speech };
                               });
-                              if (out?.ok) {
+                              if (out?.slipRes.ok) {
                                 setMerlinSpeech(out.speech);
                                 playSfx('slip', save.soundEnabled);
                                 notify(
                                   lang === 'de'
-                                    ? 'Ausrutscher notiert · Boss gestärkt · Merlin spricht'
-                                    : 'Slip logged · Boss strengthened · Merlin has a word'
+                                    ? `Ausrutscher · −${out.slipRes.rankXpLost} Rang-XP · Boss gestärkt`
+                                    : `Slip logged · −${out.slipRes.rankXpLost} Rank XP · Boss strengthened`
                                 );
                               }
                             }}
@@ -1158,7 +1187,17 @@ export default function App() {
           {tab === 'todos' && (
             <section className="space-y-6">
               <div className="flex flex-col items-center gap-3 py-1 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:gap-4">
-                <div className="hidden sm:block" aria-hidden="true" />
+                <div className="hidden sm:block">
+                  <button
+                    type="button"
+                    onClick={() => setModal({ type: 'rank-detail' })}
+                    aria-label={`${lang === 'de' ? 'Rang' : 'Rank'}: ${rankName}`}
+                    className="hidden min-h-[44px] items-center gap-2 text-left transition-opacity hover:opacity-80 lg:inline-flex"
+                  >
+                    <RankEmblem rank={rankProg.rank} size="sm" />
+                    <span className="truncate text-sm font-semibold text-[#f5f5f7]">{rankName}</span>
+                  </button>
+                </div>
                 <h1 className="text-center text-2xl font-semibold tracking-[-0.02em] text-[#f5f5f7]">{t.navTodos}</h1>
                 <div className="flex justify-center sm:justify-end">
                   <button
@@ -1770,7 +1809,7 @@ export default function App() {
           }
         }}
         onConfirmResolveDay={() => {
-          const summary = mutate((d) => resolveDays(d, today(), true));
+          const summary = mutate((d) => resolveDays(d, today(), true), { suppressRankModal: true });
           if (summary) {
             playSfx(summary.bossDefeated ? 'level' : 'hit', save.soundEnabled);
             setModal({ type: 'resolution-summary', summary });
@@ -1778,6 +1817,7 @@ export default function App() {
             setModal(null);
           }
         }}
+        onOpenRankDetail={() => setModal({ type: 'rank-detail' })}
         onConfirmResetGame={() => {
           localStorage.removeItem(STORE_KEY);
           setSave(null);

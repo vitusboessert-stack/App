@@ -526,6 +526,8 @@ export interface HeroSave {
   weeklyChallenges?: WeeklyChallengesState;
   weeklyChallengesCompletedCount?: number;
   todoResetMode?: TodoResetMode;
+  rankXp?: number;
+  highestRankIndex?: number;
 }
 
 export type GearSpriteId =
@@ -1963,4 +1965,346 @@ export const WEEKLY_BOSSES = [
   { name: 'THE CHRONO WARDEN', title: 'Lord of Drifting Hours', baseHp: 420, color: '#60a5fa', art: 'golem' as const },
   { name: 'THE ECLIPSE HYDRA', title: 'Threefold Shadow of Doubt', baseHp: 500, color: '#a78bfa', art: 'hydra' as const },
 ];
+
+export type RankShieldShape =
+  | 'classic'
+  | 'notched'
+  | 'faceted'
+  | 'winged'
+  | 'crowned'
+  | 'spired'
+  | 'imperial'
+  | 'cosmic';
+
+export type RankCoreKind =
+  | 'ember'
+  | 'rune'
+  | 'spark'
+  | 'fissure'
+  | 'crystal'
+  | 'orb'
+  | 'star'
+  | 'prism'
+  | 'solar'
+  | 'nova'
+  | 'hourglass'
+  | 'crown'
+  | 'aurora'
+  | 'eternal';
+
+export interface RankDef {
+  id: string;
+  tierNumeral: string;
+  nameEn: string;
+  nameDe: string;
+  minXp: number;
+  descEn: string;
+  descDe: string;
+  accentHex: string;
+  frameLight: string;
+  frameDark: string;
+  innerBg: string;
+  coreHex: string;
+  coreBright: string;
+  shape: RankShieldShape;
+  core: RankCoreKind;
+  shardCount: number;
+  perks: {
+    xpMult: number; // e.g., 1.15 = +15% Quest XP
+    goldBonus: number; // flat Gold added per quest
+    bossDmgMult: number; // e.g., 1.18 = +18% Boss DMG
+    focusXpMult: number; // e.g., 1.15 = +15% Focus XP
+    rolloverBlock: number; // DMG blocked on missed rollover
+    cleanHealHp: number; // HP healed on clean day
+  };
+  promotionReward: {
+    stats: Partial<StatBlock>;
+    gold: number;
+    xp: number;
+  };
+}
+
+export const RANKS: RankDef[] = [
+  {
+    id: 'wanderer',
+    tierNumeral: 'I',
+    nameEn: 'Wanderer',
+    nameDe: 'Wanderer',
+    minXp: 0,
+    descEn: 'A lone traveler stepping onto the stone road of discipline. Every checked quest kindles your first seal.',
+    descDe: 'Ein einsamer Reisender am Beginn des Pfades. Jede erledigte Gewohnheit entfacht dein erstes Siegel.',
+    accentHex: '#94a3b8',
+    frameLight: '#7c8594',
+    frameDark: '#393e47',
+    innerBg: '#16181f',
+    coreHex: '#64748b',
+    coreBright: '#cbd5e1',
+    shape: 'classic',
+    core: 'ember',
+    shardCount: 0,
+    perks: { xpMult: 1.0, goldBonus: 0, bossDmgMult: 1.0, focusXpMult: 1.0, rolloverBlock: 0, cleanHealHp: 0 },
+    promotionReward: { stats: {}, gold: 0, xp: 0 },
+  },
+  {
+    id: 'novice',
+    tierNumeral: 'II',
+    nameEn: 'Novice',
+    nameDe: 'Novize',
+    minXp: 300,
+    descEn: 'Your daily oath has taken root. Brass runes awaken along the rim of your shield.',
+    descDe: 'Dein täglicher Schwur schlägt Wurzeln. Bronzerunen erwachen auf dem Rand deines Schildes.',
+    accentHex: '#d99b52',
+    frameLight: '#b8834b',
+    frameDark: '#593c20',
+    innerBg: '#1c1612',
+    coreHex: '#d97706',
+    coreBright: '#fde68a',
+    shape: 'classic',
+    core: 'rune',
+    shardCount: 2,
+    perks: { xpMult: 1.0, goldBonus: 1, bossDmgMult: 1.05, focusXpMult: 1.0, rolloverBlock: 0, cleanHealHp: 0 },
+    promotionReward: { stats: { str: 1, def: 1 }, gold: 35, xp: 40 },
+  },
+  {
+    id: 'apprentice',
+    tierNumeral: 'III',
+    nameEn: 'Apprentice',
+    nameDe: 'Lehrling',
+    minXp: 1000,
+    descEn: 'Tempered in early streaks, you channel steady arcane sparks into every quest.',
+    descDe: 'Gestählt durch erste Serien leitest du beständige Funken in jede Aufgabe.',
+    accentHex: '#2dd4bf',
+    frameLight: '#5a8f88',
+    frameDark: '#23423f',
+    innerBg: '#101d1d',
+    coreHex: '#14b8a6',
+    coreBright: '#99f6e4',
+    shape: 'notched',
+    core: 'spark',
+    shardCount: 3,
+    perks: { xpMult: 1.05, goldBonus: 1, bossDmgMult: 1.08, focusXpMult: 1.0, rolloverBlock: 0, cleanHealHp: 0 },
+    promotionReward: { stats: { int: 1, agi: 1 }, gold: 60, xp: 75 },
+  },
+  {
+    id: 'initiate',
+    tierNumeral: 'IV',
+    nameEn: 'Initiate',
+    nameDe: 'Eingeweihter',
+    minXp: 2500,
+    descEn: 'Jade steel reinforces your resolve, blunting slip penalties and sharpening focus.',
+    descDe: 'Jadestahl stärkt deine Entschlossenheit, dämpft Rückschläge und schärft deinen Geist.',
+    accentHex: '#4ade80',
+    frameLight: '#5c9c74',
+    frameDark: '#214530',
+    innerBg: '#0f1c15',
+    coreHex: '#22c55e',
+    coreBright: '#bbf7d0',
+    shape: 'notched',
+    core: 'fissure',
+    shardCount: 4,
+    perks: { xpMult: 1.08, goldBonus: 1, bossDmgMult: 1.1, focusXpMult: 1.05, rolloverBlock: 1, cleanHealHp: 0 },
+    promotionReward: { stats: { str: 1, def: 1, int: 1 }, gold: 90, xp: 110 },
+  },
+  {
+    id: 'adept',
+    tierNumeral: 'V',
+    nameEn: 'Adept',
+    nameDe: 'Adept',
+    minXp: 5000,
+    descEn: 'Stone shards orbit a fractured cobalt crystal — proof that discipline bends chaos into power.',
+    descDe: 'Steinsplitter umkreisen einen leuchtenden Kobaltkristall — dein Wille formt Chaos zu Kraft.',
+    accentHex: '#38bdf8',
+    frameLight: '#6e7e99',
+    frameDark: '#2d3545',
+    innerBg: '#0e1726',
+    coreHex: '#0ea5e9',
+    coreBright: '#a5f3fc',
+    shape: 'faceted',
+    core: 'crystal',
+    shardCount: 6,
+    perks: { xpMult: 1.12, goldBonus: 2, bossDmgMult: 1.14, focusXpMult: 1.08, rolloverBlock: 1, cleanHealHp: 0 },
+    promotionReward: { stats: { def: 1, int: 2, agi: 1 }, gold: 130, xp: 160 },
+  },
+  {
+    id: 'mage',
+    tierNumeral: 'VI',
+    nameEn: 'Mage',
+    nameDe: 'Magier',
+    minXp: 9500,
+    descEn: 'Arcane currents surge effortlessly through your routines, amplifying both EXP and Boss strikes.',
+    descDe: 'Arkane Strömungen durchfließen deine Routinen und verstärken Erfahrung sowie Bosstreffer.',
+    accentHex: '#60a5fa',
+    frameLight: '#7b93bd',
+    frameDark: '#2b3959',
+    innerBg: '#10182b',
+    coreHex: '#3b82f6',
+    coreBright: '#dbeafe',
+    shape: 'faceted',
+    core: 'orb',
+    shardCount: 6,
+    perks: { xpMult: 1.15, goldBonus: 2, bossDmgMult: 1.18, focusXpMult: 1.15, rolloverBlock: 1, cleanHealHp: 1 },
+    promotionReward: { stats: { str: 2, int: 2, agi: 1 }, gold: 180, xp: 220 },
+  },
+  {
+    id: 'spellbinder',
+    tierNumeral: 'VII',
+    nameEn: 'Spellbinder',
+    nameDe: 'Bannwirker',
+    minXp: 16000,
+    descEn: 'Twin amethyst wings frame your seal. Distractions shatter before your forged concentration.',
+    descDe: 'Zwei Amethystschwingen zieren dein Wappen. Ablenkungen zerbrechen an deiner Konzentration.',
+    accentHex: '#a78bfa',
+    frameLight: '#8e7cc4',
+    frameDark: '#392c61',
+    innerBg: '#161129',
+    coreHex: '#8b5cf6',
+    coreBright: '#ede9fe',
+    shape: 'winged',
+    core: 'star',
+    shardCount: 6,
+    perks: { xpMult: 1.18, goldBonus: 3, bossDmgMult: 1.22, focusXpMult: 1.18, rolloverBlock: 2, cleanHealHp: 1 },
+    promotionReward: { stats: { str: 2, def: 2, int: 2 }, gold: 240, xp: 300 },
+  },
+  {
+    id: 'magister',
+    tierNumeral: 'VIII',
+    nameEn: 'Magister',
+    nameDe: 'Magister',
+    minXp: 25000,
+    descEn: 'Revered keeper of the high sanctum. A gilded violet prism radiates mastery across every domain.',
+    descDe: 'Hüter des Hohen Sanktums. Ein vergoldetes Violett-Prisma bündelt deine Meisterschaft.',
+    accentHex: '#c084fc',
+    frameLight: '#d4af5a',
+    frameDark: '#59411b',
+    innerBg: '#1a1126',
+    coreHex: '#a855f7',
+    coreBright: '#fae8ff',
+    shape: 'winged',
+    core: 'prism',
+    shardCount: 7,
+    perks: { xpMult: 1.22, goldBonus: 3, bossDmgMult: 1.28, focusXpMult: 1.2, rolloverBlock: 2, cleanHealHp: 2 },
+    promotionReward: { stats: { str: 2, def: 2, int: 2, agi: 2 }, gold: 320, xp: 400 },
+  },
+  {
+    id: 'grandmaster',
+    tierNumeral: 'IX',
+    nameEn: 'Grand Master',
+    nameDe: 'Großmeister',
+    minXp: 38000,
+    descEn: 'Crowned in solar crimson steel. Even Raid Bosses recoil from the weight of your habits.',
+    descDe: 'Gekrönt in sonnengeschmiedetem Purpurstahl. Selbst Raid-Bosse weichen deiner Beständigkeit.',
+    accentHex: '#fb923c',
+    frameLight: '#d47c4a',
+    frameDark: '#5e2812',
+    innerBg: '#21120e',
+    coreHex: '#f97316',
+    coreBright: '#ffedd5',
+    shape: 'crowned',
+    core: 'solar',
+    shardCount: 7,
+    perks: { xpMult: 1.26, goldBonus: 4, bossDmgMult: 1.35, focusXpMult: 1.22, rolloverBlock: 3, cleanHealHp: 3 },
+    promotionReward: { stats: { str: 3, def: 2, int: 3, agi: 2 }, gold: 420, xp: 520 },
+  },
+  {
+    id: 'archmage',
+    tierNumeral: 'X',
+    nameEn: 'Archmage',
+    nameDe: 'Erzmagier',
+    minXp: 55000,
+    descEn: 'Spired platinum and blazing starlight — the rare pinnacle of relentless daily alchemy.',
+    descDe: 'Platinzinnen und reines Sternenlicht — der Gipfel unermüdlicher täglicher Alchemie.',
+    accentHex: '#22d3ee',
+    frameLight: '#cfe0eb',
+    frameDark: '#475c6e',
+    innerBg: '#0c1d26',
+    coreHex: '#06b6d4',
+    coreBright: '#ecfeff',
+    shape: 'spired',
+    core: 'nova',
+    shardCount: 8,
+    perks: { xpMult: 1.3, goldBonus: 5, bossDmgMult: 1.42, focusXpMult: 1.25, rolloverBlock: 4, cleanHealHp: 3 },
+    promotionReward: { stats: { str: 3, def: 3, int: 3, agi: 3 }, gold: 550, xp: 680 },
+  },
+  {
+    id: 'chronomancer',
+    tierNumeral: 'XI',
+    nameEn: 'Chronomancer',
+    nameDe: 'Chronomant',
+    minXp: 78000,
+    descEn: 'Master of hours rather than their servant. Time bends around your unbroken rituals.',
+    descDe: 'Herr über deine Zeit statt ihr Diener. Stunden beugen sich deinen unerschütterlichen Ritualen.',
+    accentHex: '#f472b6',
+    frameLight: '#d9a16c',
+    frameDark: '#5e3c24',
+    innerBg: '#21111d',
+    coreHex: '#ec4899',
+    coreBright: '#fce7f3',
+    shape: 'spired',
+    core: 'hourglass',
+    shardCount: 8,
+    perks: { xpMult: 1.35, goldBonus: 6, bossDmgMult: 1.5, focusXpMult: 1.28, rolloverBlock: 5, cleanHealHp: 4 },
+    promotionReward: { stats: { str: 4, def: 3, int: 4, agi: 4 }, gold: 700, xp: 850 },
+  },
+  {
+    id: 'sovereign',
+    tierNumeral: 'XII',
+    nameEn: 'Sovereign',
+    nameDe: 'Souverän',
+    minXp: 110000,
+    descEn: 'Imperial obsidian and sovereign gold. Few heroes in any realm walk with such quiet authority.',
+    descDe: 'Kaiserlicher Obsidian und Gold. Nur wenige Helden besitzen eine solche ruhige Autorität.',
+    accentHex: '#fbbf24',
+    frameLight: '#f0c45d',
+    frameDark: '#694b14',
+    innerBg: '#1c160b',
+    coreHex: '#eab308',
+    coreBright: '#fef9c3',
+    shape: 'imperial',
+    core: 'crown',
+    shardCount: 8,
+    perks: { xpMult: 1.4, goldBonus: 8, bossDmgMult: 1.6, focusXpMult: 1.32, rolloverBlock: 6, cleanHealHp: 5 },
+    promotionReward: { stats: { str: 4, def: 4, int: 4, agi: 4 }, gold: 900, xp: 1100 },
+  },
+  {
+    id: 'ascendant',
+    tierNumeral: 'XIII',
+    nameEn: 'Ascendant',
+    nameDe: 'Aszendent',
+    minXp: 155000,
+    descEn: 'Prismatic aurora surges between floating monoliths. Discipline has become second nature.',
+    descDe: 'Prismatische Aurora pulsiert zwischen schwebenden Monolithen. Disziplin ist dein Wesen geworden.',
+    accentHex: '#5eead4',
+    frameLight: '#a5f3fc',
+    frameDark: '#155e75',
+    innerBg: '#0b1d21',
+    coreHex: '#10b981',
+    coreBright: '#f0fdfa',
+    shape: 'imperial',
+    core: 'aurora',
+    shardCount: 10,
+    perks: { xpMult: 1.45, goldBonus: 10, bossDmgMult: 1.7, focusXpMult: 1.36, rolloverBlock: 7, cleanHealHp: 6 },
+    promotionReward: { stats: { str: 5, def: 5, int: 5, agi: 5 }, gold: 1200, xp: 1400 },
+  },
+  {
+    id: 'eternal',
+    tierNumeral: 'XIV',
+    nameEn: 'Eternal',
+    nameDe: 'Ewiger',
+    minXp: 215000,
+    descEn: 'Mythic apex of the Arcane Order. Twin astral horns frame a starborn core beyond mortal limits.',
+    descDe: 'Mythischer Zenit des Arkanen Ordens. Ein sternengeborener Kern jenseits sterblicher Grenzen.',
+    accentHex: '#fde047',
+    frameLight: '#fef08a',
+    frameDark: '#713f12',
+    innerBg: '#181024',
+    coreHex: '#f59e0b',
+    coreBright: '#ffffff',
+    shape: 'cosmic',
+    core: 'eternal',
+    shardCount: 10,
+    perks: { xpMult: 1.55, goldBonus: 12, bossDmgMult: 1.85, focusXpMult: 1.4, rolloverBlock: 8, cleanHealHp: 8 },
+    promotionReward: { stats: { str: 7, def: 7, int: 7, agi: 7 }, gold: 2000, xp: 2000 },
+  },
+];
+
 
