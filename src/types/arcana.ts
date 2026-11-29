@@ -26,6 +26,7 @@ export type AtmosphereOverride =
 export type SeasonTheme = 'fall' | 'christmas';
 export type AppLanguage = 'en' | 'de';
 export type TimeOfDay = 'morning' | 'day' | 'evening' | 'any';
+export type DungeonBiomeId = 'frost-caverns' | 'ember-vault' | 'moss-temple' | 'starlight-ruins';
 export type TodoResetMode = 'clear-done' | 'uncheck-all' | 'clear-all';
 export type AchievementTier = 'Basic' | 'Rare' | 'Epic' | 'Legendary';
 export type AmbientSoundscapeId =
@@ -102,6 +103,7 @@ export interface TodoItem {
   dueDate: string;
   priority?: TaskPriority;
   domain?: LifeDomain;
+  timeOfDay?: TimeOfDay;
   pinnedToBoard?: boolean;
   done: boolean;
 }
@@ -557,6 +559,7 @@ export interface HeroSave {
   atmosphereMode?: AtmosphereOverride;
   classSpecs?: Partial<Record<ClassName, ClassSpecId>>;
   merlinWeeklyTipDismissedWeek?: string;
+  sleepingMerlinEnabled?: boolean;
 }
 
 export type BossArtKind =
@@ -673,6 +676,14 @@ export type GearSpriteId =
   | 'verdanthide'
   | 'autumncoat'
   | 'holidaycoat'
+  | 'obsidian-suit'
+  | 'gilded-tuxedo'
+  | 'crimson-tailcoat'
+  | 'cyber-trench'
+  | 'fedora'
+  | 'halo'
+  | 'aviators'
+  | 'ravenwings'
   | 'cape'
   | 'crimsonmantle'
   | 'wings'
@@ -976,14 +987,52 @@ export const AVATAR_DEFAULT: AvatarConfig = {
 
 export const AVATAR_OPTIONS: Record<keyof AvatarConfig, string[]> = {
   skin: ['Porcelain', 'Honey', 'Copper', 'Warm Bronze', 'Deep Bronze', 'Olive', 'Caramel', 'Rose'],
-  hair: ['Short', 'Wave', 'Messy', 'Spiky', 'Curly', 'Ponytail', 'Side Part', 'Long', 'Braids', 'Fringe'],
+  hair: [
+    'Short',
+    'Wave',
+    'Messy',
+    'Spiky',
+    'Curly',
+    'Ponytail',
+    'Side Part',
+    'Long',
+    'Braids',
+    'Fringe',
+    'Dreadlocks',
+    'Tied Dreads',
+    'Afro',
+    'Undercut',
+  ],
   hairColor: ['Raven', 'Chestnut', 'Honey', 'Silver', 'Rose', 'Violet', 'Cobalt', 'Blossom', 'Crimson', 'Moss'],
   eyes: ['Heroic', 'Sharp', 'Bright', 'Calm', 'Sleepy'],
   eyeColor: ['Obsidian', 'Sapphire', 'Emerald', 'Amber', 'Amethyst', 'Ruby'],
-  glasses: ['None', 'Round', 'Gold Rimmed', 'Shades'],
-  top: ['Cobalt Tunic', 'Crimson Jacket', 'Brigandine', 'Astral Robe', 'Ranger Jerkin', 'Shadow Coat', 'Scholar Vest', 'Traveler Cloak'],
+  glasses: ['None', 'Round', 'Gold Rimmed', 'Shades', 'Cyber Shades', 'Amber Tint'],
+  top: [
+    'Cobalt Tunic',
+    'Crimson Jacket',
+    'Brigandine',
+    'Astral Robe',
+    'Ranger Jerkin',
+    'Shadow Coat',
+    'Scholar Vest',
+    'Traveler Cloak',
+    'Midnight Suit',
+    'Royal Velvet Suit',
+    'Ivory Tuxedo',
+    'Ronin Kimono',
+  ],
   pants: ['Leather', 'Iron Greaves', 'Obsidian', 'Forest', 'Sand', 'Royal'],
-  accessory: ['None', 'Traveler Cape', 'Gold Pendant', 'Explorer Scarf', 'Crimson Band', 'Leather Satchel'],
+  accessory: [
+    'None',
+    'Traveler Cape',
+    'Gold Pendant',
+    'Explorer Scarf',
+    'Crimson Band',
+    'Leather Satchel',
+    'Halo Crown',
+    'Rose Corsage',
+    'Arcane Aura',
+  ],
   bg: BG_NAMES,
 };
 
@@ -991,7 +1040,20 @@ export const PALETTES = {
   skin: ['#f4cba7', '#dfab80', '#c88c62', '#a2674b', '#754b37', '#dbc098', '#a96a47', '#e8ad94'],
   hair: ['#1f1d28', '#56362b', '#b5814a', '#dedce6', '#b16578', '#7552b2', '#2f6d8c', '#dc95bc', '#c9463d', '#6e8c54'],
   eye: ['#1c1926', '#2e72b8', '#2c9b6e', '#c9842b', '#8753c4', '#c23f58'],
-  top: ['#4e6cc7', '#be4a62', '#6483a3', '#845ec2', '#577c4e', '#46455a', '#9c7e5a', '#7c5369'],
+  top: [
+    '#4e6cc7',
+    '#be4a62',
+    '#6483a3',
+    '#845ec2',
+    '#577c4e',
+    '#46455a',
+    '#9c7e5a',
+    '#7c5369',
+    '#22232c',
+    '#5e1f33',
+    '#ebe8df',
+    '#2c3c61',
+  ],
   pants: ['#6b523c', '#575b78', '#353642', '#476550', '#9c7f58', '#57466e'],
 };
 
@@ -1042,25 +1104,33 @@ export const ITEMS: GearItem[] = [
   // Head
   { id: 'ironhelm', name: 'Iron Circlet', slot: 'Head', cost: 35, rarity: 'Common', stats: { def: 2 }, sprite: 'helm' },
   { id: 'ranger-hat', name: 'Featherwood Hat', slot: 'Head', cost: 46, rarity: 'Uncommon', stats: { agi: 3, str: 1 }, sprite: 'rangerhat' },
+  { id: 'obsidian-fedora', name: 'Shadow Gentleman Fedora', slot: 'Head', cost: 50, rarity: 'Uncommon', stats: { agi: 3, int: 2 }, sprite: 'fedora' },
   { id: 'silkhood', name: 'Astral Hood', slot: 'Head', cost: 48, rarity: 'Uncommon', stats: { int: 3, def: 1 }, sprite: 'hood' },
   { id: 'paladin-helm', name: 'Paladin Greathelm', slot: 'Head', cost: 84, rarity: 'Rare', stats: { def: 5, str: 2 }, sprite: 'paladinhelm' },
+  { id: 'astral-halo', name: 'Celestial Star Halo', slot: 'Head', cost: 115, rarity: 'Epic', stats: { int: 5, def: 3 }, sprite: 'halo' },
   { id: 'gold-crown', name: 'Sovereign Crown', slot: 'Head', cost: 130, rarity: 'Epic', stats: { int: 4, agi: 3, def: 2 }, sprite: 'crown' },
 
-  // Armor
+  // Armor & Tailored Suits
   { id: 'wandercoat', name: 'Wanderer Coat', slot: 'Armor', cost: 48, rarity: 'Uncommon', stats: { def: 4 }, sprite: 'armor' },
   { id: 'emerald-tunic', name: 'Verdant Brigandine', slot: 'Armor', cost: 54, rarity: 'Uncommon', stats: { def: 3, agi: 2 }, sprite: 'verdanthide' },
+  { id: 'obsidian-suit', name: 'Obsidian Tailored Suit', slot: 'Armor', cost: 65, rarity: 'Rare', stats: { agi: 3, int: 3, def: 2 }, sprite: 'obsidian-suit' },
+  { id: 'crimson-tailcoat', name: 'Velvet Noble Tailcoat', slot: 'Armor', cost: 78, rarity: 'Rare', stats: { str: 3, def: 3, agi: 2 }, sprite: 'crimson-tailcoat' },
   { id: 'steelplate', name: 'Knightly Steelplate', slot: 'Armor', cost: 88, rarity: 'Rare', stats: { def: 6, str: 2 }, sprite: 'steelplate' },
   { id: 'star-robe', name: 'Archmage Vestments', slot: 'Armor', cost: 85, rarity: 'Rare', stats: { int: 5, def: 3 }, sprite: 'starrobe' },
   { id: 'shadow-leathers', name: 'Shadowstalker Vest', slot: 'Armor', cost: 86, rarity: 'Rare', stats: { agi: 5, def: 3 }, sprite: 'shadowleather' },
+  { id: 'gilded-tuxedo', name: 'Gilded Sovereign Tuxedo', slot: 'Armor', cost: 110, rarity: 'Epic', stats: { int: 5, agi: 4, def: 3 }, sprite: 'gilded-tuxedo' },
+  { id: 'cyber-trench', name: 'Neon Astral Trench', slot: 'Armor', cost: 125, rarity: 'Epic', stats: { agi: 5, int: 5 }, sprite: 'cyber-trench' },
 
   // Back
   { id: 'nightcloak', name: 'Nightfall Cape', slot: 'Back', cost: 42, rarity: 'Uncommon', stats: { agi: 2 }, sprite: 'cape' },
   { id: 'crimson-mantle', name: 'Royal Velvet Mantle', slot: 'Back', cost: 74, rarity: 'Rare', stats: { str: 2, def: 3 }, sprite: 'crimsonmantle' },
   { id: 'feather-wings', name: 'Seraph Wings', slot: 'Back', cost: 135, rarity: 'Epic', stats: { agi: 5, int: 3 }, sprite: 'wings' },
+  { id: 'shadow-wings', name: 'Obsidian Raven Wings', slot: 'Back', cost: 140, rarity: 'Epic', stats: { agi: 6, str: 3 }, sprite: 'ravenwings' },
 
   // Eyewear
   { id: 'glasses', name: 'Scholar Lenses', slot: 'Eyewear', cost: 30, rarity: 'Common', stats: { int: 2 }, sprite: 'glasses' },
   { id: 'monocle', name: 'Gilded Monocle', slot: 'Eyewear', cost: 44, rarity: 'Uncommon', stats: { int: 2, agi: 2 }, sprite: 'monocle' },
+  { id: 'starlight-shades', name: 'Starlight Aviators', slot: 'Eyewear', cost: 48, rarity: 'Uncommon', stats: { agi: 3, int: 1 }, sprite: 'aviators' },
   { id: 'arcane-visor', name: 'Rune Visor', slot: 'Eyewear', cost: 72, rarity: 'Rare', stats: { int: 4, str: 2 }, sprite: 'visor' },
 
   // Accessory
@@ -1447,10 +1517,16 @@ export const CITY_BUILDINGS = [
 export const COSMETICS = [
   { id: 'frame-violet', name: 'Moonlit Frame', type: 'Frame' as const, cost: 45, icon: '✧', shop: 'Customization Shop' as const },
   { id: 'frame-gold', name: 'Royal Frame', type: 'Frame' as const, cost: 75, icon: '✦', shop: 'Customization Shop' as const },
+  { id: 'frame-crimson', name: 'Crimson Ember Frame', type: 'Frame' as const, cost: 60, icon: '❖', shop: 'Customization Shop' as const },
+  { id: 'frame-emerald', name: 'Verdant Jade Frame', type: 'Frame' as const, cost: 65, icon: '❈', shop: 'Customization Shop' as const },
   { id: 'badge-comet', name: 'Comet Crest', type: 'Badge' as const, cost: 45, icon: '✶', shop: 'Customization Shop' as const },
+  { id: 'badge-halo', name: 'Golden Cherub Halo', type: 'Badge' as const, cost: 85, icon: '◎', shop: 'Customization Shop' as const },
+  { id: 'badge-phoenix-spark', name: 'Ember Familiar Sparks', type: 'Badge' as const, cost: 95, icon: '✴', shop: 'Customization Shop' as const },
   { id: 'autumn-wisp', name: 'Harvest Wisp', type: 'Badge' as const, cost: 85, icon: '❧', shop: 'Seasonal Shop' as const, seasonal: 'fall' as SeasonTheme },
   { id: 'winter-crown', name: 'Frost Crown', type: 'Badge' as const, cost: 80, icon: '❄', shop: 'Seasonal Shop' as const, seasonal: 'christmas' as SeasonTheme },
   { id: 'time-rune', name: 'Ancient Rune', type: 'Frame' as const, cost: 140, icon: '◇', shop: 'Time Traveler Shop' as const },
+  { id: 'frame-prism', name: 'Prismatic Astral Frame', type: 'Frame' as const, cost: 160, icon: '◈', shop: 'Time Traveler Shop' as const },
+  { id: 'badge-chrono-orb', name: 'Chronos Astrolabe', type: 'Badge' as const, cost: 150, icon: '☼', shop: 'Time Traveler Shop' as const },
 ];
 
 export const QUEST_SHOP = [

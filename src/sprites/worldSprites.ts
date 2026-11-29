@@ -1305,6 +1305,62 @@ export function buildItemSprite(sprite: GearItem['sprite']): {
     g.poly([[9, 18], [16, 7], [23, 14], [21, 18]], '#cf3244');
     g.box(7, 18, 17, 4, '#f5f7fc');
     g.ellipse(24, 15, 3, 3, '#ffffff');
+  } else if (sprite === 'fedora') {
+    g.box(9, 10, 14, 8, '#252630');
+    g.box(11, 11, 5, 5, '#3b3d4d');
+    g.box(9, 16, 14, 2, '#e8c468');
+    g.box(4, 18, 24, 3, '#1c1d26');
+    g.box(6, 18, 10, 1, '#3b3d4d');
+  } else if (sprite === 'halo') {
+    g.ellipse(16, 15, 9, 4, '#eab949');
+    g.ellipse(16, 15, 6, 2, '#13111c');
+    g.box(11, 11, 10, 2, '#fef08a');
+    g.set(16, 9, '#ffffff');
+  } else if (
+    sprite === 'obsidian-suit' ||
+    sprite === 'gilded-tuxedo' ||
+    sprite === 'crimson-tailcoat' ||
+    sprite === 'cyber-trench'
+  ) {
+    const body =
+      sprite === 'gilded-tuxedo'
+        ? '#ebe7dc'
+        : sprite === 'crimson-tailcoat'
+          ? '#6e1e34'
+          : sprite === 'cyber-trench'
+            ? '#1e2230'
+            : '#22232c';
+    const hi =
+      sprite === 'gilded-tuxedo'
+        ? '#ffffff'
+        : sprite === 'crimson-tailcoat'
+          ? '#992c4a'
+          : sprite === 'cyber-trench'
+            ? '#30374d'
+            : '#363847';
+    g.box(8, 7, 16, 17, body);
+    g.box(9, 8, 5, 14, hi);
+    if (sprite === 'cyber-trench') {
+      g.box(10, 7, 12, 3, '#38bdf8');
+      g.box(15, 10, 2, 11, '#38e8ff');
+      g.box(8, 19, 16, 2, '#0f172a');
+      g.box(15, 19, 2, 2, '#38e8ff');
+    } else {
+      g.poly([[12, 7], [20, 7], [16, 15]], '#f7f6f2');
+      g.box(
+        15,
+        9,
+        2,
+        sprite === 'gilded-tuxedo' ? 3 : 6,
+        sprite === 'gilded-tuxedo'
+          ? '#eab949'
+          : sprite === 'crimson-tailcoat'
+            ? '#ffffff'
+            : '#e11d48'
+      );
+      g.box(8, 20, 16, 2, '#181820');
+      g.box(15, 20, 2, 2, '#eab949');
+    }
   } else if (
     sprite === 'armor' ||
     sprite === 'steelplate' ||
@@ -1384,7 +1440,13 @@ export function buildItemSprite(sprite: GearItem['sprite']): {
     g.poly([[15, 16], [5, 7], [7, 19], [13, 22]], '#eef5fc');
     g.poly([[17, 16], [27, 7], [25, 19], [19, 22]], '#eef5fc');
     g.box(14, 15, 4, 4, '#ffd978');
-  } else if (sprite === 'glasses' || sprite === 'monocle' || sprite === 'visor') {
+  } else if (sprite === 'ravenwings') {
+    g.poly([[15, 16], [4, 6], [6, 20], [13, 22]], '#231c33');
+    g.poly([[17, 16], [28, 6], [26, 20], [19, 22]], '#231c33');
+    g.line(7, 12, 13, 19, '#a855f7', 1);
+    g.line(25, 12, 19, 19, '#a855f7', 1);
+    g.box(14, 15, 4, 4, '#eab949');
+  } else if (sprite === 'glasses' || sprite === 'monocle' || sprite === 'visor' || sprite === 'aviators') {
     if (sprite === 'monocle') {
       g.ellipse(16, 15, 6, 6, '#e8c45e');
       g.ellipse(16, 15, 4, 4, '#b8e8fa');
@@ -1392,6 +1454,14 @@ export function buildItemSprite(sprite: GearItem['sprite']): {
     } else if (sprite === 'visor') {
       g.box(6, 12, 20, 6, '#394159');
       g.box(8, 14, 16, 3, '#63ecff');
+    } else if (sprite === 'aviators') {
+      g.box(5, 11, 9, 8, '#e0be67');
+      g.box(14, 13, 4, 2, '#e0be67');
+      g.box(18, 11, 9, 8, '#e0be67');
+      g.box(7, 13, 5, 4, '#1b1d2b');
+      g.box(20, 13, 5, 4, '#1b1d2b');
+      g.set(8, 14, '#9be8ff');
+      g.set(21, 14, '#9be8ff');
     } else {
       g.box(6, 12, 8, 7, '#e0be67');
       g.box(14, 14, 4, 2, '#e0be67');

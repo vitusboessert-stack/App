@@ -49,7 +49,7 @@ const CATEGORIES: {
     label: 'Body',
     icon: Shirt,
     attrs: [
-      { key: 'top', label: 'Shirt' },
+      { key: 'top', label: 'Shirt / Suit' },
       { key: 'pants', label: 'Pants' },
     ],
   },

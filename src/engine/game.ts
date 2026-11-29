@@ -43,6 +43,7 @@ import {
   type DailyQuestBoard,
   type DailyQuestEntry,
   type DailyStatsRecord,
+  type DungeonBiomeId,
   type FocusSessionState,
   type GearItem,
   type HabitItem,
@@ -735,6 +736,7 @@ export function defaultSave(
     atmosphereMode: 'auto',
     classSpecs: {},
     merlinWeeklyTipDismissedWeek: '',
+    sleepingMerlinEnabled: true,
   };
 }
 
@@ -798,6 +800,10 @@ export function hydrate(raw: Partial<HeroSave> & Record<string, unknown>): HeroS
           domain: LIFE_DOMAINS.includes(t.domain as LifeDomain)
             ? (t.domain as LifeDomain)
             : inferDomain(t.title || 'Task'),
+          timeOfDay:
+            t.timeOfDay === 'morning' || t.timeOfDay === 'day' || t.timeOfDay === 'evening'
+              ? t.timeOfDay
+              : 'any',
           pinnedToBoard: Boolean(t.pinnedToBoard),
           done: Boolean(t.done),
         }))
@@ -967,6 +973,7 @@ export function hydrate(raw: Partial<HeroSave> & Record<string, unknown>): HeroS
     classSpecs: raw.classSpecs && typeof raw.classSpecs === 'object' ? { ...raw.classSpecs } : {},
     merlinWeeklyTipDismissedWeek:
       typeof raw.merlinWeeklyTipDismissedWeek === 'string' ? raw.merlinWeeklyTipDismissedWeek : '',
+    sleepingMerlinEnabled: raw.sleepingMerlinEnabled !== false,
   };
 
   const initialRankIdx = getRankIndexForXp(merged.rankXp || 0);
@@ -2147,6 +2154,80 @@ export function setTodoPriority(s: HeroSave, id: string, priority: TaskPriority)
     t.priority = priority;
     syncDailyQuestBoard(s);
   }
+}
+
+export function reorderOrMoveHabit(
+  s: HeroSave,
+  sourceId: string,
+  targetId: string | null,
+  targetSlot: TimeOfDay
+): { ok: boolean } {
+  const fromIdx = s.habits.findIndex((h) => h.id === sourceId);
+  if (fromIdx < 0) return { ok: false };
+
+  const prevSlot: TimeOfDay = s.habits[fromIdx].timeOfDay || 'any';
+  const resolvedTargetId = targetId && targetId !== sourceId ? targetId : null;
+  const targetIdxOriginal = resolvedTargetId
+    ? s.habits.findIndex((h) => h.id === resolvedTargetId)
+    : -1;
+
+  if (targetIdxOriginal < 0 && prevSlot === targetSlot) {
+    return { ok: false };
+  }
+
+  const [item] = s.habits.splice(fromIdx, 1);
+  item.timeOfDay = targetSlot;
+
+  if (targetIdxOriginal >= 0 && resolvedTargetId) {
+    const curTargetIdx = s.habits.findIndex((h) => h.id === resolvedTargetId);
+    if (curTargetIdx >= 0) {
+      const insertAt = fromIdx < targetIdxOriginal ? curTargetIdx + 1 : curTargetIdx;
+      s.habits.splice(insertAt, 0, item);
+      syncDailyQuestBoard(s);
+      return { ok: true };
+    }
+  }
+
+  s.habits.push(item);
+  syncDailyQuestBoard(s);
+  return { ok: true };
+}
+
+export function reorderOrMoveTodo(
+  s: HeroSave,
+  sourceId: string,
+  targetId: string | null,
+  targetSlot: TimeOfDay
+): { ok: boolean } {
+  const fromIdx = s.todos.findIndex((t) => t.id === sourceId);
+  if (fromIdx < 0) return { ok: false };
+
+  const prevSlot: TimeOfDay = s.todos[fromIdx].timeOfDay || 'any';
+  const resolvedTargetId = targetId && targetId !== sourceId ? targetId : null;
+  const targetIdxOriginal = resolvedTargetId
+    ? s.todos.findIndex((t) => t.id === resolvedTargetId)
+    : -1;
+
+  if (targetIdxOriginal < 0 && prevSlot === targetSlot) {
+    return { ok: false };
+  }
+
+  const [item] = s.todos.splice(fromIdx, 1);
+  item.timeOfDay = targetSlot;
+
+  if (targetIdxOriginal >= 0 && resolvedTargetId) {
+    const curTargetIdx = s.todos.findIndex((t) => t.id === resolvedTargetId);
+    if (curTargetIdx >= 0) {
+      const insertAt = fromIdx < targetIdxOriginal ? curTargetIdx + 1 : curTargetIdx;
+      s.todos.splice(insertAt, 0, item);
+      syncDailyQuestBoard(s);
+      return { ok: true };
+    }
+  }
+
+  s.todos.push(item);
+  syncDailyQuestBoard(s);
+  return { ok: true };
 }
 
 export function completeTodo(
@@ -4041,4 +4122,146 @@ export function exportSaveJson(s: HeroSave): void {
   a.download = `arcana-${s.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'hero'}-backup.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export interface DungeonBiomeTheme {
+  id: DungeonBiomeId;
+  name: string;
+  regionName: string;
+  accent: string;
+  stageBorder: string;
+  stageBg: string;
+  ceilingFill: string;
+  ceilingTrim: string;
+  brickFill: string;
+  floorBase: string;
+  floorTrim: string;
+  floorTile: string;
+  pillarBase: string;
+  pillarHighlight: string;
+  torchPole: string;
+  torchOuter: string;
+  torchInner: string;
+  spotlightFill: string;
+}
+
+export function getDungeonBiomeForRegion(
+  regionId: string | undefined,
+  lang: AppLanguage = 'en'
+): DungeonBiomeTheme {
+  const de = lang === 'de';
+  const region = WORLD_REGIONS.find((r) => r.id === regionId) || WORLD_REGIONS[0];
+
+  let biomeId: DungeonBiomeId = 'moss-temple';
+  if (
+    region.mapId === 'map-2' &&
+    region.id !== 'wyrmbone-atoll'
+  ) {
+    biomeId = 'frost-caverns';
+  } else if (
+    region.id === 'obsidian-citadel' ||
+    region.id === 'wyrmbone-atoll' ||
+    region.id === 'starforge-crucible' ||
+    region.id === 'eclipse-throne'
+  ) {
+    biomeId = 'ember-vault';
+  } else if (
+    region.id === 'astral-observatory' ||
+    region.id === 'shattered-gate' ||
+    region.id === 'chrono-labyrinth' ||
+    region.id === 'void-observatory' ||
+    region.id === 'eternity-apex'
+  ) {
+    biomeId = 'starlight-ruins';
+  }
+
+  if (biomeId === 'frost-caverns') {
+    return {
+      id: biomeId,
+      name: de ? 'Frosthöhlen' : 'Frost Caverns',
+      regionName: region.name,
+      accent: '#38bdf8',
+      stageBorder: '#1f3b54',
+      stageBg: '#091522',
+      ceilingFill: '#11253a',
+      ceilingTrim: '#234b70',
+      brickFill: '#0e2033',
+      floorBase: '#13273d',
+      floorTrim: '#3b82b8',
+      floorTile: '#1b3857',
+      pillarBase: '#1b3552',
+      pillarHighlight: '#386896',
+      torchPole: '#475569',
+      torchOuter: '#38bdf8',
+      torchInner: '#e0f2fe',
+      spotlightFill: '#38bdf8',
+    };
+  }
+
+  if (biomeId === 'ember-vault') {
+    return {
+      id: biomeId,
+      name: de ? 'Glutgewölbe' : 'Ember Vault',
+      regionName: region.name,
+      accent: '#fb923c',
+      stageBorder: '#472318',
+      stageBg: '#170a08',
+      ceilingFill: '#29120e',
+      ceilingTrim: '#52241a',
+      brickFill: '#210e0b',
+      floorBase: '#24120f',
+      floorTrim: '#7c2d12',
+      floorTile: '#381a14',
+      pillarBase: '#331712',
+      pillarHighlight: '#5c2a1f',
+      torchPole: '#57281a',
+      torchOuter: '#f97316',
+      torchInner: '#fef08a',
+      spotlightFill: '#f97316',
+    };
+  }
+
+  if (biomeId === 'starlight-ruins') {
+    return {
+      id: biomeId,
+      name: de ? 'Sternenruine' : 'Starlight Ruins',
+      regionName: region.name,
+      accent: '#c084fc',
+      stageBorder: '#352754',
+      stageBg: '#0b0817',
+      ceilingFill: '#181130',
+      ceilingTrim: '#3b2c6b',
+      brickFill: '#130e26',
+      floorBase: '#1b1533',
+      floorTrim: '#5b3fa6',
+      floorTile: '#261e47',
+      pillarBase: '#251c45',
+      pillarHighlight: '#4f3d8a',
+      torchPole: '#4c3e75',
+      torchOuter: '#a855f7',
+      torchInner: '#f5d0fe',
+      spotlightFill: '#a855f7',
+    };
+  }
+
+  return {
+    id: 'moss-temple',
+    name: de ? 'Moostempel' : 'Moss Temple',
+    regionName: region.name,
+    accent: '#4ade80',
+    stageBorder: '#243a2b',
+    stageBg: '#0b140e',
+    ceilingFill: '#16261b',
+    ceilingTrim: '#2b4a34',
+    brickFill: '#111f16',
+    floorBase: '#1b2b20',
+    floorTrim: '#3b6146',
+    floorTile: '#24382a',
+    pillarBase: '#223628',
+    pillarHighlight: '#3a5c44',
+    torchPole: '#5c432c',
+    torchOuter: '#fb923c',
+    torchInner: '#fef08a',
+    spotlightFill: '#4ade80',
+  };
 }

@@ -201,7 +201,7 @@ function drawBackHair(
   hairDark: string,
   hairLight: string
 ): void {
-  const hs = hairStyle % 10;
+  const hs = ((hairStyle % 14) + 14) % 14;
   const hairDeep = shadeHex(hairBase, 0.48);
   if (hs === 1) {
     g.box(15, 20, 4, 14, hairDark);
@@ -246,6 +246,34 @@ function drawBackHair(
     }
     g.box(14, 39, 3, 2, '#e8c066');
     g.box(32, 39, 3, 2, '#e8c066');
+  } else if (hs === 10) {
+    // Dreadlocks: thick textured shoulder-length locs with gold cuffs
+    for (const lx of [13, 16, 31, 34]) {
+      g.box(lx, 19, 2, 19, hairDark);
+      for (let y = 20; y < 37; y += 3) {
+        g.set(lx, y, hairLight);
+        g.set(lx + 1, y + 1, hairDeep);
+      }
+    }
+    g.box(13, 33, 2, 2, '#e8c066');
+    g.box(34, 34, 2, 2, '#e8c066');
+    g.box(17, 34, 15, 4, hairDeep);
+  } else if (hs === 11) {
+    // Tied Dreads: high crown bun + cascading back dreads
+    g.ellipse(24, 9, 6, 4, hairDark);
+    g.ellipse(23, 8, 4, 3, hairBase);
+    g.box(20, 12, 8, 2, '#d4a44e');
+    for (const lx of [12, 15, 32]) {
+      g.box(lx, 20, 2, 17, hairDark);
+      for (let y = 21; y < 36; y += 3) {
+        g.set(lx, y, hairBase);
+        g.set(lx + 1, y + 1, hairDeep);
+      }
+    }
+  } else if (hs === 12) {
+    // Sculpted Afro silhouette behind head
+    g.ellipse(25, 20, 12, 10, hairDark);
+    g.ellipse(23, 19, 9, 8, hairBase);
   }
 }
 
@@ -256,7 +284,7 @@ function drawFrontHair(
   hairDark: string,
   hairLight: string
 ): void {
-  const hs = hairStyle % 10;
+  const hs = ((hairStyle % 14) + 14) % 14;
   const hairDeep = shadeHex(hairBase, 0.48);
   const hairSpec = mixHex(hairBase, '#ffffff', 0.36);
 
@@ -339,7 +367,7 @@ function drawFrontHair(
     g.box(24, 13, 1, 5, hairDeep);
     g.box(16, 16, 3, 9, hairBase);
     g.box(30, 16, 3, 6, hairDark);
-  } else {
+  } else if (hs === 9) {
     // Fringe
     g.box(17, 13, 16, 6, hairBase);
     g.box(19, 12, 11, 2, hairLight);
@@ -348,6 +376,102 @@ function drawFrontHair(
     g.box(21, 19, 3, 1, hairBase);
     g.box(16, 17, 3, 8, hairDeep);
     g.box(30, 18, 3, 5, hairDeep);
+  } else if (hs === 10) {
+    // Dreadlocks crown + side-draping front locs
+    g.box(17, 13, 15, 5, hairBase);
+    for (let x = 18; x < 31; x += 3) {
+      g.box(x, 12, 2, 6, hairLight);
+      g.set(x, 13, hairSpec);
+      g.box(x + 2, 13, 1, 5, hairDeep);
+    }
+    // Two signature front-framing dreads
+    g.box(16, 16, 2, 14, hairBase);
+    g.box(16, 20, 2, 1, hairLight);
+    g.box(16, 25, 2, 1, '#e8c066');
+    g.box(31, 16, 2, 11, hairDark);
+    g.box(31, 21, 2, 1, hairLight);
+  } else if (hs === 11) {
+    // Tied Dreads front hairline + swept-up locs
+    g.box(17, 14, 15, 4, hairBase);
+    for (let x = 18; x < 31; x += 3) {
+      g.box(x, 12, 2, 5, hairLight);
+      g.set(x + 2, 14, hairDeep);
+    }
+    g.box(16, 16, 3, 5, hairDark);
+    g.box(30, 16, 3, 4, hairDeep);
+  } else if (hs === 12) {
+    // Full Afro crown
+    g.ellipse(24, 15, 11, 6, hairBase);
+    g.ellipse(21, 13, 6, 3, hairLight);
+    g.set(20, 12, hairSpec);
+    g.box(15, 17, 3, 7, hairDark);
+    g.box(31, 17, 3, 6, hairDeep);
+  } else {
+    // Undercut: crisp shaved temples + swept top volume
+    g.box(18, 12, 13, 5, hairBase);
+    g.box(19, 11, 10, 2, hairLight);
+    g.box(21, 11, 4, 1, hairSpec);
+    g.box(24, 16, 6, 2, hairLight);
+    g.box(16, 16, 2, 4, hairDeep);
+    g.box(31, 16, 2, 3, hairDeep);
+  }
+}
+
+function drawBaseTop(
+  g: PixelGrid,
+  topIndex: number,
+  topBase: string,
+  topDark: string,
+  topLight: string
+): void {
+  const ti = ((topIndex % 12) + 12) % 12;
+  if (ti === 8) {
+    // Midnight Suit (charcoal blazer, white dress shirt, crimson silk tie)
+    g.box(18, 34, 14, 12, '#22232c');
+    g.box(19, 35, 4, 10, '#363847');
+    g.box(27, 35, 4, 10, '#16171f');
+    g.poly([[22, 34], [27, 34], [25, 39]], '#f5f6fa');
+    g.box(24, 35, 2, 5, '#d63851'); // Crimson tie
+    g.set(27, 37, '#e8c468'); // Pocket square glint
+    g.box(18, 44, 14, 2, '#16171f');
+    g.box(24, 44, 2, 2, '#cbd5e1');
+  } else if (ti === 9) {
+    // Royal Velvet Suit (burgundy blazer, gold lapel & gold tie)
+    g.box(18, 34, 14, 12, '#5e1f33');
+    g.box(19, 35, 4, 10, '#852e4a');
+    g.box(27, 35, 4, 10, '#3d1220');
+    g.poly([[22, 34], [27, 34], [25, 39]], '#f5f2eb');
+    g.box(24, 35, 2, 5, '#eab949');
+    g.line(21, 34, 23, 39, '#eab949', 1);
+    g.box(18, 44, 14, 2, '#2e161d');
+    g.box(24, 44, 2, 2, '#f5d47a');
+  } else if (ti === 10) {
+    // Ivory Tuxedo (ivory jacket, black satin lapels & bow tie)
+    g.box(18, 34, 14, 12, '#e6e2d8');
+    g.box(19, 35, 4, 10, '#ffffff');
+    g.box(27, 35, 4, 10, '#c2bdb0');
+    g.box(22, 34, 5, 5, '#ffffff');
+    g.box(23, 35, 3, 2, '#1f1f26'); // Bow tie
+    g.line(21, 34, 23, 40, '#2a2a33', 1);
+    g.set(24, 40, '#e8c468');
+    g.box(18, 44, 14, 2, '#23232b');
+  } else if (ti === 11) {
+    // Ronin Kimono (indigo crossover robe + gold sash)
+    g.box(18, 34, 14, 13, '#2c3c61');
+    g.box(19, 35, 4, 11, '#41578a');
+    g.box(27, 35, 4, 11, '#1d2742');
+    g.line(21, 34, 26, 41, '#f2eee4', 1);
+    g.line(27, 34, 23, 41, '#d9b559', 1);
+    g.box(18, 42, 14, 3, '#c99334');
+    g.box(23, 42, 3, 3, '#f5d47a');
+  } else {
+    g.box(18, 34, 14, 12, topBase);
+    g.box(19, 35, 4, 10, topLight);
+    g.box(27, 35, 4, 10, topDark);
+    g.box(22, 34, 5, 2, '#e6dac8');
+    g.box(24, 37, 1, 5, topDark); // Placket seam
+    g.box(18, 44, 14, 2, '#4a382c');
+    g.box(24, 44, 3, 2, '#e3be68');
   }
 }
 
@@ -591,6 +715,13 @@ export function buildHeroSpriteLayers(opts: HeroRenderOptions): HeroSpriteLayers
     g.poly([[31, 36], [43, 22], [40, 42], [32, 45]], '#eef5fc');
     g.line(10, 29, 17, 39, '#ffd978', 1);
     g.line(38, 29, 32, 39, '#ffd978', 1);
+  } else if (backId === 'shadow-wings') {
+    g.poly([[18, 36], [4, 20], [7, 43], [17, 45]], '#201b2e');
+    g.poly([[31, 36], [44, 20], [41, 43], [32, 45]], '#201b2e');
+    g.line(9, 28, 17, 39, '#a855f7', 1);
+    g.line(39, 28, 32, 39, '#a855f7', 1);
+    g.set(5, 22, '#f5d47a');
+    g.set(43, 22, '#f5d47a');
   } else if (backId === 'bat-cloak') {
     g.poly([[16, 34], [33, 34], [38, 53], [31, 49], [24, 55], [17, 49], [11, 53]], '#2f2442');
     g.line(16, 35, 13, 51, '#644d8a', 1);
@@ -721,14 +852,43 @@ export function buildHeroSpriteLayers(opts: HeroRenderOptions): HeroSpriteLayers
     g.set(24, 41, '#ebd07a');
     g.box(18, 43, 14, 2, '#5c3f2e');
     g.box(24, 43, 3, 2, '#ebd07a');
+  } else if (armorId === 'obsidian-suit') {
+    g.box(18, 34, 14, 12, '#1f2029');
+    g.box(19, 35, 4, 10, '#323442');
+    g.box(27, 35, 4, 10, '#13141a');
+    g.poly([[22, 34], [27, 34], [25, 39]], '#f5f6fa');
+    g.box(24, 35, 2, 5, '#e11d48');
+    g.set(27, 37, '#facc15');
+    g.box(18, 44, 14, 2, '#13141a');
+    g.box(24, 44, 2, 2, '#cbd5e1');
+  } else if (armorId === 'gilded-tuxedo') {
+    g.box(18, 34, 14, 12, '#ede9df');
+    g.box(19, 35, 4, 10, '#ffffff');
+    g.box(27, 35, 4, 10, '#c7c1b3');
+    g.box(22, 34, 5, 5, '#ffffff');
+    g.box(23, 35, 3, 2, '#eab949');
+    g.line(21, 34, 23, 40, '#27272e', 1);
+    g.set(24, 40, '#eab949');
+    g.box(18, 44, 14, 2, '#222229');
+  } else if (armorId === 'crimson-tailcoat') {
+    g.box(18, 34, 14, 13, '#6e1e34');
+    g.box(19, 35, 4, 11, '#992c4a');
+    g.box(27, 35, 4, 11, '#471020');
+    g.poly([[22, 34], [27, 34], [25, 39]], '#f7f3eb');
+    g.box(23, 35, 4, 3, '#ffffff'); // Cravat
+    g.line(21, 34, 23, 40, '#eab949', 1);
+    g.box(18, 43, 14, 2, '#3b1822');
+    g.box(24, 43, 3, 2, '#f5d47a');
+  } else if (armorId === 'cyber-trench') {
+    g.box(18, 34, 14, 13, '#1e2230');
+    g.box(19, 35, 4, 11, '#30374d');
+    g.box(27, 35, 4, 11, '#12151f');
+    g.box(20, 34, 9, 2, '#38bdf8');
+    g.box(24, 36, 1, 8, '#38e8ff');
+    g.box(18, 43, 14, 2, '#0f172a');
+    g.box(24, 43, 3, 2, '#38e8ff');
   } else {
-    g.box(18, 34, 14, 12, topBase);
-    g.box(19, 35, 4, 10, topLight);
-    g.box(27, 35, 4, 10, topDark);
-    g.box(22, 34, 5, 2, '#e6dac8');
-    g.box(24, 37, 1, 5, topDark); // Placket seam
-    g.box(18, 44, 14, 2, '#4a382c');
-    g.box(24, 44, 3, 2, '#e3be68');
+    drawBaseTop(g, d.top, topBase, topDark, topLight);
   }
 
   // Chest / Neck Accessories
@@ -757,6 +917,11 @@ export function buildHeroSpriteLayers(opts: HeroRenderOptions): HeroSpriteLayers
     g.line(19, 34, 29, 44, '#7d593a', 1);
     g.box(28, 42, 4, 5, '#9c714a');
     g.set(29, 44, '#e0ba63');
+  } else if (d.accessory === 7) {
+    // Lapel rose corsage
+    g.box(20, 36, 3, 2, '#e11d48');
+    g.set(21, 36, '#fda4af');
+    g.box(21, 38, 2, 2, '#22c55e');
   }
 
   // 6. Neck & Sculpted Terraria Head
@@ -889,6 +1054,17 @@ export function buildHeroSpriteLayers(opts: HeroRenderOptions): HeroSpriteLayers
     g.box(17, 14, 14, 1, '#b8864b');
     g.line(29, 13, 35, 7, '#e85d5d', 1);
     g.set(35, 6, '#ff9999');
+  } else if (headId === 'obsidian-fedora') {
+    // Sleek dark fedora tilted cleanly on top of hair
+    g.box(17, 10, 15, 5, '#252630');
+    g.box(19, 10, 6, 3, '#3b3d4d');
+    g.box(17, 14, 15, 1, '#e8c468');
+    g.box(12, 15, 25, 2, '#1c1d26');
+    g.box(14, 15, 11, 1, '#3b3d4d');
+  } else if (headId === 'astral-halo') {
+    g.box(18, 7, 13, 2, '#f5d47a');
+    g.box(20, 6, 9, 1, '#fef08a');
+    g.set(24, 5, '#ffffff');
   } else if (headId === 'gold-crown') {
     g.box(18, 12, 14, 4, '#e8bc4a');
     g.poly([[18, 12], [20, 8], [22, 12]], '#ffe175');
@@ -934,24 +1110,52 @@ export function buildHeroSpriteLayers(opts: HeroRenderOptions): HeroSpriteLayers
     g.ellipse(34, 12, 2, 2, '#ffffff');
   }
 
+  if (d.accessory === 6 && !headId) {
+    g.box(19, 7, 11, 2, '#f5d47a');
+    g.box(21, 6, 7, 1, '#fef08a');
+  }
+
   if (opts.activeCosmetics?.Badge === 'winter-crown') {
     g.box(18, 11, 14, 3, '#80d2f0');
     g.box(19, 9, 2, 2, '#dcf6ff');
     g.box(24, 8, 2, 3, '#ffffff');
     g.box(29, 9, 2, 2, '#dcf6ff');
+  } else if (opts.activeCosmetics?.Badge === 'badge-halo') {
+    g.box(18, 6, 13, 2, '#f5d47a');
+    g.box(20, 5, 9, 1, '#fef9c3');
   }
 
   // 10. Eyewear
   if (eyewearId === 'arcane-visor') {
     g.box(20, ey - 1, 12, 4, '#394159');
     g.box(21, ey, 10, 2, '#63ecff');
+  } else if (eyewearId === 'starlight-shades') {
+    g.box(21, ey - 1, 4, 4, '#e0be67');
+    g.box(25, ey, 2, 1, '#e0be67');
+    g.box(27, ey - 1, 4, 4, '#e0be67');
+    g.box(22, ey, 2, 2, '#1d1f2e');
+    g.box(28, ey, 2, 2, '#1d1f2e');
+    g.set(22, ey, '#9be8ff');
+    g.set(28, ey, '#9be8ff');
   } else if (eyewearId === 'monocle') {
     g.box(27, ey - 1, 4, 4, '#e8c45e');
     g.box(28, ey, 2, 2, '#b8e8fa');
     g.line(30, ey + 3, 31, ey + 7, '#e8c45e', 1);
   } else {
     const glassesChoice = eyewearId === 'glasses' ? 2 : d.glasses;
-    if (glassesChoice > 0) {
+    if (glassesChoice === 4) {
+      // Cyber Shades
+      g.box(20, ey - 1, 12, 3, '#181a24');
+      g.box(21, ey, 10, 2, '#38e8ff');
+      g.set(22, ey, '#ffffff');
+    } else if (glassesChoice === 5) {
+      // Amber Tint
+      g.box(21, ey - 1, 4, 4, '#8f5f2b');
+      g.box(25, ey, 2, 1, '#8f5f2b');
+      g.box(27, ey - 1, 4, 4, '#8f5f2b');
+      g.box(22, ey, 2, 2, '#f5b85d');
+      g.box(28, ey, 2, 2, '#f5b85d');
+    } else if (glassesChoice > 0) {
       const frameColor = ['#2a2c36', '#2a2c36', '#e0be67', '#181820'][glassesChoice] || '#2a2c36';
       g.box(21, ey - 1, 4, 4, frameColor);
       g.box(25, ey, 2, 1, frameColor);
@@ -991,9 +1195,25 @@ export function buildHeroSpriteLayers(opts: HeroRenderOptions): HeroSpriteLayers
                 ? '#b82e3f'
                 : armorId === 'wandercoat'
                   ? '#647b9e'
-                  : topBase;
+                  : armorId === 'obsidian-suit'
+                    ? '#23242e'
+                    : armorId === 'gilded-tuxedo'
+                      ? '#ede9df'
+                      : armorId === 'crimson-tailcoat'
+                        ? '#6e1e34'
+                        : armorId === 'cyber-trench'
+                          ? '#1e2230'
+                          : topBase;
   g.box(15, 35, 3, 6, sleeveColor);
   g.box(15, 35, 2, 2, mixHex(sleeveColor, '#ffffff', 0.22));
+  if (
+    armorId === 'obsidian-suit' ||
+    armorId === 'gilded-tuxedo' ||
+    armorId === 'crimson-tailcoat' ||
+    (!armorId && (d.top === 8 || d.top === 9 || d.top === 10))
+  ) {
+    g.box(15, 40, 3, 1, '#f5f6fa'); // Crisp suit sleeve cuff
+  }
   g.box(15, 41, 3, 3, skinBase);
 
   // 12. Off-hand & Weapon
@@ -1017,7 +1237,7 @@ export function buildHeroSpriteLayers(opts: HeroRenderOptions): HeroSpriteLayers
 
   g.applyOutline(SPRITE_INK);
 
-  // Floating cosmetic badges
+  // Floating cosmetic badges & auras
   const wispGrid = new PixelGrid(48, 64);
   if (opts.activeCosmetics?.Badge === 'autumn-wisp') {
     wispGrid.ellipse(40, 22, 3, 3, '#ffad54');
@@ -1027,6 +1247,23 @@ export function buildHeroSpriteLayers(opts: HeroRenderOptions): HeroSpriteLayers
     wispGrid.box(39, 18, 3, 3, '#9be8ff');
     wispGrid.set(40, 19, '#ffffff');
     wispGrid.line(42, 17, 45, 14, '#70b3ff', 1);
+  } else if (opts.activeCosmetics?.Badge === 'badge-phoenix-spark') {
+    wispGrid.box(39, 20, 2, 3, '#fb923c');
+    wispGrid.set(40, 21, '#fef08a');
+    wispGrid.box(8, 25, 2, 2, '#f97316');
+    wispGrid.set(8, 25, '#fde047');
+    wispGrid.set(37, 14, '#fde047');
+  } else if (opts.activeCosmetics?.Badge === 'badge-chrono-orb') {
+    wispGrid.ellipse(40, 19, 3, 3, '#eab949');
+    wispGrid.ellipse(40, 19, 2, 2, '#38bdf8');
+    wispGrid.set(40, 19, '#ffffff');
+    wispGrid.set(36, 19, '#fef08a');
+    wispGrid.set(44, 19, '#fef08a');
+  } else if (d.accessory === 8) {
+    wispGrid.set(10, 22, '#38e8ff');
+    wispGrid.set(38, 20, '#c084fc');
+    wispGrid.set(12, 31, '#c084fc');
+    wispGrid.set(37, 30, '#38e8ff');
   }
 
   return {
@@ -1222,15 +1459,12 @@ export function buildAvatarAttributePreview(
     const topDark = shadeHex(topBase, 0.7);
     const topLight = mixHex(topBase, '#ffffff', 0.22);
     g.box(31, 35, 3, 7, topDark);
-    g.box(18, 34, 14, 12, topBase);
-    g.box(19, 35, 4, 10, topLight);
-    g.box(27, 35, 4, 10, topDark);
-    g.box(22, 34, 5, 2, '#e6dac8');
-    g.box(24, 37, 1, 5, topDark);
-    g.box(18, 44, 14, 2, '#4a382c');
-    g.box(24, 44, 3, 2, '#e3be68');
+    drawBaseTop(g, d.top, topBase, topDark, topLight);
     g.box(15, 35, 3, 6, topBase);
     g.box(15, 35, 2, 2, mixHex(topBase, '#ffffff', 0.22));
+    if (d.top === 8 || d.top === 9 || d.top === 10) {
+      g.box(15, 40, 3, 1, '#f5f6fa');
+    }
     g.applyOutline(SPRITE_INK);
     return { viewBox: '12 31 25 18', rects: g.toSvgRects() };
   }
@@ -1301,16 +1535,28 @@ export function buildAvatarAttributePreview(
   if (key === 'glasses') {
     drawGhostHeadRing(g);
     const ey = 22;
-    const frameColor = ['#2a2c36', '#2a2c36', '#e0be67', '#181820'][d.glasses] || '#2a2c36';
-    g.box(21, ey - 1, 4, 4, frameColor);
-    g.box(25, ey, 2, 1, frameColor);
-    g.box(27, ey - 1, 4, 4, frameColor);
-    if (d.glasses !== 3) {
-      g.box(22, ey, 2, 2, '#b0dcf0');
-      g.box(28, ey, 2, 2, '#b0dcf0');
+    if (d.glasses === 4) {
+      g.box(20, ey - 1, 12, 3, '#181a24');
+      g.box(21, ey, 10, 2, '#38e8ff');
+      g.set(22, ey, '#ffffff');
+    } else if (d.glasses === 5) {
+      g.box(21, ey - 1, 4, 4, '#8f5f2b');
+      g.box(25, ey, 2, 1, '#8f5f2b');
+      g.box(27, ey - 1, 4, 4, '#8f5f2b');
+      g.box(22, ey, 2, 2, '#f5b85d');
+      g.box(28, ey, 2, 2, '#f5b85d');
     } else {
-      g.box(22, ey, 2, 2, '#222638');
-      g.box(28, ey, 2, 2, '#222638');
+      const frameColor = ['#2a2c36', '#2a2c36', '#e0be67', '#181820'][d.glasses] || '#2a2c36';
+      g.box(21, ey - 1, 4, 4, frameColor);
+      g.box(25, ey, 2, 1, frameColor);
+      g.box(27, ey - 1, 4, 4, frameColor);
+      if (d.glasses !== 3) {
+        g.box(22, ey, 2, 2, '#b0dcf0');
+        g.box(28, ey, 2, 2, '#b0dcf0');
+      } else {
+        g.box(22, ey, 2, 2, '#222638');
+        g.box(28, ey, 2, 2, '#222638');
+      }
     }
     g.applyOutline(SPRITE_INK);
     return { viewBox: '15 13 20 20', rects: g.toSvgRects() };
@@ -1342,6 +1588,28 @@ export function buildAvatarAttributePreview(
     g.box(18, 18, 6, 1, '#eb718b');
     g.applyOutline(SPRITE_INK);
     return { viewBox: '15 13 20 20', rects: g.toSvgRects() };
+  }
+  if (d.accessory === 6) {
+    drawGhostHeadRing(g);
+    g.box(19, 8, 11, 2, '#f5d47a');
+    g.box(21, 7, 7, 1, '#fef08a');
+    g.applyOutline(SPRITE_INK);
+    return { viewBox: '15 5 20 28', rects: g.toSvgRects() };
+  }
+  if (d.accessory === 7) {
+    g.box(21, 35, 5, 3, '#e11d48');
+    g.set(22, 35, '#fda4af');
+    g.box(23, 38, 3, 3, '#22c55e');
+    g.applyOutline(SPRITE_INK);
+    return { viewBox: '18 33 12 11', rects: g.toSvgRects() };
+  }
+  if (d.accessory === 8) {
+    drawGhostHeadRing(g);
+    g.box(14, 16, 2, 2, '#38e8ff');
+    g.box(34, 15, 2, 2, '#c084fc');
+    g.box(14, 27, 2, 2, '#c084fc');
+    g.box(34, 28, 2, 2, '#38e8ff');
+    return { viewBox: '12 12 26 22', rects: g.toSvgRects() };
   }
   g.line(19, 34, 29, 44, '#7d593a', 1);
   g.box(28, 42, 4, 5, '#9c714a');

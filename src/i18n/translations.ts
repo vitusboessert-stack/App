@@ -31,6 +31,7 @@ export interface TranslationStrings {
   timeDay: string;
   timeEvening: string;
   timeAny: string;
+  dragReorderHint: string;
   routineComboReady: string;
   routineComboDone: string;
 
@@ -65,6 +66,10 @@ export interface TranslationStrings {
   soundDesc: string;
   soundOn: string;
   soundOff: string;
+  sleepingMerlinLabel: string;
+  sleepingMerlinDesc: string;
+  sleepingMerlinOn: string;
+  sleepingMerlinOff: string;
   pwaSectionTitle: string;
   pwaSectionDesc: string;
   pwaInstallBtn: string;
@@ -144,9 +149,10 @@ const EN: TranslationStrings = {
 
   timeAll: 'All',
   timeMorning: 'Morning',
-  timeDay: 'Day',
+  timeDay: 'Afternoon',
   timeEvening: 'Evening',
   timeAny: 'Flexible',
+  dragReorderHint: 'Hold & drag to reorder or move between times of day',
   routineComboReady: 'Routine',
   routineComboDone: 'Combo +10 XP · +15% DMG ✓',
 
@@ -177,6 +183,10 @@ const EN: TranslationStrings = {
   soundDesc: 'Play subtle synthesized chimes on quest completions and level ups.',
   soundOn: 'Sound: On',
   soundOff: 'Sound: Off',
+  sleepingMerlinLabel: 'Sleeping Merlin Mode (from 20:00)',
+  sleepingMerlinDesc: 'Automatically applies warm, calm evening dimming after 8 PM.',
+  sleepingMerlinOn: 'Evening Dim: On',
+  sleepingMerlinOff: 'Evening Dim: Off',
   pwaSectionTitle: 'Install ARCANA App',
   pwaSectionDesc: 'Install offline on your home screen or desktop for instant launch.',
   pwaInstallBtn: 'Install App',
@@ -253,9 +263,10 @@ const DE: TranslationStrings = {
 
   timeAll: 'Alle',
   timeMorning: 'Morgen',
-  timeDay: 'Tag',
+  timeDay: 'Nachmittag',
   timeEvening: 'Abend',
   timeAny: 'Flexibel',
+  dragReorderHint: 'Gedrückt halten & ziehen zum Sortieren oder Verschieben',
   routineComboReady: 'Routine',
   routineComboDone: 'Combo +10 XP · +15% DMG ✓',
 
@@ -286,6 +297,10 @@ const DE: TranslationStrings = {
   soundDesc: 'Dezente Retro-Klänge bei Quests und Level-Ups abspielen.',
   soundOn: 'Ton: An',
   soundOff: 'Ton: Aus',
+  sleepingMerlinLabel: 'Schlafender Merlin (ab 20 Uhr)',
+  sleepingMerlinDesc: 'Aktiviert ab 20:00 Uhr automatisch ruhiges, augenschonendes Warmlicht.',
+  sleepingMerlinOn: 'Warmlicht: An',
+  sleepingMerlinOff: 'Warmlicht: Aus',
   pwaSectionTitle: 'ARCANA als App installieren',
   pwaSectionDesc: 'Offline auf dem Homescreen oder Desktop installieren.',
   pwaInstallBtn: 'App installieren',

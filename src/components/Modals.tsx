@@ -95,8 +95,8 @@ interface ModalsProps {
     timeOfDay: TimeOfDay
   ) => void;
   onDeleteHabit: (id: string) => void;
-  onCreateTodo: (title: string, dueDate: string, priority: TaskPriority, domain: LifeDomain) => void;
-  onUpdateTodo: (id: string, title: string, dueDate: string, priority: TaskPriority, domain: LifeDomain) => void;
+  onCreateTodo: (title: string, dueDate: string, priority: TaskPriority, domain: LifeDomain, timeOfDay: TimeOfDay) => void;
+  onUpdateTodo: (id: string, title: string, dueDate: string, priority: TaskPriority, domain: LifeDomain, timeOfDay: TimeOfDay) => void;
   onSaveAvatar: (avatar: AvatarConfig) => void;
   onEquipItem: (itemId: string) => void;
   onUnequipSlot: (slot: EquipSlot) => void;
@@ -177,8 +177,8 @@ export function Modals(props: ModalsProps) {
             submitLabel={t.saveChanges}
             initialTodo={modal.todo}
             onClose={onClose}
-            onSubmit={(title, due, priority, domain) =>
-              props.onUpdateTodo(modal.todo.id, title, due, priority, domain)
+            onSubmit={(title, due, priority, domain, timeOfDay) =>
+              props.onUpdateTodo(modal.todo.id, title, due, priority, domain, timeOfDay)
             }
           />
         )}
@@ -571,7 +571,7 @@ function TodoFormModal({
   submitLabel: string;
   initialTodo?: TodoItem;
   onClose: () => void;
-  onSubmit: (title: string, dueDate: string, priority: TaskPriority, domain: LifeDomain) => void;
+  onSubmit: (title: string, dueDate: string, priority: TaskPriority, domain: LifeDomain, timeOfDay: TimeOfDay) => void;
 }) {
   const [title, setTitle] = useState(initialTodo?.title || '');
   const [dueDate, setDueDate] = useState(initialTodo?.dueDate || '');
@@ -579,6 +579,7 @@ function TodoFormModal({
   const [domain, setDomain] = useState<LifeDomain>(
     initialTodo?.domain || inferDomain(initialTodo?.title || '')
   );
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>(initialTodo?.timeOfDay || 'any');
   const [domainManual, setDomainManual] = useState(Boolean(initialTodo?.domain));
 
   return (
@@ -587,7 +588,7 @@ function TodoFormModal({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (title.trim()) onSubmit(title.trim(), dueDate, priority, domain);
+          if (title.trim()) onSubmit(title.trim(), dueDate, priority, domain, timeOfDay);
         }}
         className="space-y-4"
       >
@@ -608,6 +609,30 @@ function TodoFormModal({
             placeholder={lang === 'de' ? 'Ein Ziel, das du abschließen möchtest' : 'One objective you want to finish'}
             className="mt-1.5 min-h-[44px] w-full rounded-xl border border-white/[0.1] bg-[#111114] px-3.5 py-2 text-base text-[#f5f5f7] focus:border-white/30 focus:outline-none sm:text-sm"
           />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-[#d1d1d6]">
+            {lang === 'de' ? 'Tageszeit' : 'Time of Day'}
+          </label>
+          <div className="mt-1.5 grid grid-cols-4 gap-2">
+            {(['morning', 'day', 'evening', 'any'] as const).map((slot) => {
+              const active = timeOfDay === slot;
+              return (
+                <button
+                  key={slot}
+                  type="button"
+                  onClick={() => setTimeOfDay(slot)}
+                  className={`min-h-[40px] rounded-xl border text-xs font-semibold transition-colors ${
+                    active
+                      ? 'border-white/40 bg-[#f5f5f7] text-[#111113]'
+                      : 'border-white/[0.08] bg-[#202024] text-[#8e8e93] hover:text-[#f5f5f7]'
+                  }`}
+                >
+                  {getTimeOfDayLabel(slot, lang)}
+                </button>
+              );
+            })}
+          </div>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -680,7 +705,7 @@ function TodoFormModal({
 
 
 const GRID_ATTRIBUTES: { key: keyof AvatarConfig; label: string; isSwatch?: boolean }[] = [
-  { key: 'top', label: 'Shirt' },
+  { key: 'top', label: 'Shirt / Suit' },
   { key: 'skin', label: 'Skin' },
   { key: 'hairColor', label: 'Hair Color', isSwatch: true },
   { key: 'hair', label: 'Hair Style' },

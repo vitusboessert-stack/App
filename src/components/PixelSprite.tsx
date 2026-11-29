@@ -86,7 +86,13 @@ export function HeroAvatar({
         ? 'ring-2 ring-[#9b7bf0]'
         : activeCosmetics?.Frame === 'time-rune'
           ? 'ring-2 ring-[#64c5eb]'
-          : '';
+          : activeCosmetics?.Frame === 'frame-crimson'
+            ? 'ring-2 ring-[#f43f5e] shadow-[0_0_12px_rgba(244,63,94,0.4)]'
+            : activeCosmetics?.Frame === 'frame-emerald'
+              ? 'ring-2 ring-[#34d399] shadow-[0_0_12px_rgba(52,211,153,0.35)]'
+              : activeCosmetics?.Frame === 'frame-prism'
+                ? 'ring-2 ring-[#e879f9] shadow-[0_0_14px_rgba(232,121,249,0.45)]'
+                : '';
 
   return (
     <div className={`relative select-none overflow-hidden ${frameClass} ${classNameWrapper}`}>
@@ -117,10 +123,12 @@ export function HeroAvatar({
 
 export function MerlinAvatar({
   speaking = false,
+  sleeping = false,
   includeBackground = true,
   classNameWrapper = '',
 }: {
   speaking?: boolean;
+  sleeping?: boolean;
   includeBackground?: boolean;
   classNameWrapper?: string;
 }) {
@@ -137,7 +145,24 @@ export function MerlinAvatar({
         {includeBackground && <g dangerouslySetInnerHTML={{ __html: layers.bgRects }} />}
         <g className="pixel-character-pop" dangerouslySetInnerHTML={{ __html: layers.charRects }} />
         {layers.wispRects && <g dangerouslySetInnerHTML={{ __html: layers.wispRects }} />}
-        {speaking && <rect x="23" y="27" width="3" height="1" fill="#4f3554" />}
+        {sleeping && (
+          <g>
+            {/* Closed sleeping eyelids over Merlin's eyes */}
+            <rect x="21" y="21" width="2" height="1" fill="#f7dac1" />
+            <rect x="21" y="22" width="2" height="1" fill="#6b4a3e" />
+            <rect x="27" y="21" width="2" height="1" fill="#ecc29e" />
+            <rect x="27" y="22" width="2" height="1" fill="#6b4a3e" />
+            {/* Cozy zZ pixel sparkles */}
+            <rect x="33" y="13" width="3" height="1" fill="#fde68a" />
+            <rect x="34" y="14" width="1" height="1" fill="#fde68a" />
+            <rect x="33" y="15" width="3" height="1" fill="#fde68a" />
+            <rect x="37" y="9" width="4" height="1" fill="#fcd34d" />
+            <rect x="39" y="10" width="1" height="1" fill="#fcd34d" />
+            <rect x="38" y="11" width="1" height="1" fill="#fcd34d" />
+            <rect x="37" y="12" width="4" height="1" fill="#fcd34d" />
+          </g>
+        )}
+        {speaking && !sleeping && <rect x="23" y="27" width="3" height="1" fill="#4f3554" />}
       </svg>
     </div>
   );

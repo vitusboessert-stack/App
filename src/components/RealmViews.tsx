@@ -13,6 +13,7 @@ import {
   Home,
   Lock,
   Map as MapIcon,
+  Moon,
   Package,
   Paintbrush,
   Pause,
@@ -167,6 +168,7 @@ interface RealmViewsProps {
   onChangeAmbientVolume: (volume: number) => void;
   onToggleAmbientAutoWeather?: (enabled: boolean) => void;
   onChangeAtmosphere?: (mode: AtmosphereOverride) => void;
+  onToggleSleepingMerlin?: (enabled: boolean) => void;
 }
 
 export function RealmViews(props: RealmViewsProps) {
@@ -484,6 +486,7 @@ export function RealmViews(props: RealmViewsProps) {
           save={save}
           onToggleSound={props.onToggleSound}
           onChangeLanguage={props.onChangeLanguage}
+          onToggleSleepingMerlin={props.onToggleSleepingMerlin}
           onReplay={props.onReplayOnboarding}
           onExport={props.onExportSave}
           onImport={props.onImportSave}
@@ -3621,6 +3624,7 @@ function SettingsSection({
   save,
   onToggleSound,
   onChangeLanguage,
+  onToggleSleepingMerlin,
   onReplay,
   onExport,
   onImport,
@@ -3630,6 +3634,7 @@ function SettingsSection({
   save: HeroSave;
   onToggleSound: (enabled: boolean) => void;
   onChangeLanguage: (lang: AppLanguage) => void;
+  onToggleSleepingMerlin?: (enabled: boolean) => void;
   onReplay: () => void;
   onExport: () => void;
   onImport: (file: File) => void;
@@ -3638,6 +3643,7 @@ function SettingsSection({
 }) {
   const lang = save.language || 'en';
   const t = getT(lang);
+  const sleepingEnabled = save.sleepingMerlinEnabled !== false;
 
   const handleFile = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -3706,6 +3712,29 @@ function SettingsSection({
           {save.soundEnabled ? t.soundOn : t.soundOff}
         </button>
       </div>
+
+      {onToggleSleepingMerlin && (
+        <div className="flex flex-wrap items-center justify-between gap-4 p-5">
+          <div className="flex items-start gap-3">
+            <Moon className="mt-0.5 h-4 w-4 shrink-0 text-[#eab949]" />
+            <div>
+              <p className="text-sm font-semibold text-[#f5f5f7]">{t.sleepingMerlinLabel}</p>
+              <p className="text-xs text-[#8e8e93]">{t.sleepingMerlinDesc}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onToggleSleepingMerlin(!sleepingEnabled)}
+            className={`min-h-[36px] rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
+              sleepingEnabled
+                ? 'bg-[#eab949] text-[#1a1305]'
+                : 'border border-white/[0.08] bg-[#202024] text-[#8e8e93]'
+            }`}
+          >
+            {sleepingEnabled ? t.sleepingMerlinOn : t.sleepingMerlinOff}
+          </button>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-4 p-5">
         <div>

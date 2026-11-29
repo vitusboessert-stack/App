@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Compass,
   Flame,
   PackageOpen,
   Pause,
@@ -10,7 +9,6 @@ import {
   SkipForward,
   Sparkles,
   Swords,
-  Trophy,
   X,
 } from 'lucide-react';
 import {
@@ -26,6 +24,7 @@ import {
   getBossMechanicInfo,
   getClassSpecBonuses,
   getCurrentBossDef,
+  getDungeonBiomeForRegion,
   getHomeBonuses,
   getRankBonuses,
   getSkillTreeBonuses,
@@ -37,6 +36,64 @@ import { getDomainLabel } from '../i18n/translations';
 import { buildHeroSpriteLayers } from '../sprites/heroSprite';
 import { buildPetSprite } from '../sprites/worldSprites';
 import { SoundscapeCoverArt } from './RealmViews';
+
+function PixelDungeonGateIcon({ accent }: { accent: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      className="pixel-svg h-4.5 w-4.5 shrink-0"
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+    >
+      {/* Stone dungeon archway */}
+      <rect x="2" y="2" width="12" height="13" fill="#181524" />
+      <rect x="1" y="3" width="3" height="12" fill="#47425c" />
+      <rect x="12" y="3" width="3" height="12" fill="#353147" />
+      <rect x="2" y="1" width="12" height="3" fill="#595373" />
+      <rect x="4" y="1" width="8" height="1" fill="#766f96" />
+      {/* Inner dark void + iron gate bars */}
+      <rect x="4" y="4" width="8" height="11" fill="#0b0912" />
+      <rect x="5" y="4" width="1" height="11" fill="#2b263d" />
+      <rect x="10" y="4" width="1" height="11" fill="#2b263d" />
+      {/* Biome glowing crystal/flame in the archway */}
+      <rect x="6" y="7" width="4" height="5" fill={accent} opacity="0.32" />
+      <rect x="7" y="8" width="2" height="4" fill={accent} />
+      <rect x="7" y="7" width="2" height="2" fill="#ffffff" opacity="0.85" />
+      {/* Floor step */}
+      <rect x="1" y="14" width="14" height="2" fill="#2e2a40" />
+    </svg>
+  );
+}
+
+function PixelChestBadgeIcon() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      className="pixel-svg h-4.5 w-4.5 shrink-0"
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+    >
+      {/* Dark outline */}
+      <rect x="1" y="3" width="14" height="11" fill="#18121b" />
+      {/* Lid (warm brown wood) */}
+      <rect x="2" y="4" width="12" height="4" fill="#9e6232" />
+      <rect x="2" y="4" width="12" height="1" fill="#bd7b42" />
+      {/* Body (rich walnut brown) */}
+      <rect x="2" y="9" width="12" height="4" fill="#70401b" />
+      <rect x="2" y="12" width="12" height="1" fill="#4f2b10" />
+      {/* Gold vertical trim straps & lid rim */}
+      <rect x="2" y="8" width="12" height="1" fill="#eab949" />
+      <rect x="3" y="4" width="2" height="9" fill="#d9a134" />
+      <rect x="11" y="4" width="2" height="9" fill="#d9a134" />
+      <rect x="3" y="4" width="2" height="2" fill="#fde047" />
+      <rect x="11" y="4" width="2" height="2" fill="#fde047" />
+      {/* Center golden clasp & gleam */}
+      <rect x="6" y="7" width="4" height="4" fill="#eab949" />
+      <rect x="7" y="7" width="2" height="2" fill="#fef08a" />
+      <rect x="7" y="9" width="2" height="1" fill="#854d0e" />
+    </svg>
+  );
+}
 
 export interface FocusClaimResult {
   xp: number;
@@ -936,6 +993,10 @@ export function FocusDungeonView({
   const active = save.focus.active;
   const activePet = getActivePet(save);
   const activeBoss = getCurrentBossDef(save);
+  const dungeonBiome = useMemo(
+    () => getDungeonBiomeForRegion(save.world?.currentRegionId, lang),
+    [save.world?.currentRegionId, lang]
+  );
   const activeMech = getBossMechanicInfo(
     activeBoss.mechanic || 'none',
     activeBoss.mechanicDomain,
@@ -1341,14 +1402,20 @@ export function FocusDungeonView({
       {/* Pixel-Art Interactive Mini-Dungeon Stage */}
       <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141418] p-4 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs">
-            <Compass className="h-4 w-4 text-[#a78bfa]" />
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <PixelDungeonGateIcon accent={dungeonBiome.accent} />
             <span className="font-semibold text-[#f5f5f7]">
-              {active
-                ? active.questTitle
-                : de
-                  ? `Vorschau · ${totalRooms} Kammern`
-                  : `Preview · ${totalRooms} Chambers`}
+              {active ? active.questTitle : de ? 'Vorschau' : 'Preview'}
+            </span>
+            <span
+              className="rounded-full border px-2 py-0.5 text-[10px] font-semibold"
+              style={{
+                borderColor: `${dungeonBiome.accent}40`,
+                backgroundColor: `${dungeonBiome.accent}14`,
+                color: dungeonBiome.accent,
+              }}
+            >
+              {dungeonBiome.name} · {dungeonBiome.regionName}
             </span>
           </div>
           <span className="font-mono-num text-xs font-semibold text-[#d4d4d8]">
@@ -1362,7 +1429,11 @@ export function FocusDungeonView({
 
         {/* Crisp Pixel Dungeon Corridor SVG */}
         <div
-          className="overflow-hidden rounded-xl border border-[#2e2a40] bg-[#0d0c14]"
+          className="overflow-hidden rounded-xl border"
+          style={{
+            borderColor: dungeonBiome.stageBorder,
+            backgroundColor: dungeonBiome.stageBg,
+          }}
           onClick={active && !isComplete ? triggerManualStrike : undefined}
         >
           <svg
@@ -1372,9 +1443,9 @@ export function FocusDungeonView({
             aria-label="ARCANA Focus Mini-Dungeon"
           >
             {/* Dungeon Ceiling & Masonry Wall */}
-            <rect x="0" y="0" width="420" height="162" fill="#12101c" />
-            <rect x="0" y="0" width="420" height="18" fill="#1d1a2b" />
-            <rect x="0" y="18" width="420" height="4" fill="#2d2942" />
+            <rect x="0" y="0" width="420" height="162" fill={dungeonBiome.stageBg} />
+            <rect x="0" y="0" width="420" height="18" fill={dungeonBiome.ceilingFill} />
+            <rect x="0" y="18" width="420" height="4" fill={dungeonBiome.ceilingTrim} />
 
             {/* Background Stone Bricks */}
             {[26, 46, 66, 86].map((by, row) =>
@@ -1385,14 +1456,14 @@ export function FocusDungeonView({
                   y={by}
                   width="26"
                   height="12"
-                  fill="#181526"
+                  fill={dungeonBiome.brickFill}
                 />
               ))
             )}
 
             {/* Stone Flagstone Floor starting cleanly at FLOOR_Y = 116 */}
-            <rect x="0" y={FLOOR_Y} width="420" height="46" fill="#232030" />
-            <rect x="0" y={FLOOR_Y} width="420" height="3" fill="#3a354d" />
+            <rect x="0" y={FLOOR_Y} width="420" height="46" fill={dungeonBiome.floorBase} />
+            <rect x="0" y={FLOOR_Y} width="420" height="3" fill={dungeonBiome.floorTrim} />
             {[14, 62, 110, 158, 206, 254, 302, 350, 398].map((fx, fi) => (
               <rect
                 key={`fl-${fi}`}
@@ -1400,9 +1471,91 @@ export function FocusDungeonView({
                 y={FLOOR_Y + 8 + (fi % 2) * 10}
                 width="34"
                 height="6"
-                fill="#2c283d"
+                fill={dungeonBiome.floorTile}
               />
             ))}
+
+            {/* Biome-specific Pixel Environment Accents */}
+            {dungeonBiome.id === 'frost-caverns' && (
+              <g>
+                {[28, 76, 128, 186, 242, 298, 352, 394].map((ix, idx) => (
+                  <g key={`ice-${ix}`}>
+                    <rect x={ix} y="22" width="4" height={6 + (idx % 3) * 3} fill="#38bdf8" />
+                    <rect x={ix + 1} y="22" width="2" height={8 + (idx % 3) * 3} fill="#bae6fd" />
+                  </g>
+                ))}
+                {[42, 174, 318].map((cx) => (
+                  <g key={`frost-shard-${cx}`}>
+                    <rect x={cx} y={FLOOR_Y - 5} width="2" height="5" fill="#38bdf8" />
+                    <rect x={cx + 2} y={FLOOR_Y - 8} width="2" height="8" fill="#bae6fd" />
+                    <rect x={cx + 4} y={FLOOR_Y - 4} width="2" height="4" fill="#0284c7" />
+                  </g>
+                ))}
+              </g>
+            )}
+
+            {dungeonBiome.id === 'ember-vault' && (
+              <g>
+                {[36, 146, 266, 368].map((lx, idx) => (
+                  <g key={`lava-${lx}`}>
+                    <rect x={lx} y={FLOOR_Y + 4} width="18" height="2" fill="#ea580c" />
+                    <rect x={lx + 4} y={FLOOR_Y + 4} width="8" height="2" fill="#facc15" />
+                    <rect
+                      x={lx + 6}
+                      y={Math.round(92 - ((liveNow / 90 + idx * 17) % 44))}
+                      width="2"
+                      height="2"
+                      fill="#fb923c"
+                      opacity="0.7"
+                    />
+                  </g>
+                ))}
+              </g>
+            )}
+
+            {dungeonBiome.id === 'moss-temple' && (
+              <g>
+                {[24, 92, 166, 232, 304, 378].map((vx, idx) => (
+                  <g key={`vine-${vx}`}>
+                    <rect x={vx} y="22" width="2" height={10 + (idx % 3) * 6} fill="#22c55e" />
+                    <rect x={vx + 2} y="26" width="2" height={6 + (idx % 2) * 5} fill="#4ade80" />
+                  </g>
+                ))}
+                {[48, 188, 326].map((mx) => (
+                  <g key={`moss-tuft-${mx}`}>
+                    <rect x={mx} y={FLOOR_Y - 2} width="8" height="2" fill="#22c55e" />
+                    <rect x={mx + 2} y={FLOOR_Y - 4} width="4" height="2" fill="#4ade80" />
+                  </g>
+                ))}
+              </g>
+            )}
+
+            {dungeonBiome.id === 'starlight-ruins' && (
+              <g>
+                {[
+                  [34, 30],
+                  [94, 42],
+                  [160, 28],
+                  [228, 38],
+                  [294, 32],
+                  [362, 44],
+                  [402, 28],
+                ].map(([sx, sy], idx) => (
+                  <rect
+                    key={`star-${sx}`}
+                    x={sx}
+                    y={sy}
+                    width="2"
+                    height="2"
+                    fill={idx % 2 === 0 ? '#e9d5ff' : '#c084fc'}
+                    opacity={Math.sin(liveNow / 420 + idx) > 0 ? '0.9' : '0.35'}
+                  />
+                ))}
+                {[68, 210, 344].map((rx) => (
+                  <rect key={`rune-${rx}`} x={rx} y={FLOOR_Y + 5} width="6" height="2" fill="#a855f7" opacity="0.6" />
+                ))}
+              </g>
+            )}
 
             {/* Visible Chambers */}
             {visibleRoomIndices.map((roomIdx, slotIdx) => {
@@ -1486,8 +1639,8 @@ export function FocusDungeonView({
                   {/* Stone Arch Pillar Separator */}
                   {slotIdx > 0 && (
                     <>
-                      <rect x={rx - 3} y="22" width="6" height={FLOOR_Y - 22} fill="#282438" />
-                      <rect x={rx - 1} y="22" width="2" height={FLOOR_Y - 22} fill="#38324d" />
+                      <rect x={rx - 3} y="22" width="6" height={FLOOR_Y - 22} fill={dungeonBiome.pillarBase} />
+                      <rect x={rx - 1} y="22" width="2" height={FLOOR_Y - 22} fill={dungeonBiome.pillarHighlight} />
                     </>
                   )}
 
@@ -1503,24 +1656,24 @@ export function FocusDungeonView({
                           ? '#f97316'
                           : isFinalVault && isComplete
                             ? '#facc15'
-                            : '#fb923c'
+                            : dungeonBiome.spotlightFill
                       }
-                      opacity={isCampfireRest ? '0.09' : isFinalVault && isComplete ? '0.09' : '0.06'}
+                      opacity={isCampfireRest ? '0.09' : isFinalVault && isComplete ? '0.09' : '0.07'}
                     />
                   )}
 
                   {/* Wall Torch */}
-                  <rect x={cx - 1} y="34" width="2" height="10" fill="#5e3e2c" />
+                  <rect x={cx - 1} y="34" width="2" height="10" fill={dungeonBiome.torchPole} />
                   {torchLit ? (
                     <>
-                      <circle cx={cx} cy="32" r="12" fill="#fb923c" opacity="0.16" />
-                      <rect x={cx - 2} y="29" width="4" height="5" fill="#fb923c" />
+                      <circle cx={cx} cy="32" r="12" fill={dungeonBiome.torchOuter} opacity="0.16" />
+                      <rect x={cx - 2} y="29" width="4" height="5" fill={dungeonBiome.torchOuter} />
                       <rect
                         x={cx - 1}
                         y={Math.round(30 + Math.sin(liveNow / 150 + roomIdx) * 0.6)}
                         width="2"
                         height="3"
-                        fill="#fde047"
+                        fill={dungeonBiome.torchInner}
                       />
                     </>
                   ) : (
@@ -2022,7 +2175,7 @@ export function FocusDungeonView({
           <div className="space-y-1.5 rounded-xl border border-white/[0.06] bg-[#121216] px-3.5 py-2.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 text-[#a1a1aa]">
-                <Trophy className="h-3.5 w-3.5 text-[#eab949]" />
+                <PixelChestBadgeIcon />
                 {de ? 'Truhen-Belohnung:' : 'Chest Reward:'}
               </span>
               <span className="font-mono-num font-semibold text-[#f5f5f7]">
@@ -2032,28 +2185,6 @@ export function FocusDungeonView({
                   : ''}
               </span>
             </div>
-            {activePet && (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.05] pt-1.5 text-[11px]">
-                <span className="text-[#a1a1aa]">
-                  {de
-                    ? `Begleiter (${activePet.nickname || activePet.name}) · alle 2 Kammern`
-                    : `Companion (${activePet.nickname || activePet.name}) · every 2 rooms`}
-                </span>
-                <span className="font-mono-num font-semibold text-[#67e8f9]">
-                  {previewRewards.petLoot.triggers > 0
-                    ? [
-                        previewRewards.petLoot.bonusGold > 0 ? `+${previewRewards.petLoot.bonusGold}G` : '',
-                        previewRewards.petLoot.bonusDmg > 0 ? `+${previewRewards.petLoot.bonusDmg} DMG` : '',
-                        previewRewards.petLoot.healHp > 0 ? `+${previewRewards.petLoot.healHp} HP` : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')
-                    : de
-                      ? 'Ab 2 Kammern aktiv'
-                      : 'Active at 2+ rooms'}
-                </span>
-              </div>
-            )}
           </div>
 
           <button
@@ -2064,11 +2195,11 @@ export function FocusDungeonView({
             <Play className="h-4 w-4 fill-current" />
             {pomodoroSetup
               ? de
-                ? `Pomodoro-Dungeon starten (${selectedDuration} Min · ${previewRewards.rooms} Kammern)`
-                : `Start Pomodoro Dungeon (${selectedDuration} min · ${previewRewards.rooms} rooms)`
+                ? 'Pomodoro-Dungeon starten'
+                : 'Start Pomodoro Dungeon'
               : de
-                ? `Dungeon betreten (${selectedDuration} Min · ${previewRewards.rooms} Kammern)`
-                : `Enter Dungeon (${selectedDuration} min · ${previewRewards.rooms} rooms)`}
+                ? 'Dungeon betreten'
+                : 'Enter Dungeon'}
           </button>
         </div>
       ) : (
