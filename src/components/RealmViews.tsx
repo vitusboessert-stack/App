@@ -40,6 +40,7 @@ import {
   CLASS_COLORS,
   CLASS_GLYPHS,
   CLASS_SKILLS,
+  CLASS_SPECIALIZATIONS,
   COSMETICS,
   DAILY_CHALLENGE_POOL,
   EQUIP_SLOTS,
@@ -55,6 +56,7 @@ import {
   type AmbientSoundscapeId,
   type AppLanguage,
   type AtmosphereOverride,
+  type ClassSpecId,
   type EquipSlot,
   type HeroSave,
   type HomeRoomId,
@@ -65,10 +67,12 @@ import {
 import {
   calcStats,
   formatPetPerkTags,
+  getActiveClassSpec,
   getActivePet,
   getActiveStoryArc,
   getBossMechanicInfo,
   getBossRemainingDays,
+  getClassSpecBonuses,
   getCurrentBossDef,
   getCurrentBossMaxHp,
   getDailyDealGear,
@@ -93,7 +97,7 @@ import {
   xpNeeded,
   type RegionEncounterResult,
 } from '../engine/game';
-import { AMBIENT_SOUNDSCAPES } from '../engine/sound';
+import { AMBIENT_SOUNDSCAPES, unlockAudio } from '../engine/sound';
 import { getRealmSectionTitle, getT } from '../i18n/translations';
 import {
   AchievementBadgeIcon,
@@ -120,6 +124,7 @@ interface RealmViewsProps {
   onOpenSection: (sec: RealmSection) => void;
   onOpenAvatarEdit: () => void;
   onOpenClassSwitch: () => void;
+  onSelectClassSpec: (specId: ClassSpecId) => void;
   onCastSkill: (idx: number) => void;
   onToggleCostumeMode: (enabled: boolean) => void;
   onOpenEquipSelect: (slot: EquipSlot) => void;
@@ -348,7 +353,12 @@ export function RealmViews(props: RealmViewsProps) {
           />
           <h2 className="mt-5 text-2xl font-semibold tracking-[-0.02em] text-[#f5f5f7]">{save.name}</h2>
           <p className="mt-1 text-sm text-[#8e8e93]">
-            Level {save.level} · {save.className} · {save.home.houseName}
+            Level {save.level} · {save.className}
+            {(() => {
+              const activeSpec = getActiveClassSpec(save);
+              return activeSpec ? ` (${lang === 'de' ? activeSpec.nameDe : activeSpec.nameEn})` : '';
+            })()}{' '}
+            · {save.home.houseName}
           </p>
           {(() => {
             const rp = getRankProgress(save);
@@ -416,7 +426,14 @@ export function RealmViews(props: RealmViewsProps) {
         />
       )}
       {section === 'Stats' && <StatsSection save={save} />}
-      {section === 'Skills' && <SkillsSection save={save} onCast={props.onCastSkill} onSwitch={props.onOpenClassSwitch} />}
+      {section === 'Skills' && (
+        <SkillsSection
+          save={save}
+          onCast={props.onCastSkill}
+          onSwitch={props.onOpenClassSwitch}
+          onSelectSpec={props.onSelectClassSpec}
+        />
+      )}
       {section === 'Equipment' && (
         <EquipmentSection
           save={save}
@@ -495,6 +512,7 @@ function StatsSection({ save }: { save: HeroSave }) {
   const treeStats = getSkillTreeBonuses(save).stats;
   const homeStats = getHomeBonuses(save).stats;
   const rankStats = getRankBonuses(save).stats;
+  const specStats = getClassSpecBonuses(save).stats;
   const rankProg = getRankProgress(save);
   const rankName = lang === 'de' ? rankProg.rank.nameDe : rankProg.rank.nameEn;
   const nextRankName = rankProg.nextRank
@@ -579,6 +597,7 @@ function StatsSection({ save }: { save: HeroSave }) {
             <p className="font-mono-num mt-1 text-3xl font-semibold text-[#f5f5f7]">{st[k]}</p>
             <p className="mt-1 text-[11px] leading-snug text-[#636369]">
               Class +{classBonus[k]}
+              {specStats[k] > 0 ? ` · Spec +${specStats[k]}` : ''}
               {rankStats[k] > 0 ? ` · Rank +${rankStats[k]}` : ''}
               {petStats[k] > 0 ? ` · Pet +${petStats[k]}` : ''}
               {treeStats[k] > 0 ? ` · Tree +${treeStats[k]}` : ''}
@@ -600,11 +619,18 @@ function SkillsSection({
   save,
   onCast,
   onSwitch,
+  onSelectSpec,
 }: {
   save: HeroSave;
   onCast: (idx: number) => void;
   onSwitch: () => void;
+  onSelectSpec: (specId: ClassSpecId) => void;
 }) {
+  const de = save.language === 'de';
+  const specPair = CLASS_SPECIALIZATIONS[save.className];
+  const activeSpec = getActiveClassSpec(save);
+  const specUnlocked = save.level >= 15;
+
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-4 rounded-2xl border border-white/[0.07] bg-[#18181b] p-5">
@@ -612,7 +638,10 @@ function SkillsSection({
           {CLASS_GLYPHS[save.className]}
         </span>
         <div>
-          <h2 className="text-base font-semibold text-[#f5f5f7]">{save.className} Skills</h2>
+          <h2 className="text-base font-semibold text-[#f5f5f7]">
+            {save.className} Skills
+            {activeSpec ? ` · ${de ? activeSpec.nameDe : activeSpec.nameEn}` : ''}
+          </h2>
           <p className="font-mono-num text-xs text-[#8e8e93]">
             {save.level < 10 ? 'Locked until level 10' : `${save.mp} / ${maxMp(save.level)} MP available`}
           </p>
@@ -654,6 +683,86 @@ function SkillsSection({
             </button>
           </div>
         ))}
+      </div>
+
+      {/* Class Specializations (2 Subpaths per Class, Lv. 15+) */}
+      <div className="rounded-2xl border border-white/[0.07] bg-[#18181b] p-4 sm:p-5">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h3 className="text-base font-semibold text-[#f5f5f7]">
+              {de ? `${save.className}-Spezialisierung` : `${save.className} Specialization`}
+            </h3>
+            <p className="mt-0.5 text-xs text-[#8e8e93]">
+              {specUnlocked
+                ? de
+                  ? 'Wähle einen Unterpfad — jederzeit frei wechselbar.'
+                  : 'Choose one combat path — switch freely anytime.'
+                : de
+                  ? `Vorschau · Wird ab Helden-Level 15 freigeschaltet (aktuell Lv. ${save.level})`
+                  : `Preview · Unlocks at Hero Level 15 (currently Lv. ${save.level})`}
+            </p>
+          </div>
+          {!specUnlocked && (
+            <span className="font-mono-num inline-flex items-center gap-1 text-xs font-semibold text-[#eab949]">
+              <Lock className="h-3.5 w-3.5" />
+              Lv. 15
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {specPair.map((sp) => {
+            const isSelected = activeSpec?.id === sp.id;
+            return (
+              <button
+                key={sp.id}
+                type="button"
+                disabled={!specUnlocked}
+                onClick={() => onSelectSpec(sp.id)}
+                className={`flex min-h-[112px] flex-col justify-between rounded-xl border p-4 text-left transition-colors ${
+                  isSelected
+                    ? 'bg-[#202026]'
+                    : specUnlocked
+                      ? 'border-white/[0.07] bg-[#121216] hover:bg-[#1b1b21]'
+                      : 'cursor-not-allowed border-white/[0.05] bg-[#121216]/70 opacity-75'
+                }`}
+                style={
+                  isSelected
+                    ? {
+                        borderColor: sp.accent,
+                        boxShadow: `0 0 0 1px ${sp.accent}33`,
+                      }
+                    : undefined
+                }
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-[#f5f5f7]" style={isSelected ? { color: sp.accent } : undefined}>
+                      {de ? sp.nameDe : sp.nameEn}
+                    </span>
+                    <span className="text-[11px] font-semibold text-[#8e8e93]">
+                      {isSelected
+                        ? de
+                          ? 'Aktiv ✓'
+                          : 'Active ✓'
+                        : specUnlocked
+                          ? de
+                            ? 'Wählen'
+                            : 'Select'
+                          : 'Lv. 15'}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-[#a1a1aa]">
+                    {de ? sp.taglineDe : sp.taglineEn}
+                  </p>
+                </div>
+                <p className="font-mono-num mt-3 border-t border-white/[0.06] pt-2 text-[11px] font-medium text-[#d4d4d8]">
+                  {de ? sp.perkSummaryDe : sp.perkSummaryEn}
+                </p>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <button
@@ -1297,10 +1406,6 @@ function BossSection({
               {isStoryBoss ? (
                 <>
                   {de ? `Story-Kampagne · Kapitel ${activeArc.arc.chapterNumeral}` : `Story Campaign · Chapter ${activeArc.arc.chapterNumeral}`}
-                  {' · '}
-                  <span className="font-mono-num">
-                    {(boss.stageIndex ?? 0) + 1}/{boss.totalStages ?? 3}
-                  </span>
                 </>
               ) : (
                 <>
@@ -1499,7 +1604,7 @@ function BossSection({
   );
 }
 
-function SoundscapeCoverArt({ trackId }: { trackId: AmbientSoundscapeId }) {
+export function SoundscapeCoverArt({ trackId }: { trackId: AmbientSoundscapeId }) {
   if (trackId === 'guild-hall') {
     return (
       <svg viewBox="0 0 24 24" className="pixel-svg h-full w-full" shapeRendering="crispEdges" aria-hidden="true">
@@ -1687,6 +1792,7 @@ function AmbientPlayerCard({
   }, [enabled, trackId]);
 
   const stepTrack = (delta: number) => {
+    unlockAudio();
     const nextIdx =
       (currentIdx + delta + AMBIENT_SOUNDSCAPES.length) % AMBIENT_SOUNDSCAPES.length;
     onSelectTrack(AMBIENT_SOUNDSCAPES[nextIdx].id);
@@ -1759,7 +1865,10 @@ function AmbientPlayerCard({
         <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
-            onClick={() => onChangeVolume(volume > 0 ? 0 : 0.45)}
+            onClick={() => {
+              unlockAudio();
+              onChangeVolume(volume > 0 ? 0 : 0.45);
+            }}
             aria-label={
               volume === 0
                 ? de
@@ -1782,7 +1891,10 @@ function AmbientPlayerCard({
             min={0}
             max={100}
             value={volPct}
-            onChange={(e) => onChangeVolume(Number(e.target.value) / 100)}
+            onChange={(e) => {
+              unlockAudio();
+              onChangeVolume(Number(e.target.value) / 100);
+            }}
             aria-label={de ? 'Lautstärke' : 'Volume'}
             className="h-1.5 w-14 cursor-pointer accent-[#f5f5f7] sm:w-20"
           />
@@ -1823,7 +1935,10 @@ function AmbientPlayerCard({
 
         <button
           type="button"
-          onClick={() => onToggle(!enabled)}
+          onClick={() => {
+            unlockAudio();
+            onToggle(!enabled);
+          }}
           aria-label={
             enabled
               ? de
@@ -2854,38 +2969,51 @@ const TIER_COLORS: Record<AchievementTier, string> = {
   Legendary: '#fb923c',
 };
 
+interface RelicEntry {
+  id: string;
+  tier: 'Prologue' | AchievementTier;
+  badge: AchievementBadgeId;
+  title: string;
+  desc: string;
+  unlocked: boolean;
+  current: number;
+  target: number;
+  vaultSlot?: 'core4x4' | 'milestones';
+}
+
 function AchievementsSection({ save }: { save: HeroSave }) {
-  const [tierFilter, setTierFilter] = useState<'All' | AchievementTier>('All');
+  const [vaultView, setVaultView] = useState<'core4x4' | 'milestones'>('core4x4');
+  const [selectedId, setSelectedId] = useState<string>('basic-streak-3');
   const de = save.language === 'de';
+
   const onboarding = getOnboardingTasks(save);
   const onboardingBadgeMap: Record<string, { badge: AchievementBadgeId; doneText: string; todoText: string }> = {
     'create-task': {
       badge: 'onb-create',
-      doneText: 'Created their first task.',
-      todoText: 'Add your first Habit or To-Do.',
+      doneText: de ? 'Erste Quest ins Tagebuch eingetragen.' : 'Created your first task.',
+      todoText: de ? 'Erstelle deine erste Gewohnheit oder Aufgabe.' : 'Add your first Habit or To-Do.',
     },
     'complete-task': {
       badge: 'onb-complete',
-      doneText: 'Completed their first task.',
-      todoText: 'Check off any Habit or To-Do.',
+      doneText: de ? 'Erste Prüfung erfolgreich abgeschlossen.' : 'Completed your first task.',
+      todoText: de ? 'Hake eine Gewohnheit oder Aufgabe ab.' : 'Check off any Habit or To-Do.',
     },
     'hatch-pet': {
       badge: 'onb-hatch',
-      doneText: 'Hatched their first pet.',
-      todoText: 'Hatch an egg in Pets & Companions.',
+      doneText: de ? 'Ersten treuen Gefährten ausgebrütet.' : 'Hatched your first pet.',
+      todoText: de ? 'Brüte ein Ei bei den Gefährten aus.' : 'Hatch an egg in Pets & Companions.',
     },
     'feed-pet': {
       badge: 'onb-feed',
-      doneText: 'Fed their first pet.',
-      todoText: 'Feed any pet a treat in Pets.',
+      doneText: de ? 'Den Begleiter erstmals gestärkt.' : 'Fed your first pet.',
+      todoText: de ? 'Gib einem Begleiter ein Leckerli.' : 'Feed any pet a treat in Pets.',
     },
     'buy-gear': {
       badge: 'onb-gear',
-      doneText: 'Purchased their first piece of equipment.',
-      todoText: 'Buy gear from the Market.',
+      doneText: de ? 'Erstes Ausrüstungsstück erworben.' : 'Purchased your first piece of equipment.',
+      todoText: de ? 'Kaufe Ausrüstung auf dem Marktplatz.' : 'Buy gear from the Market.',
     },
   };
-  const onboardingDoneCount = onboarding.filter((t) => t.done).length;
 
   const maxStreak = save.habits.reduce((m, h) => Math.max(m, h.streak || 0), 0);
   const roomLevelsSum = Object.values(save.home.rooms).reduce((a, b) => a + b, 0);
@@ -2899,362 +3027,590 @@ function AchievementsSection({ save }: { save: HeroSave }) {
   const equippedCount = Object.keys(save.equipped).length;
   const masterworksCount = save.home.masterworks?.length || 0;
   const maxPetLevel = save.pets.reduce((m, p) => Math.max(m, p.level || 1), 0);
+  const totalQuestsDone = save.habitChecks + save.todoChecks;
 
-  const tieredList: {
-    id: string;
-    tier: AchievementTier;
-    badge: AchievementBadgeId;
-    title: string;
-    desc: string;
-    unlocked: boolean;
-  }[] = [
-    // BASIC
+  const prologueEntries: RelicEntry[] = onboarding.map((t) => {
+    const meta = onboardingBadgeMap[t.id] || {
+      badge: 'onb-create' as AchievementBadgeId,
+      doneText: t.hint,
+      todoText: t.hint,
+    };
+    return {
+      id: t.id,
+      tier: 'Prologue',
+      badge: meta.badge,
+      title: t.title,
+      desc: t.done ? meta.doneText : meta.todoText,
+      unlocked: t.done,
+      current: t.done ? 1 : 0,
+      target: 1,
+      vaultSlot: 'milestones',
+    };
+  });
+
+  const tieredList: RelicEntry[] = [
+    // BASIC (4 in 4x4 Row 1 + 2 in Milestones)
     {
       id: 'basic-streak-3',
       tier: 'Basic',
       badge: 'streak',
-      title: de ? 'Erster Funke (3er-Serie)' : 'Spark of Discipline',
-      desc: de ? `Erreiche eine 3-Tage-Serie (${maxStreak} / 3).` : `Reach a 3-day habit streak (${maxStreak} / 3).`,
+      title: de ? '3er-Serie' : '3-Day Spark',
+      desc: de ? 'Halte bei einer Gewohnheit eine 3-Tage-Serie.' : 'Reach a 3-day habit streak.',
       unlocked: maxStreak >= 3,
+      current: maxStreak,
+      target: 3,
+      vaultSlot: 'core4x4',
     },
     {
       id: 'basic-clean-3',
       tier: 'Basic',
       badge: 'clean',
-      title: de ? 'Klare Tage (3)' : 'Clear Skies',
-      desc: de ? `${save.cleanDays} / 3 Tage ohne Ausrutscher gemeistert.` : `Completed ${save.cleanDays} / 3 clean day rollovers.`,
+      title: de ? '3 Klare Tage' : 'Clear Skies',
+      desc: de ? 'Meistere 3 Tageswechsel ohne Ausrutscher.' : 'Complete 3 clean day rollovers.',
       unlocked: save.cleanDays >= 3,
+      current: save.cleanDays,
+      target: 3,
+      vaultSlot: 'core4x4',
     },
     {
       id: 'basic-lvl5',
       tier: 'Basic',
       badge: 'lvl5',
-      title: de ? 'Erfahrener Held' : 'Seasoned Hero',
-      desc: save.level >= 5 ? (de ? 'Helden-Level 5 erreicht.' : 'Reached Hero Level 5.') : `Hero Level ${save.level} / 5.`,
+      title: de ? 'Held Lv. 5' : 'Level 5 Hero',
+      desc: de ? 'Erreiche Helden-Level 5 durch Quests und Fokus.' : 'Reach Hero Level 5 through quests & focus.',
       unlocked: save.level >= 5,
+      current: save.level,
+      target: 5,
+      vaultSlot: 'core4x4',
     },
     {
       id: 'basic-pets-2',
       tier: 'Basic',
       badge: 'pets',
-      title: de ? 'Gefährten-Sammler' : 'Companion Keeper',
-      desc: de ? `${save.pets.length} / 2 Begleiter gesammelt.` : `Collected ${save.pets.length} / 2 companions.`,
+      title: de ? '2 Gefährten' : '2 Companions',
+      desc: de ? 'Sammle mindestens 2 treue Begleiter.' : 'Collect at least 2 loyal companions.',
       unlocked: save.pets.length >= 2,
+      current: save.pets.length,
+      target: 2,
+      vaultSlot: 'core4x4',
     },
     {
       id: 'basic-home-1',
       tier: 'Basic',
       badge: 'guild',
-      title: de ? 'Erste Renovierung' : 'Sanctuary Builder',
-      desc:
-        roomLevelsSum > 1 || save.home.furniture.length > 0
-          ? de
-            ? `${save.home.houseName} ausgebaut.`
-            : `Upgraded ${save.home.houseName}.`
-          : de
-            ? 'Baue einen Raum oder platziere ein Möbelstück.'
-            : 'Upgrade a room or place furniture in My Home.',
+      title: de ? 'Renovierung' : 'First Upgrade',
+      desc: de
+        ? `Baue einen Raum aus oder platziere Deko in ${save.home.houseName}.`
+        : `Upgrade a room or place decor in ${save.home.houseName}.`,
       unlocked: roomLevelsSum > 1 || save.home.furniture.length > 0,
+      current: roomLevelsSum > 1 || save.home.furniture.length > 0 ? 1 : 0,
+      target: 1,
+      vaultSlot: 'milestones',
     },
     {
       id: 'basic-equipped-3',
       tier: 'Basic',
       badge: 'equipped',
-      title: de ? 'Gerüsteter Abenteurer' : 'Equipped Adventurer',
-      desc: de ? `${equippedCount} / 3 Ausrüstungsslots belegt.` : `Equipped ${equippedCount} / 3 gear slots.`,
+      title: de ? '3 Ausrüstungen' : '3 Gear Slots',
+      desc: de ? 'Lege in 3 Ausrüstungsslots Gegenstände an.' : 'Equip items in 3 gear slots.',
       unlocked: equippedCount >= 3,
+      current: equippedCount,
+      target: 3,
+      vaultSlot: 'milestones',
     },
 
-    // RARE
+    // RARE (4 in 4x4 Row 2 + 2 in Milestones)
     {
       id: 'rare-streak-7',
       tier: 'Rare',
       badge: 'streak',
-      title: de ? 'Wochen-Flamme (7 Tage)' : 'Weeklong Flame',
-      desc: de ? `Erreiche eine 7-Tage-Serie (${maxStreak} / 7).` : `Reach a 7-day habit streak (${maxStreak} / 7).`,
+      title: de ? '7er-Flamme' : '7-Day Flame',
+      desc: de ? 'Halte eine 7-Tage-Serie ununterbrochen.' : 'Sustain a 7-day habit streak.',
       unlocked: maxStreak >= 7,
+      current: maxStreak,
+      target: 7,
+      vaultSlot: 'core4x4',
     },
     {
       id: 'rare-boss-1',
       tier: 'Rare',
       badge: 'boss',
-      title: de ? 'Boss-Bezwinger' : 'Boss Slayer',
-      desc:
-        save.bossWins > 0
-          ? de
-            ? `${save.bossWins} Raid-Boss(e) besiegt.`
-            : `Defeated ${save.bossWins} Raid Boss(es).`
-          : de
-            ? 'Besiege deinen ersten wöchentlichen Raid-Boss.'
-            : 'Defeat your first Weekly Raid Boss.',
+      title: de ? 'Boss-Sieger' : 'Boss Slayer',
+      desc: de ? 'Besiege deinen ersten Raid-Boss.' : 'Defeat your first Weekly Raid Boss.',
       unlocked: save.bossWins >= 1,
+      current: save.bossWins,
+      target: 1,
+      vaultSlot: 'core4x4',
     },
     {
       id: 'rare-lvl10',
       tier: 'Rare',
       badge: 'lvl10',
-      title: de ? 'Erwachte Klasse' : 'Awakened Class',
-      desc:
-        save.level >= 10
-          ? de
-            ? 'Klassen-Fähigkeiten auf Level 10 freigeschaltet.'
-            : 'Unlocked Class Skills at Level 10.'
-          : `Hero Level ${save.level} / 10.`,
+      title: de ? 'Klasse Lv. 10' : 'Awakened Lv. 10',
+      desc: de ? 'Erreiche Level 10 und schalte Klassen-Skills frei.' : 'Reach Level 10 to unlock Class Skills.',
       unlocked: save.level >= 10,
-    },
-    {
-      id: 'rare-challenge-1',
-      tier: 'Rare',
-      badge: 'challenge',
-      title: de ? 'Challenge-Sieger' : 'Challenge Champion',
-      desc:
-        lifetimeChallengesClaimed > 0
-          ? de
-            ? 'Eine Reichs-Challenge abgeschlossen.'
-            : 'Completed and claimed a Realm Challenge.'
-          : de
-            ? 'Schließe eine Reichs-Challenge ab.'
-            : 'Finish any Realm Challenge.',
-      unlocked: lifetimeChallengesClaimed >= 1,
-    },
-    {
-      id: 'rare-daily-3',
-      tier: 'Rare',
-      badge: 'star',
-      title: de ? 'Tages-Herausforderer' : 'Daily Challenger',
-      desc: de ? `${dailyDone} / 3 Tages-Challenges gemeistert.` : `Completed ${dailyDone} / 3 daily challenges.`,
-      unlocked: dailyDone >= 3,
+      current: save.level,
+      target: 10,
+      vaultSlot: 'core4x4',
     },
     {
       id: 'rare-map-3',
       tier: 'Rare',
       badge: 'map',
-      title: de ? 'Späher des Reichs' : 'Realm Scout',
-      desc: de ? `${exploredRegionsCount} / 3 Regionen erkundet.` : `Explored ${exploredRegionsCount} / 3 world regions.`,
+      title: de ? '3 Regionen' : '3 Regions',
+      desc: de ? 'Erkunde 3 Regionen auf der Weltkarte.' : 'Explore 3 regions on the World Map.',
       unlocked: exploredRegionsCount >= 3,
+      current: exploredRegionsCount,
+      target: 3,
+      vaultSlot: 'core4x4',
+    },
+    {
+      id: 'rare-challenge-1',
+      tier: 'Rare',
+      badge: 'challenge',
+      title: de ? 'Challenge-Sieg' : 'Challenge Clear',
+      desc: de ? 'Schließe eine Reichs-Challenge ab.' : 'Complete and claim any Realm Challenge.',
+      unlocked: lifetimeChallengesClaimed >= 1,
+      current: lifetimeChallengesClaimed,
+      target: 1,
+      vaultSlot: 'milestones',
+    },
+    {
+      id: 'rare-daily-3',
+      tier: 'Rare',
+      badge: 'star',
+      title: de ? '3 Tages-Quests' : '3 Dailies',
+      desc: de ? 'Meistere 3 Tages-Challenges.' : 'Complete 3 daily challenges.',
+      unlocked: dailyDone >= 3,
+      current: dailyDone,
+      target: 3,
+      vaultSlot: 'milestones',
     },
 
-    // EPIC
+    // EPIC (4 in 4x4 Row 3 + 2 in Milestones)
     {
       id: 'epic-streak-14',
       tier: 'Epic',
       badge: 'streak',
-      title: de ? 'Eiserne Beständigkeit (14T)' : 'Ironclad Rhythm',
-      desc: de ? `Erreiche eine 14-Tage-Serie (${maxStreak} / 14).` : `Reach a 14-day habit streak (${maxStreak} / 14).`,
+      title: de ? '14T Rhythmus' : '14-Day Rhythm',
+      desc: de ? 'Erreiche eine 14-Tage-Serie bei einer Gewohnheit.' : 'Reach a 14-day habit streak.',
       unlocked: maxStreak >= 14,
+      current: maxStreak,
+      target: 14,
+      vaultSlot: 'core4x4',
     },
     {
       id: 'epic-boss-3',
       tier: 'Epic',
       badge: 'boss',
-      title: de ? 'Raid-Veteran (3 Siege)' : 'Raid Veteran',
-      desc: de ? `${save.bossWins} / 3 Raid-Bosse besiegt.` : `Defeated ${save.bossWins} / 3 Raid Bosses.`,
+      title: de ? '3 Bosse besiegt' : '3 Raid Wins',
+      desc: de ? 'Bezwungene Raid-Bosse insgesamt: 3.' : 'Defeat 3 Weekly Raid Bosses.',
       unlocked: save.bossWins >= 3,
+      current: save.bossWins,
+      target: 3,
+      vaultSlot: 'core4x4',
     },
     {
       id: 'epic-focus-120',
       tier: 'Epic',
       badge: 'focus',
-      title: de ? 'Tiefer Fokus (120 Min.)' : 'Deep Focus Adept',
-      desc: de ? `${focusMin} / 120 Fokus-Minuten gesammelt.` : `Logged ${focusMin} / 120 Focus minutes.`,
+      title: de ? '120m Fokus' : '120m Focus',
+      desc: de ? 'Sammle 120 Minuten im Fokus-Dungeon.' : 'Log 120 minutes inside the Focus Dungeon.',
       unlocked: focusMin >= 120,
+      current: focusMin,
+      target: 120,
+      vaultSlot: 'core4x4',
     },
     {
       id: 'epic-quests-50',
       tier: 'Epic',
       badge: 'gold',
-      title: de ? 'Quests-Meister (50)' : 'Questmaster',
-      desc:
-        de
-          ? `${save.habitChecks + save.todoChecks} / 50 Quests abgeschlossen.`
-          : `Completed ${save.habitChecks + save.todoChecks} / 50 quests.`,
-      unlocked: save.habitChecks + save.todoChecks >= 50,
+      title: de ? '50 Quests' : '50 Quests',
+      desc: de ? 'Schließe insgesamt 50 Gewohnheiten & To-Dos ab.' : 'Complete 50 total habits & to-dos.',
+      unlocked: totalQuestsDone >= 50,
+      current: totalQuestsDone,
+      target: 50,
+      vaultSlot: 'core4x4',
     },
     {
       id: 'epic-home-15',
       tier: 'Epic',
       badge: 'guild',
-      title: de ? 'Baumeister (15 Raum-Stufen)' : 'Manor Architect',
-      desc: de ? `${roomLevelsSum} / 15 Raum-Ausbaustufen erreicht.` : `Reached ${roomLevelsSum} / 15 total room levels.`,
+      title: de ? '15 Raum-Stufen' : '15 Room Levels',
+      desc: de ? 'Erreiche 15 gesamte Raum-Ausbaustufen.' : 'Reach 15 total room upgrade levels.',
       unlocked: roomLevelsSum >= 15,
+      current: roomLevelsSum,
+      target: 15,
+      vaultSlot: 'milestones',
     },
     {
       id: 'epic-pet-5',
       tier: 'Epic',
       badge: 'pets',
-      title: de ? 'Gefährten-Flüsterer' : 'Companion Whisperer',
-      desc:
-        de
-          ? `Erreiche Pet-Level 5 (aktuell Lv. ${maxPetLevel}).`
-          : `Train a companion to Lv. 5 (best Lv. ${maxPetLevel}).`,
+      title: de ? 'Pet Lv. 5' : 'Pet Lv. 5',
+      desc: de ? 'Trainiere einen Gefährten auf Level 5.' : 'Train any companion to Level 5.',
       unlocked: maxPetLevel >= 5,
+      current: maxPetLevel,
+      target: 5,
+      vaultSlot: 'milestones',
     },
 
-    // LEGENDARY
+    // LEGENDARY (4 in 4x4 Row 4 + 2 in Milestones)
     {
       id: 'legendary-streak-30',
       tier: 'Legendary',
       badge: 'streak',
-      title: de ? 'Unbrechbare Legende (30T)' : 'Unbreakable Legend',
-      desc: de ? `Erreiche eine 30-Tage-Serie (${maxStreak} / 30).` : `Forge a 30-day habit streak (${maxStreak} / 30).`,
+      title: de ? '30T Legende' : '30-Day Legend',
+      desc: de ? 'Schmiede eine unbrechbare 30-Tage-Serie.' : 'Forge an unbreakable 30-day streak.',
       unlocked: maxStreak >= 30,
+      current: maxStreak,
+      target: 30,
+      vaultSlot: 'core4x4',
     },
     {
       id: 'legendary-boss-7',
       tier: 'Legendary',
       badge: 'boss',
-      title: de ? 'Drachentöter des Reichs' : 'Sovereign Bossbreaker',
-      desc: de ? `${save.bossWins} / 7 Raid-Bosse bezwungen.` : `Vanquished ${save.bossWins} / 7 Raid Bosses.`,
+      title: de ? '7 Bosse besiegt' : '7 Raid Wins',
+      desc: de ? 'Bezwungene Raid-Bosse insgesamt: 7.' : 'Vanquish 7 Raid Bosses.',
       unlocked: save.bossWins >= 7,
+      current: save.bossWins,
+      target: 7,
+      vaultSlot: 'core4x4',
     },
     {
       id: 'legendary-lvl20',
       tier: 'Legendary',
       badge: 'lvl10',
-      title: de ? 'Aufstieg des Champions (Lv. 20)' : 'Paragon of Arcana',
-      desc: `Hero Level ${save.level} / 20.`,
+      title: de ? 'Champion Lv. 20' : 'Paragon Lv. 20',
+      desc: de ? 'Steige bis auf Helden-Level 20 auf.' : 'Ascend to Hero Level 20.',
       unlocked: save.level >= 20,
-    },
-    {
-      id: 'legendary-masterwork',
-      tier: 'Legendary',
-      badge: 'master',
-      title: de ? 'Großmeister-Anwesen' : 'Grand Estate Patron',
-      desc:
-        de
-          ? `Errichte mindestens 1 Großwerk (${masterworksCount} / 1).`
-          : `Construct at least 1 Grand Masterwork (${masterworksCount} / 1).`,
-      unlocked: masterworksCount >= 1 || (save.home.ascensionLevel || 0) > 0,
-    },
-    {
-      id: 'legendary-skilltree-8',
-      tier: 'Legendary',
-      badge: 'star',
-      title: de ? 'Weiser des Talentbaums' : 'Skill Tree Savant',
-      desc: de ? `${skillNodesCount} / 8 Talente freigeschaltet.` : `Unlocked ${skillNodesCount} / 8 skill tree nodes.`,
-      unlocked: skillNodesCount >= 8,
+      current: save.level,
+      target: 20,
+      vaultSlot: 'core4x4',
     },
     {
       id: 'legendary-arsenal-10',
       tier: 'Legendary',
       badge: 'equipped',
-      title: de ? 'Relikt-Sammler (10)' : 'Arsenal Legend',
-      desc: de ? `${save.owned.length} / 10 Ausrüstungsteile gesammelt.` : `Collected ${save.owned.length} / 10 gear pieces.`,
+      title: de ? '10 Relikte' : '10 Gear Pieces',
+      desc: de ? 'Sammle 10 verschiedene Ausrüstungsstücke.' : 'Collect 10 distinct pieces of gear.',
       unlocked: save.owned.length >= 10,
+      current: save.owned.length,
+      target: 10,
+      vaultSlot: 'core4x4',
+    },
+    {
+      id: 'legendary-masterwork',
+      tier: 'Legendary',
+      badge: 'master',
+      title: de ? 'Großwerk' : 'Grand Estate',
+      desc: de ? 'Errichte mindestens 1 Großwerk in deinem Zuhause.' : 'Construct at least 1 Grand Masterwork.',
+      unlocked: masterworksCount >= 1 || (save.home.ascensionLevel || 0) > 0,
+      current: masterworksCount + ((save.home.ascensionLevel || 0) > 0 ? 1 : 0),
+      target: 1,
+      vaultSlot: 'milestones',
+    },
+    {
+      id: 'legendary-skilltree-8',
+      tier: 'Legendary',
+      badge: 'star',
+      title: de ? '8 Talente' : '8 Skill Nodes',
+      desc: de ? 'Schalte 8 Talente im Talentbaum frei.' : 'Unlock 8 nodes in the Skill Tree.',
+      unlocked: skillNodesCount >= 8,
+      current: skillNodesCount,
+      target: 8,
+      vaultSlot: 'milestones',
     },
   ];
 
+  const allEntries: RelicEntry[] = [...tieredList, ...prologueEntries];
+  const coreGridEntries = tieredList.filter((e) => e.vaultSlot === 'core4x4');
+  const milestoneEntries = [
+    ...prologueEntries,
+    ...tieredList.filter((e) => e.vaultSlot === 'milestones'),
+  ];
+  const visibleEntries = vaultView === 'core4x4' ? coreGridEntries : milestoneEntries;
+
+  const totalUnlocked = allEntries.filter((a) => a.unlocked).length;
+  const totalPossible = allEntries.length;
+  const pctTotal = totalPossible > 0 ? Math.round((totalUnlocked / totalPossible) * 100) : 0;
+
   const tiers: AchievementTier[] = ['Basic', 'Rare', 'Epic', 'Legendary'];
-  const totalUnlocked = tieredList.filter((a) => a.unlocked).length;
-  const visibleTiered = tierFilter === 'All' ? tieredList : tieredList.filter((a) => a.tier === tierFilter);
+  const getTierAccent = (tier: 'Prologue' | AchievementTier) =>
+    tier === 'Prologue' ? '#eab949' : TIER_COLORS[tier];
+
+  const selectedRelic =
+    allEntries.find((e) => e.id === selectedId) || visibleEntries[0] || allEntries[0];
+  const selectedAccent = getTierAccent(selectedRelic.tier);
+  const selectedRatio = Math.min(1, selectedRelic.current / Math.max(1, selectedRelic.target));
+
+  const ringRadius = 26;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringDashOffset = ringCircumference * (1 - totalUnlocked / Math.max(1, totalPossible));
+
+  const switchVaultView = (nextView: 'core4x4' | 'milestones') => {
+    setVaultView(nextView);
+    const nextList = nextView === 'core4x4' ? coreGridEntries : milestoneEntries;
+    if (!nextList.some((e) => e.id === selectedId) && nextList[0]) {
+      setSelectedId(nextList[0].id);
+    }
+  };
 
   return (
-    <div className="space-y-6">
-      {/* Onboarding Achievements */}
-      <div>
-        <div className="mb-3 flex items-center justify-between px-1">
-          <h2 className="text-sm font-semibold text-[#f5f5f7]">Onboarding Achievements</h2>
-          <span className="font-mono-num grid h-6 min-w-[24px] place-items-center rounded-full border border-white/[0.08] bg-[#18181b] px-2 text-xs font-semibold text-[#d1d1d6]">
-            {onboardingDoneCount} / {onboarding.length}
-          </span>
-        </div>
-        <div className="space-y-2">
-          {onboarding.map((t) => {
-            const meta = onboardingBadgeMap[t.id] || {
-              badge: 'onb-create' as AchievementBadgeId,
-              doneText: t.hint,
-              todoText: t.hint,
-            };
-            return (
-              <div
-                key={t.id}
-                className={`flex items-center gap-4 rounded-2xl border p-3.5 transition-colors ${
-                  t.done
-                    ? 'border-white/[0.1] bg-[#202024]'
-                    : 'border-white/[0.05] bg-[#18181b] opacity-65'
-                }`}
-              >
-                <AchievementBadgeIcon badge={meta.badge} unlocked={t.done} className="h-12 w-12 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-[#f5f5f7]">{t.title}</p>
-                  <p className="mt-0.5 text-xs text-[#8e8e93]">
-                    {t.done ? meta.doneText : meta.todoText}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
+    <div className="space-y-4">
+      {/* Obsidian Vault Telemetry Header */}
+      <div className="rounded-2xl border border-white/[0.08] bg-gradient-to-b from-[#1a1a21] to-[#141418] p-4 sm:p-5">
+        <div className="flex items-center gap-4">
+          {/* Circular Vault Mastery Arc */}
+          <div className="relative grid h-16 w-16 shrink-0 place-items-center">
+            <svg viewBox="0 0 64 64" className="h-16 w-16 -rotate-90">
+              <circle
+                cx="32"
+                cy="32"
+                r={ringRadius}
+                fill="none"
+                stroke="rgba(255,255,255,0.07)"
+                strokeWidth="4.5"
+              />
+              <circle
+                cx="32"
+                cy="32"
+                r={ringRadius}
+                fill="none"
+                stroke="#eab949"
+                strokeWidth="4.5"
+                strokeLinecap="round"
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={ringDashOffset}
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="font-mono-num text-xs font-bold text-[#f5f5f7]">
+                {totalUnlocked}/{totalPossible}
+              </span>
+            </div>
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="truncate text-base font-bold text-[#f5f5f7] sm:text-lg">
+                {de ? 'Schatzkammer der Relikte' : 'Vault of Honor'}
+              </h2>
+              <span className="font-mono-num shrink-0 text-xs font-semibold text-[#eab949]">
+                {pctTotal}%
+              </span>
+            </div>
+            <p className="mt-0.5 text-xs text-[#8e8e93]">
+              {de
+                ? `${save.name} · Tippe auf ein Relikt für Details & Fortschritt`
+                : `${save.name} · Tap any relic to inspect its trial`}
+            </p>
+
+            {/* Clean Tier Telemetry Dot Strip (No pills) */}
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11px] text-[#a1a1aa]">
+              {tiers.map((tier) => {
+                const list = tieredList.filter((x) => x.tier === tier);
+                const done = list.filter((x) => x.unlocked).length;
+                return (
+                  <span key={tier} className="inline-flex items-center gap-1.5 font-mono-num">
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: TIER_COLORS[tier] }}
+                      aria-hidden="true"
+                    />
+                    <span className="text-[#d4d4d8]">{tier}</span>
+                    <span className="text-[#8e8e93]">
+                      {done}/{list.length}
+                    </span>
+                  </span>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Tiered Realm Achievements (Basic / Rare / Epic / Legendary) */}
-      <div>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
-          <h2 className="text-sm font-semibold text-[#f5f5f7]">
-            {de ? 'Erfolge nach Seltenheit' : 'Tiered Achievements'}
-          </h2>
-          <span className="font-mono-num text-xs font-semibold text-[#d1d1d6]">
-            {totalUnlocked} / {tieredList.length}
-          </span>
-        </div>
+      {/* Interactive Museum Spotlight Pedestal */}
+      <div
+        key={selectedRelic.id}
+        style={{
+          borderColor: selectedRelic.unlocked ? `${selectedAccent}50` : 'rgba(255,255,255,0.08)',
+          backgroundImage: selectedRelic.unlocked
+            ? `radial-gradient(circle at 18% 35%, ${selectedAccent}1c, transparent 58%)`
+            : undefined,
+        }}
+        className="animate-relic-in rounded-2xl border bg-[#16161b] p-4 sm:p-5"
+      >
+        <div className="flex items-center gap-4">
+          <div
+            style={{
+              borderColor: selectedRelic.unlocked ? `${selectedAccent}55` : 'rgba(255,255,255,0.08)',
+              boxShadow: selectedRelic.unlocked
+                ? `0 0 24px ${selectedAccent}24`
+                : 'inset 0 2px 8px rgba(0,0,0,0.6)',
+            }}
+            className="grid h-20 w-20 shrink-0 place-items-center rounded-2xl border bg-[#101014]"
+          >
+            <AchievementBadgeIcon
+              badge={selectedRelic.badge}
+              unlocked={selectedRelic.unlocked}
+              tier={selectedRelic.tier === 'Prologue' ? undefined : selectedRelic.tier}
+              className="h-14 w-14"
+            />
+          </div>
 
-        {/* Tier Filter + Counters */}
-        <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {tiers.map((tier) => {
-            const tierItems = tieredList.filter((x) => x.tier === tier);
-            const tierDone = tierItems.filter((x) => x.unlocked).length;
-            const active = tierFilter === tier;
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em]"
+                style={{ color: selectedAccent }}
+              >
+                <span
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: selectedAccent }}
+                  aria-hidden="true"
+                />
+                {selectedRelic.tier}
+              </span>
+              <span
+                className="text-[11px] font-semibold"
+                style={{ color: selectedRelic.unlocked ? '#30d158' : '#8e8e93' }}
+              >
+                {selectedRelic.unlocked
+                  ? de
+                    ? 'Freigeschaltet'
+                    : 'Unlocked'
+                  : de
+                    ? 'Versiegelt'
+                    : 'Sealed'}
+              </span>
+            </div>
+
+            <h3 className="mt-1 truncate text-base font-bold text-[#f5f5f7]">
+              {selectedRelic.title}
+            </h3>
+            <p className="mt-0.5 text-xs leading-relaxed text-[#a1a1aa]">{selectedRelic.desc}</p>
+
+            {/* Live Trial Progress Bar */}
+            <div className="mt-2.5 flex items-center gap-2.5">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#101014]">
+                <div
+                  className="h-full rounded-full transition-all duration-300"
+                  style={{
+                    width: `${Math.round(selectedRatio * 100)}%`,
+                    backgroundColor: selectedRelic.unlocked ? selectedAccent : `${selectedAccent}99`,
+                  }}
+                />
+              </div>
+              <span className="font-mono-num shrink-0 text-[11px] font-semibold text-[#d4d4d8]">
+                {Math.min(selectedRelic.current, selectedRelic.target)}/{selectedRelic.target}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Vault View Switcher */}
+      <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/[0.07] bg-[#111114] p-1">
+        <button
+          type="button"
+          onClick={() => switchVaultView('core4x4')}
+          className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+            vaultView === 'core4x4'
+              ? 'bg-[#f5f5f7] text-[#111114]'
+              : 'text-[#8e8e93] hover:text-[#f5f5f7]'
+          }`}
+        >
+          <span>{de ? 'Ruhmeshalle' : 'Relic Vault'}</span>
+          <span className="font-mono-num opacity-75">
+            ({coreGridEntries.filter((e) => e.unlocked).length}/{coreGridEntries.length})
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => switchVaultView('milestones')}
+          className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+            vaultView === 'milestones'
+              ? 'bg-[#f5f5f7] text-[#111114]'
+              : 'text-[#8e8e93] hover:text-[#f5f5f7]'
+          }`}
+        >
+          <span>{de ? 'Meilensteine' : 'Milestones'}</span>
+          <span className="font-mono-num opacity-75">
+            ({milestoneEntries.filter((e) => e.unlocked).length}/{milestoneEntries.length})
+          </span>
+        </button>
+      </div>
+
+      {/* 4x4 Relic Pedestal Matrix (Zero tickboxes) */}
+      <div className="rounded-2xl border border-white/[0.08] bg-[#141418] p-3 sm:p-4">
+        <div className="grid grid-cols-4 gap-2 sm:gap-3">
+          {visibleEntries.map((entry) => {
+            const accent = getTierAccent(entry.tier);
+            const selected = selectedRelic.id === entry.id;
+            const ratio = Math.min(1, entry.current / Math.max(1, entry.target));
+
             return (
               <button
-                key={tier}
+                key={entry.id}
                 type="button"
-                onClick={() => setTierFilter(active ? 'All' : tier)}
+                onClick={() => setSelectedId(entry.id)}
                 style={{
-                  borderColor: active ? TIER_COLORS[tier] : 'rgba(255,255,255,0.07)',
+                  borderColor: selected
+                    ? accent
+                    : entry.unlocked
+                      ? `${accent}42`
+                      : 'rgba(255,255,255,0.07)',
+                  backgroundImage: entry.unlocked
+                    ? `radial-gradient(circle at 50% 42%, ${accent}22, transparent 72%)`
+                    : undefined,
                 }}
-                className={`flex min-h-[44px] items-center justify-between rounded-xl border px-3 py-2 text-left transition-colors ${
-                  active ? 'bg-[#24242a]' : 'bg-[#18181b] hover:bg-[#202024]'
-                }`}
+                className={`group relative flex aspect-square flex-col items-center justify-between rounded-2xl border p-2 transition-all sm:p-3 ${
+                  entry.unlocked
+                    ? 'bg-[#1b1b22] hover:bg-[#22222b]'
+                    : 'bg-[#101014] opacity-75 hover:opacity-100'
+                } ${selected ? 'scale-[1.02] shadow-lg' : ''}`}
               >
-                <span className="text-xs font-semibold" style={{ color: TIER_COLORS[tier] }}>
-                  {tier}
-                </span>
-                <span className="font-mono-num text-xs font-semibold text-[#d1d1d6]">
-                  {tierDone}/{tierItems.length}
-                </span>
+                {/* Top Tier Accent Dot */}
+                <span
+                  className="h-1.5 w-1.5 self-end rounded-full"
+                  style={{
+                    backgroundColor: entry.unlocked ? accent : 'rgba(255,255,255,0.12)',
+                  }}
+                  aria-hidden="true"
+                />
+
+                {/* Relic Pixel Sprite */}
+                <AchievementBadgeIcon
+                  badge={entry.badge}
+                  unlocked={entry.unlocked}
+                  tier={entry.tier === 'Prologue' ? undefined : entry.tier}
+                  className="h-9 w-9 transition-transform group-hover:scale-105 sm:h-12 sm:w-12"
+                />
+
+                {/* Title + Subtle Bottom Micro-Progress Hairline */}
+                <div className="w-full space-y-1">
+                  <p
+                    className={`truncate text-center text-[10px] font-semibold leading-tight sm:text-[11px] ${
+                      entry.unlocked ? 'text-[#f5f5f7]' : 'text-[#8e8e93]'
+                    }`}
+                  >
+                    {entry.title}
+                  </p>
+                  <div className="mx-auto h-[2px] w-4/5 overflow-hidden rounded-full bg-white/[0.07]">
+                    <div
+                      className="h-full rounded-full"
+                      style={{
+                        width: `${Math.round(ratio * 100)}%`,
+                        backgroundColor: entry.unlocked ? accent : `${accent}88`,
+                      }}
+                    />
+                  </div>
+                </div>
               </button>
             );
           })}
-        </div>
-
-        <div className="space-y-2">
-          {visibleTiered.map((a) => (
-            <div
-              key={a.id}
-              style={{
-                borderColor: a.unlocked ? `${TIER_COLORS[a.tier]}55` : 'rgba(255,255,255,0.06)',
-              }}
-              className={`flex items-center gap-4 rounded-2xl border p-3.5 transition-colors ${
-                a.unlocked ? 'bg-[#202024]' : 'bg-[#18181b] opacity-75'
-              }`}
-            >
-              <AchievementBadgeIcon
-                badge={a.badge}
-                unlocked={a.unlocked}
-                tier={a.tier}
-                className="h-12 w-12 shrink-0"
-              />
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="text-sm font-semibold text-[#f5f5f7]">{a.title}</p>
-                  <span className="text-[11px] font-semibold" style={{ color: TIER_COLORS[a.tier] }}>
-                    {a.tier}
-                  </span>
-                </div>
-                <p className="mt-0.5 text-xs text-[#8e8e93]">{a.desc}</p>
-              </div>
-            </div>
-          ))}
         </div>
       </div>
     </div>

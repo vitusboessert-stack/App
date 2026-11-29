@@ -2,9 +2,79 @@ import type { AmbientSoundscapeId } from '../types/arcana';
 
 // Gentle 16-bit style Web Audio API sound effects + looping lo-fi fantasy soundscapes
 let audioCtx: AudioContext | null = null;
+let desiredAmbient: { enabled: boolean; trackId: AmbientSoundscapeId; volume: number } = {
+  enabled: false,
+  trackId: 'guild-hall',
+  volume: 0.45,
+};
+let gestureUnlockBound = false;
+
+function setPlaybackAudioSession() {
+  if (typeof navigator === 'undefined') return;
+  try {
+    const nav = navigator as unknown as { audioSession?: { type: string } };
+    if (nav.audioSession && nav.audioSession.type !== 'playback') {
+      nav.audioSession.type = 'playback';
+    }
+  } catch {
+    // Ignore on browsers without navigator.audioSession
+  }
+}
+
+export function unlockAudio() {
+  if (typeof window === 'undefined') return;
+  setPlaybackAudioSession();
+  const AudioContextClass =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioContextClass) return;
+  if (!audioCtx) {
+    audioCtx = new AudioContextClass();
+  }
+  const ctx = audioCtx;
+  if (ctx.state === 'suspended' || (ctx.state as string) === 'interrupted') {
+    ctx
+      .resume()
+      .then(() => {
+        if (desiredAmbient.enabled && (!activeAmbient || activeAmbient.trackId !== desiredAmbient.trackId)) {
+          startAmbientSoundscape(desiredAmbient.trackId, desiredAmbient.volume);
+        } else if (desiredAmbient.enabled && activeAmbient) {
+          setAmbientVolume(desiredAmbient.volume);
+        }
+      })
+      .catch(() => {});
+  }
+  // Wake iOS Safari hardware audio output synchronously inside user gesture
+  try {
+    const silent = ctx.createBuffer(1, 1, ctx.sampleRate || 22050);
+    const src = ctx.createBufferSource();
+    src.buffer = silent;
+    src.connect(ctx.destination);
+    src.start(0);
+  } catch {
+    // Ignore
+  }
+}
+
+function ensureGestureUnlockListener() {
+  if (typeof window === 'undefined' || gestureUnlockBound) return;
+  gestureUnlockBound = true;
+  const onGesture = () => {
+    if (!audioCtx || audioCtx.state !== 'running') {
+      unlockAudio();
+    }
+  };
+  window.addEventListener('touchstart', onGesture, { passive: true, capture: true });
+  window.addEventListener('pointerdown', onGesture, { passive: true, capture: true });
+  window.addEventListener('click', onGesture, { passive: true, capture: true });
+}
+
+ensureGestureUnlockListener();
 
 function getCtx(): AudioContext | null {
   if (typeof window === 'undefined') return null;
+  setPlaybackAudioSession();
+  ensureGestureUnlockListener();
   if (!audioCtx) {
     const AudioContextClass =
       window.AudioContext ||
@@ -13,7 +83,7 @@ function getCtx(): AudioContext | null {
       audioCtx = new AudioContextClass();
     }
   }
-  if (audioCtx && audioCtx.state === 'suspended') {
+  if (audioCtx && (audioCtx.state === 'suspended' || (audioCtx.state as string) === 'interrupted')) {
     audioCtx.resume().catch(() => {});
   }
   return audioCtx;
@@ -309,6 +379,7 @@ function teardownGraph(graph: ActiveAmbientGraph, immediate = false) {
 }
 
 export function stopAmbientSoundscape() {
+  desiredAmbient = { ...desiredAmbient, enabled: false };
   if (!activeAmbient) return;
   const prev = activeAmbient;
   activeAmbient = null;
@@ -317,6 +388,7 @@ export function stopAmbientSoundscape() {
 
 export function setAmbientVolume(volume: number) {
   const clamped = Math.max(0, Math.min(1, volume));
+  desiredAmbient = { ...desiredAmbient, volume: clamped };
   if (!activeAmbient || !audioCtx) return;
   try {
     const now = audioCtx.currentTime;
@@ -328,8 +400,27 @@ export function setAmbientVolume(volume: number) {
 }
 
 export function startAmbientSoundscape(trackId: AmbientSoundscapeId, volume = 0.45) {
+  desiredAmbient = { enabled: true, trackId, volume };
   const ctx = getCtx();
   if (!ctx) return;
+
+  // On iOS Safari, wait until AudioContext is actually running before spawning loops/gains
+  if (ctx.state !== 'running') {
+    if (activeAmbient) {
+      const prev = activeAmbient;
+      activeAmbient = null;
+      teardownGraph(prev, true);
+    }
+    ctx
+      .resume()
+      .then(() => {
+        if (desiredAmbient.enabled && desiredAmbient.trackId === trackId) {
+          startAmbientSoundscape(trackId, desiredAmbient.volume);
+        }
+      })
+      .catch(() => {});
+    return;
+  }
 
   if (activeAmbient && activeAmbient.trackId === trackId) {
     setAmbientVolume(volume);
@@ -825,6 +916,7 @@ export function syncAmbientAudio(
   trackId: AmbientSoundscapeId,
   volume: number
 ) {
+  desiredAmbient = { enabled, trackId, volume };
   if (!enabled) {
     stopAmbientSoundscape();
     return;

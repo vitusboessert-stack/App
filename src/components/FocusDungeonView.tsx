@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Check,
-  Clock,
   Compass,
   Flame,
   PackageOpen,
+  Pause,
   Play,
   ShieldAlert,
+  SkipBack,
+  SkipForward,
   Sparkles,
   Swords,
   Trophy,
@@ -14,12 +15,16 @@ import {
 } from 'lucide-react';
 import {
   DOMAIN_META,
+  type AmbientSoundscapeId,
   type ClassName,
   type HeroSave,
   type LifeDomain,
 } from '../types/arcana';
 import {
+  computeFocusPetLoot,
+  getActivePet,
   getBossMechanicInfo,
+  getClassSpecBonuses,
   getCurrentBossDef,
   getHomeBonuses,
   getRankBonuses,
@@ -27,8 +32,11 @@ import {
   isHabitDue,
   today,
 } from '../engine/game';
+import { AMBIENT_SOUNDSCAPES, unlockAudio } from '../engine/sound';
 import { getDomainLabel } from '../i18n/translations';
 import { buildHeroSpriteLayers } from '../sprites/heroSprite';
+import { buildPetSprite } from '../sprites/worldSprites';
+import { SoundscapeCoverArt } from './RealmViews';
 
 export interface FocusClaimResult {
   xp: number;
@@ -39,6 +47,10 @@ export interface FocusClaimResult {
   bonusTreats: number;
   questCompleted: boolean;
   leveledUp: boolean;
+  petBonusGold?: number;
+  petBonusDmg?: number;
+  petHealHp?: number;
+  petName?: string;
 }
 
 interface FocusDungeonViewProps {
@@ -50,14 +62,20 @@ interface FocusDungeonViewProps {
     questRefType: 'habit' | 'todo' | 'free',
     questRefId: string,
     questTitle: string,
-    domain: LifeDomain
+    domain: LifeDomain,
+    pomodoroMode?: boolean
   ) => void;
   onCompleteFocus: () => void;
   onCancelFocus: () => void;
   onDismissResult: () => void;
+  ambientEnabled: boolean;
+  ambientTrackId: AmbientSoundscapeId;
+  onToggleAmbient: (enabled: boolean) => void;
+  onSelectAmbientTrack: (trackId: AmbientSoundscapeId) => void;
 }
 
-const DURATION_OPTIONS = [15, 25, 35, 50, 90] as const;
+const DURATION_OPTIONS = [15, 25, 35, 50, 90, 120] as const;
+const POMODORO_OPTIONS = [30, 60, 90, 120] as const;
 
 /** Exact baseline of stone floor tiles in the 420x162 SVG stage. */
 const FLOOR_Y = 116;
@@ -75,6 +93,13 @@ interface DyingRoomFlash {
   roomIdx: number;
   kind: number;
   startedAt: number;
+}
+
+interface PetBonusPopup {
+  id: number;
+  startedAt: number;
+  label: string;
+  color: string;
 }
 
 function formatClock(totalSec: number): string {
@@ -825,6 +850,49 @@ function PixelDungeonChest({
   );
 }
 
+function PixelDungeonCampfire({
+  x,
+  floorY,
+  liveNow,
+}: {
+  x: number;
+  floorY: number;
+  liveNow: number;
+}) {
+  const flicker = Math.sin(liveNow / 110);
+  const sparkY = Math.round(((liveNow / 95) % 14));
+  const sparkY2 = Math.round((((liveNow + 520) / 115) % 12));
+
+  return (
+    <g transform={`translate(${x}, ${floorY - 22})`}>
+      {/* Warm firelight aura */}
+      <circle cx="10" cy="14" r={16 + flicker * 1.5} fill="#f97316" opacity="0.18" />
+      <circle cx="10" cy="15" r="9" fill="#facc15" opacity="0.16" />
+
+      {/* Ground shadow & stone ring */}
+      <rect x="1" y="20" width="18" height="2" fill="#0b0912" opacity="0.65" />
+      <rect x="2" y="18" width="4" height="3" fill="#52525b" />
+      <rect x="8" y="19" width="4" height="2" fill="#71717a" />
+      <rect x="14" y="18" width="4" height="3" fill="#52525b" />
+
+      {/* Crossed charred logs */}
+      <rect x="3" y="16" width="14" height="3" fill="#78350f" />
+      <rect x="5" y="15" width="10" height="3" fill="#92400e" />
+      <rect x="8" y="17" width="4" height="2" fill="#ea580c" />
+
+      {/* Animated Pixel Flames */}
+      <rect x="5" y={10 + (flicker > 0 ? 1 : 0)} width="10" height="6" fill="#ea580c" />
+      <rect x="6" y={7 + (flicker < 0 ? 1 : 0)} width="8" height="7" fill="#f97316" />
+      <rect x="8" y={4 + Math.round(flicker)} width="4" height="8" fill="#facc15" />
+      <rect x="9" y={8 + (flicker > 0.3 ? -1 : 0)} width="2" height="5" fill="#fef9c3" />
+
+      {/* Rising Embers */}
+      <rect x={6 + Math.round(flicker * 1.5)} y={8 - sparkY} width="2" height="2" fill="#fde047" opacity={Math.max(0, 1 - sparkY / 14)} />
+      <rect x={12 - Math.round(flicker)} y={9 - sparkY2} width="2" height="2" fill="#fb923c" opacity={Math.max(0, 1 - sparkY2 / 12)} />
+    </g>
+  );
+}
+
 export function FocusDungeonView({
   save,
   nowMs,
@@ -833,22 +901,40 @@ export function FocusDungeonView({
   onCompleteFocus,
   onCancelFocus,
   onDismissResult,
+  ambientEnabled,
+  ambientTrackId,
+  onToggleAmbient,
+  onSelectAmbientTrack,
 }: FocusDungeonViewProps) {
   const lang = save.language || 'en';
   const de = lang === 'de';
+  const ambientIdx = Math.max(
+    0,
+    AMBIENT_SOUNDSCAPES.findIndex((t) => t.id === ambientTrackId)
+  );
+  const ambientTrack = AMBIENT_SOUNDSCAPES[ambientIdx] || AMBIENT_SOUNDSCAPES[0];
+  const stepAmbientTrack = (delta: number) => {
+    unlockAudio();
+    const nextIdx =
+      (ambientIdx + delta + AMBIENT_SOUNDSCAPES.length) % AMBIENT_SOUNDSCAPES.length;
+    onSelectAmbientTrack(AMBIENT_SOUNDSCAPES[nextIdx].id);
+  };
 
   const [selectedDuration, setSelectedDuration] = useState<number>(25);
+  const [pomodoroSetup, setPomodoroSetup] = useState<boolean>(false);
   const [selectedQuestKey, setSelectedQuestKey] = useState<string>('free');
   const [confirmAbandon, setConfirmAbandon] = useState(false);
 
   const [animNowMs, setAnimNowMs] = useState<number>(() => Date.now());
   const [manualStrikes, setManualStrikes] = useState<ManualStrike[]>([]);
   const [dyingFlashes, setDyingFlashes] = useState<DyingRoomFlash[]>([]);
+  const [petBonusPopups, setPetBonusPopups] = useState<PetBonusPopup[]>([]);
   const [chestAnimStartMs, setChestAnimStartMs] = useState<number | null>(null);
   const strikeCounterRef = useRef(0);
   const prevRoomsClearedRef = useRef<number>(0);
 
   const active = save.focus.active;
+  const activePet = getActivePet(save);
   const activeBoss = getCurrentBossDef(save);
   const activeMech = getBossMechanicInfo(
     activeBoss.mechanic || 'none',
@@ -886,21 +972,56 @@ export function FocusDungeonView({
     [save.avatar, save.className, save.equipped, save.costume, save.costumeMode, save.activeCosmetics]
   );
 
+  const petSpriteData = useMemo(
+    () =>
+      activePet
+        ? buildPetSprite({
+            sprite: activePet.sprite,
+            color: activePet.color,
+            level: activePet.level,
+          })
+        : null,
+    [activePet]
+  );
+
+  const isPomodoro = active ? Boolean(active.pomodoroMode) : pomodoroSetup;
   const activeDuration = active ? active.durationMin : selectedDuration;
-  const totalRooms = Math.max(3, Math.floor(activeDuration / 5));
+  const totalRooms = isPomodoro
+    ? Math.max(5, Math.round((activeDuration / 30) * 5))
+    : Math.max(3, Math.floor(activeDuration / 5));
   const totalSec = activeDuration * 60;
   const liveNow = active || chestAnimStartMs !== null ? Math.max(nowMs, animNowMs) : nowMs;
   const elapsedMs = active ? Math.min(totalSec * 1000, Math.max(0, liveNow - active.startedAt)) : 0;
   const elapsedSec = Math.floor(elapsedMs / 1000);
   const remainingSec = active ? Math.max(0, totalSec - elapsedSec) : totalSec;
   const isComplete = Boolean(active && remainingSec === 0);
-  const roomsCleared = active ? Math.min(totalRooms, Math.floor(elapsedSec / 300)) : 0;
+
+  const completedPomCycles = Math.floor(elapsedSec / 1800);
+  const cycleElapsedSec = elapsedSec % 1800;
+  const isCampfireRest = Boolean(active && isPomodoro && !isComplete && cycleElapsedSec >= 1500);
+  const roomsInCurrentCycle = isCampfireRest ? 5 : Math.min(5, Math.floor(cycleElapsedSec / 300));
+  const roomsCleared = active
+    ? isComplete
+      ? totalRooms
+      : isPomodoro
+        ? Math.min(totalRooms, completedPomCycles * 5 + roomsInCurrentCycle)
+        : Math.min(totalRooms, Math.floor(elapsedSec / 300))
+    : 0;
   const currentRoomIndex = active
     ? isComplete
       ? totalRooms - 1
-      : Math.min(totalRooms - 1, roomsCleared)
+      : isCampfireRest
+        ? Math.max(0, roomsCleared - 1)
+        : Math.min(totalRooms - 1, roomsCleared)
     : 0;
-  const secToNextRoom = active && !isComplete ? 300 - (elapsedSec % 300) : 0;
+  const secToNextRoom =
+    active && !isComplete
+      ? isCampfireRest
+        ? 1800 - cycleElapsedSec
+        : isPomodoro
+          ? 300 - (cycleElapsedSec % 300)
+          : 300 - (elapsedSec % 300)
+      : 0;
   const overallPct = active
     ? Math.min(100, Math.round((elapsedSec / Math.max(1, totalSec)) * 100))
     : 0;
@@ -916,6 +1037,7 @@ export function FocusDungeonView({
       setAnimNowMs(t);
       setManualStrikes((prev) => (prev.length ? prev.filter((s) => t - s.startedAt < 900) : prev));
       setDyingFlashes((prev) => (prev.length ? prev.filter((f) => t - f.startedAt < 1700) : prev));
+      setPetBonusPopups((prev) => (prev.length ? prev.filter((p) => t - p.startedAt < 2600) : prev));
     }, intervalMs);
     return () => window.clearInterval(id);
   }, [active, chestAnimStartMs]);
@@ -925,17 +1047,34 @@ export function FocusDungeonView({
       prevRoomsClearedRef.current = 0;
       setDyingFlashes([]);
       setManualStrikes([]);
+      setPetBonusPopups([]);
       return;
     }
     if (roomsCleared > prevRoomsClearedRef.current) {
+      const now = Date.now();
       const newlyCleared: DyingRoomFlash[] = [];
+      const newPetPopups: PetBonusPopup[] = [];
       for (let r = prevRoomsClearedRef.current; r < roomsCleared; r++) {
-        newlyCleared.push({ roomIdx: r, kind: r, startedAt: Date.now() });
+        newlyCleared.push({ roomIdx: r, kind: r, startedAt: now });
+        const clearedNum = r + 1;
+        if (activePet && clearedNum % 2 === 0) {
+          const cycleIdx = Math.floor(clearedNum / 2) - 1;
+          const perk =
+            cycleIdx % 3 === 0
+              ? { label: '+3 Gold', color: '#fde047' }
+              : cycleIdx % 3 === 1
+                ? { label: '+4 DMG', color: '#fb923c' }
+                : { label: '+2 HP', color: '#5ce09e' };
+          newPetPopups.push({ id: now + clearedNum, startedAt: now, ...perk });
+        }
       }
       setDyingFlashes((prev) => [...prev, ...newlyCleared]);
+      if (newPetPopups.length > 0) {
+        setPetBonusPopups((prev) => [...prev.slice(-2), ...newPetPopups]);
+      }
     }
     prevRoomsClearedRef.current = roomsCleared;
-  }, [active, roomsCleared]);
+  }, [active, roomsCleared, activePet]);
 
   useEffect(() => {
     if (chestAnimStartMs === null) return;
@@ -950,7 +1089,7 @@ export function FocusDungeonView({
     chestAnimStartMs !== null ? Math.min(1, Math.max(0, (liveNow - chestAnimStartMs) / 950)) : null;
 
   const triggerManualStrike = () => {
-    if (!active || isComplete) return;
+    if (!active || isComplete || isCampfireRest) return;
     const t = Date.now();
     strikeCounterRef.current += 1;
     const crit = strikeCounterRef.current % 3 === 0;
@@ -971,19 +1110,36 @@ export function FocusDungeonView({
     const skillB = getSkillTreeBonuses(save);
     const homeB = getHomeBonuses(save);
     const rankB = getRankBonuses(save);
+    const specB = getClassSpecBonuses(save);
     const dur = activeDuration;
-    const rooms = Math.max(1, Math.floor(dur / 5));
-    const baseXp = dur >= 90 ? 90 : dur >= 50 ? 45 : dur >= 25 ? 20 : Math.round(dur * 0.8);
+    const rooms = isPomodoro ? Math.max(1, Math.round((dur / 30) * 5)) : Math.max(1, Math.floor(dur / 5));
+    const petLoot = computeFocusPetLoot(Boolean(activePet), rooms);
+    const baseXp =
+      dur >= 120 ? 130 : dur >= 90 ? 90 : dur >= 50 ? 45 : dur >= 25 ? 20 : Math.round(dur * 0.8);
     const baseGold =
-      dur >= 90 ? 36 : dur >= 50 ? 18 : dur >= 25 ? 8 : Math.max(4, Math.round(dur * 0.35));
+      dur >= 120
+        ? 54
+        : dur >= 90
+          ? 36
+          : dur >= 50
+            ? 18
+            : dur >= 25
+              ? 8
+              : Math.max(4, Math.round(dur * 0.35));
     const xp =
-      Math.round(baseXp * skillB.focusXpMult * homeB.focusXpMult * rankB.focusXpMult) + rooms * 3;
-    const gold = baseGold + rooms * 2 + (dur >= 50 ? 10 : dur >= 25 ? 4 : 1);
-    const dmgBase = Math.max(5, Math.round(dur * 0.36));
+      Math.round(baseXp * skillB.focusXpMult * homeB.focusXpMult * rankB.focusXpMult * specB.focusXpMult) +
+      rooms * 3;
+    const gold =
+      Math.round(
+        (baseGold + rooms * 2 + (dur >= 120 ? 16 : dur >= 50 ? 10 : dur >= 25 ? 4 : 1)) * specB.focusGoldMult
+      ) + petLoot.bonusGold;
+    const dmgBase =
+      Math.round(Math.max(5, Math.round(dur * 0.36)) * specB.focusDmgMult * specB.bossDmgMult) +
+      petLoot.bonusDmg;
     const dmg = hasFocusWeakness ? Math.round(dmgBase * 2.2) : dmgBase;
-    const treats = dur >= 50 ? 2 : dur >= 25 ? 1 : 0;
-    return { rooms, xp, gold, dmg, treats };
-  }, [save, activeDuration, hasFocusWeakness]);
+    const treats = dur >= 120 ? 3 : dur >= 50 ? 2 : dur >= 25 ? 1 : 0;
+    return { rooms, xp, gold, dmg, treats, petLoot };
+  }, [save, activeDuration, hasFocusWeakness, isPomodoro, activePet]);
 
   const visibleSlots = Math.min(4, totalRooms);
   const windowStart = Math.max(
@@ -994,31 +1150,43 @@ export function FocusDungeonView({
   const chamberWidth = 396 / visibleSlots;
 
   const isActiveRun = Boolean(active);
-  const chamberElapsedMs = isActiveRun && !isComplete ? elapsedMs % 300000 : 0;
+  const chamberElapsedMs =
+    isActiveRun && !isComplete && !isCampfireRest
+      ? isPomodoro
+        ? (elapsedMs % 1800000) % 300000
+        : elapsedMs % 300000
+      : 0;
   const chamberProgress = isActiveRun
-    ? isComplete
+    ? isComplete || isCampfireRest
       ? 1
       : Math.min(1, chamberElapsedMs / 300000)
     : 0;
-  const walkInProgress = isActiveRun && !isComplete ? Math.min(1, chamberElapsedMs / 3200) : 1;
-  const isWalkingIntoRoom = isActiveRun && !isComplete && walkInProgress < 1;
+  const walkInProgress =
+    isActiveRun && !isComplete && !isCampfireRest ? Math.min(1, chamberElapsedMs / 3200) : 1;
+  const isWalkingIntoRoom = isActiveRun && !isComplete && !isCampfireRest && walkInProgress < 1;
 
   // Periodic combat exchange every 2.5s
-  const combatPhase = isActiveRun && !isComplete && !isWalkingIntoRoom ? (elapsedMs % COMBAT_CYCLE_MS) / COMBAT_CYCLE_MS : 0;
+  const combatPhase =
+    isActiveRun && !isComplete && !isCampfireRest && !isWalkingIntoRoom
+      ? (elapsedMs % COMBAT_CYCLE_MS) / COMBAT_CYCLE_MS
+      : 0;
   const combatCycleIndex = Math.floor(elapsedMs / COMBAT_CYCLE_MS);
   const autoDmg = 12 + (combatCycleIndex % 7) + Math.min(12, save.level);
   const autoCrit = combatCycleIndex % 4 === 2;
 
-  const isHeroAttacking = isActiveRun && !isComplete && !isWalkingIntoRoom && combatPhase >= 0.08 && combatPhase <= 0.56;
+  const isHeroAttacking =
+    isActiveRun && !isComplete && !isCampfireRest && !isWalkingIntoRoom && combatPhase >= 0.08 && combatPhase <= 0.56;
   const heroAttackPhase = isHeroAttacking ? (combatPhase - 0.08) / 0.48 : 0;
   const autoRecoilT =
-    isActiveRun && !isComplete && !isWalkingIntoRoom && combatPhase >= 0.31 && combatPhase <= 0.54
+    isActiveRun && !isComplete && !isCampfireRest && !isWalkingIntoRoom && combatPhase >= 0.31 && combatPhase <= 0.54
       ? (combatPhase - 0.31) / 0.23
       : 0;
 
-  const isMonsterAttacking = isActiveRun && !isComplete && !isWalkingIntoRoom && combatPhase >= 0.60 && combatPhase <= 0.92;
+  const isMonsterAttacking =
+    isActiveRun && !isComplete && !isCampfireRest && !isWalkingIntoRoom && combatPhase >= 0.60 && combatPhase <= 0.92;
   const enemyAttackPhase = isMonsterAttacking ? (combatPhase - 0.60) / 0.32 : 0;
-  const isMonsterWindup = isActiveRun && !isComplete && !isWalkingIntoRoom && combatPhase >= 0.54 && combatPhase <= 0.72;
+  const isMonsterWindup =
+    isActiveRun && !isComplete && !isCampfireRest && !isWalkingIntoRoom && combatPhase >= 0.54 && combatPhase <= 0.72;
 
   const latestManualStrike = manualStrikes[manualStrikes.length - 1] || null;
   const manualActiveT = latestManualStrike ? Math.min(1, (liveNow - latestManualStrike.startedAt) / 680) : null;
@@ -1028,7 +1196,7 @@ export function FocusDungeonView({
       : 0;
 
   const combinedRecoilT = Math.max(autoRecoilT, manualRecoilT);
-  const combinedAttacking = isHeroAttacking || (manualActiveT !== null && manualActiveT < 0.85);
+  const combinedAttacking = !isCampfireRest && (isHeroAttacking || (manualActiveT !== null && manualActiveT < 0.85));
   const combinedAttackPhase = manualActiveT !== null && manualActiveT < 0.85 ? manualActiveT / 0.85 : heroAttackPhase;
 
   const handleBegin = () => {
@@ -1039,7 +1207,7 @@ export function FocusDungeonView({
       const id = selectedQuestKey.slice(6);
       const h = openHabits.find((x) => x.id === id);
       if (h) {
-        onStartFocus(selectedDuration, 'habit', h.id, h.title, h.domain || 'Discipline');
+        onStartFocus(selectedDuration, 'habit', h.id, h.title, h.domain || 'Discipline', pomodoroSetup);
         return;
       }
     }
@@ -1047,7 +1215,7 @@ export function FocusDungeonView({
       const id = selectedQuestKey.slice(5);
       const td = openTodos.find((x) => x.id === id);
       if (td) {
-        onStartFocus(selectedDuration, 'todo', td.id, td.title, td.domain || 'Discipline');
+        onStartFocus(selectedDuration, 'todo', td.id, td.title, td.domain || 'Discipline', pomodoroSetup);
         return;
       }
     }
@@ -1055,8 +1223,15 @@ export function FocusDungeonView({
       selectedDuration,
       'free',
       '',
-      de ? `Dungeon-Run (${selectedDuration}m)` : `Dungeon Delve (${selectedDuration}m)`,
-      'Discipline'
+      pomodoroSetup
+        ? de
+          ? `Pomodoro-Run (${selectedDuration}m)`
+          : `Pomodoro Delve (${selectedDuration}m)`
+        : de
+          ? `Dungeon-Run (${selectedDuration}m)`
+          : `Dungeon Delve (${selectedDuration}m)`,
+      'Discipline',
+      pomodoroSetup
     );
   };
 
@@ -1133,6 +1308,17 @@ export function FocusDungeonView({
                     ? ` · +${lastResult.bonusTreats} ${de ? 'Leckerli' : 'Treats'}`
                     : ''}
                 </p>
+                {lastResult.petName &&
+                  ((lastResult.petBonusGold || 0) > 0 ||
+                    (lastResult.petBonusDmg || 0) > 0 ||
+                    (lastResult.petHealHp || 0) > 0) && (
+                    <p className="mt-1 text-[11px] font-semibold text-[#67e8f9]">
+                      {lastResult.petName}:
+                      {(lastResult.petBonusGold || 0) > 0 ? ` +${lastResult.petBonusGold} Gold` : ''}
+                      {(lastResult.petBonusDmg || 0) > 0 ? ` +${lastResult.petBonusDmg} DMG` : ''}
+                      {(lastResult.petHealHp || 0) > 0 ? ` +${lastResult.petHealHp} HP` : ''}
+                    </p>
+                  )}
                 {lastResult.questCompleted && (
                   <p className="mt-1 text-[11px] font-semibold text-[#30d158]">
                     {de ? 'Verknüpfte Quest ebenfalls abgeschlossen ✓' : 'Linked quest also completed ✓'}
@@ -1168,7 +1354,9 @@ export function FocusDungeonView({
           <span className="font-mono-num text-xs font-semibold text-[#d4d4d8]">
             {active
               ? `${roomsCleared} / ${totalRooms} ${de ? 'geräumt' : 'cleared'}`
-              : `${selectedDuration} min · ${totalRooms}×5m`}
+              : isPomodoro
+                ? `${selectedDuration} min · ${Math.round(selectedDuration / 30)}× (25+5m)`
+                : `${selectedDuration} min · ${totalRooms}×5m`}
           </span>
         </div>
 
@@ -1253,8 +1441,22 @@ export function FocusDungeonView({
                     : 0;
 
               const heroDrawX =
-                isFinalVault && isComplete ? Math.round(cx - 36) : walkStepOffset + heroAttackLunge;
+                isCampfireRest
+                  ? Math.round(cx - 28)
+                  : isFinalVault && isComplete
+                    ? Math.round(cx - 36)
+                    : walkStepOffset + heroAttackLunge;
               const heroDrawY = FLOOR_Y - 43 + heroWalkBob;
+
+              // Active Pet companion trailing beside/behind hero
+              const petDrawX = heroDrawX - 18;
+              const petHop =
+                active && !isComplete && !isCampfireRest && isWalkingIntoRoom
+                  ? Math.round(Math.abs(Math.sin((liveNow + 140) / 110)) * -3)
+                  : active && !isComplete && !isCampfireRest && combinedAttacking
+                    ? Math.round(Math.sin(combinedAttackPhase * Math.PI) * -2)
+                    : Math.round(Math.sin(liveNow / 290) * -0.7);
+              const petDrawY = FLOOR_Y - 19 + petHop;
 
               // Hand & weapon tip anchor on front side of hero facing right toward monster
               const heroHandX = heroDrawX + 24;
@@ -1296,8 +1498,14 @@ export function FocusDungeonView({
                       y="22"
                       width={chamberWidth - 4}
                       height={FLOOR_Y - 22}
-                      fill={isFinalVault && isComplete ? '#facc15' : '#fb923c'}
-                      opacity={isFinalVault && isComplete ? '0.09' : '0.06'}
+                      fill={
+                        isCampfireRest
+                          ? '#f97316'
+                          : isFinalVault && isComplete
+                            ? '#facc15'
+                            : '#fb923c'
+                      }
+                      opacity={isCampfireRest ? '0.09' : isFinalVault && isComplete ? '0.09' : '0.06'}
                     />
                   )}
 
@@ -1319,8 +1527,10 @@ export function FocusDungeonView({
                     <rect x={cx - 2} y="32" width="4" height="2" fill="#3f3f46" />
                   )}
 
-                  {/* Monster OR Final Vault Treasure Chest */}
-                  {isFinalVault ? (
+                  {/* Campfire Rest OR Monster OR Final Vault Treasure Chest */}
+                  {isCampfireRest && isCurrent ? (
+                    <PixelDungeonCampfire x={Math.round(cx + 4)} floorY={FLOOR_Y} liveNow={liveNow} />
+                  ) : isFinalVault ? (
                     <PixelDungeonChest
                       x={Math.round(cx + (isComplete ? 4 : -10))}
                       floorY={FLOOR_Y}
@@ -1354,9 +1564,62 @@ export function FocusDungeonView({
                     />
                   )}
 
-                  {/* Hero Sprite + Animated Equipped Weapon */}
+                  {/* Hero Sprite + Active Pet Companion + Animated Equipped Weapon */}
                   {((active && roomIdx === currentRoomIndex) || (!active && roomIdx === 0)) && (
                     <g>
+                      {/* Active Pet Companion */}
+                      {petSpriteData && (
+                        <g>
+                          <rect
+                            x={petDrawX + 3}
+                            y={FLOOR_Y - 1}
+                            width="12"
+                            height="2"
+                            fill="#0b0912"
+                            opacity="0.55"
+                          />
+                          <g transform={`translate(${petDrawX}, ${petDrawY}) scale(0.8)`}>
+                            <g dangerouslySetInnerHTML={{ __html: petSpriteData.rects }} />
+                          </g>
+                          {/* Pet 2-Room Bonus Floating Popup */}
+                          {petBonusPopups.map((pp) => {
+                            const pt = (liveNow - pp.startedAt) / 2600;
+                            if (pt < 0 || pt > 1) return null;
+                            return (
+                              <g key={pp.id} opacity={pt < 0.7 ? 1 : Math.max(0, 1 - (pt - 0.7) * 3.3)}>
+                                <rect
+                                  x={petDrawX + 1}
+                                  y={Math.round(petDrawY - 6 - pt * 14)}
+                                  width="2"
+                                  height="2"
+                                  fill="#fef08a"
+                                />
+                                <rect
+                                  x={petDrawX + 15}
+                                  y={Math.round(petDrawY - 9 - pt * 12)}
+                                  width="2"
+                                  height="2"
+                                  fill="#67e8f9"
+                                />
+                                <text
+                                  x={petDrawX + 9}
+                                  y={Math.round(petDrawY - 4 - pt * 16)}
+                                  textAnchor="middle"
+                                  fill={pp.color}
+                                  stroke="#09090d"
+                                  strokeWidth="1.4"
+                                  paintOrder="stroke"
+                                  fontSize="7"
+                                  fontWeight="800"
+                                >
+                                  {pp.label}
+                                </text>
+                              </g>
+                            );
+                          })}
+                        </g>
+                      )}
+
                       {/* Rogue Shadow-Step Afterimages during dash */}
                       {save.className === 'Rogue' && isCurrent && combinedAttacking && heroAttackLunge > 3 && (
                         <g
@@ -1406,7 +1669,7 @@ export function FocusDungeonView({
                   )}
 
                   {/* Active Chamber Class Attack + Boss-Style Impact Frames */}
-                  {active && isCurrent && !isFinalVault && (
+                  {active && isCurrent && !isFinalVault && !isCampfireRest && (
                     <>
                       {isHeroAttacking && (
                         <PixelClassAttackFx
@@ -1531,16 +1794,24 @@ export function FocusDungeonView({
             </p>
             <p className="font-mono-num mt-0.5 text-xs text-[#8e8e93]">
               {!active
-                ? de
-                  ? `${totalRooms} Kammern · Truhe am Ziel`
-                  : `${totalRooms} Chambers · Treasure Chest at goal`
+                ? isPomodoro
+                  ? de
+                    ? `${totalRooms} Kammern in 25+5m Blöcken · Truhe am Ziel`
+                    : `${totalRooms} Chambers in 25+5m blocks · Chest at goal`
+                  : de
+                    ? `${totalRooms} Kammern · Truhe am Ziel`
+                    : `${totalRooms} Chambers · Treasure Chest at goal`
                 : isComplete
                   ? de
                     ? 'Dungeon abgeschlossen — klicke auf die Truhe oder den Button!'
                     : 'Dungeon cleared — tap the chest or button to open!'
-                  : de
-                    ? `Kammer ${currentRoomIndex + 1}/${totalRooms} (${currentMonsterName}) · Nächste in ${formatClock(secToNextRoom)}`
-                    : `Chamber ${currentRoomIndex + 1}/${totalRooms} (${currentMonsterName}) · Next in ${formatClock(secToNextRoom)}`}
+                  : isCampfireRest
+                    ? de
+                      ? `Lagerfeuer-Rast (Pause) · Weiter in ${formatClock(secToNextRoom)}`
+                      : `Campfire Rest (Break) · Next block in ${formatClock(secToNextRoom)}`
+                    : de
+                      ? `Kammer ${currentRoomIndex + 1}/${totalRooms} (${currentMonsterName}) · Nächste in ${formatClock(secToNextRoom)}`
+                      : `Chamber ${currentRoomIndex + 1}/${totalRooms} (${currentMonsterName}) · Next in ${formatClock(secToNextRoom)}`}
             </p>
           </div>
 
@@ -1561,16 +1832,128 @@ export function FocusDungeonView({
         </div>
       </div>
 
+      {/* Compact Ambient Music Mini-Player */}
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-[#18181b] px-3.5 py-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-white/[0.1] bg-[#111114]">
+            <SoundscapeCoverArt trackId={ambientTrack.id} />
+          </div>
+          <div className="min-w-0">
+            <p className="truncate text-xs font-semibold text-[#f5f5f7]">
+              {de ? ambientTrack.nameDe : ambientTrack.name}
+            </p>
+            <p className="font-mono-num truncate text-[11px] text-[#8e8e93]">
+              {ambientIdx + 1}/{AMBIENT_SOUNDSCAPES.length} ·{' '}
+              {de ? ambientTrack.subtitleDe : ambientTrack.subtitle}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => stepAmbientTrack(-1)}
+            aria-label={de ? 'Vorheriger Track' : 'Previous track'}
+            className="grid h-9 w-9 place-items-center rounded-full text-[#8e8e93] transition-colors hover:bg-white/[0.06] hover:text-[#f5f5f7]"
+          >
+            <SkipBack className="h-4 w-4 fill-current" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              unlockAudio();
+              onToggleAmbient(!ambientEnabled);
+            }}
+            aria-label={
+              ambientEnabled
+                ? de
+                  ? 'Musik pausieren'
+                  : 'Pause music'
+                : de
+                  ? 'Musik abspielen'
+                  : 'Play music'
+            }
+            className="grid h-9 w-9 place-items-center rounded-full bg-[#f5f5f7] text-[#111113] transition-transform hover:scale-105 hover:bg-white active:scale-95"
+          >
+            {ambientEnabled ? (
+              <Pause className="h-4 w-4 fill-current" />
+            ) : (
+              <Play className="ml-0.5 h-4 w-4 fill-current" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => stepAmbientTrack(1)}
+            aria-label={de ? 'Nächster Track' : 'Next track'}
+            className="grid h-9 w-9 place-items-center rounded-full text-[#8e8e93] transition-colors hover:bg-white/[0.06] hover:text-[#f5f5f7]"
+          >
+            <SkipForward className="h-4 w-4 fill-current" />
+          </button>
+        </div>
+      </div>
+
       {/* Pre-Run Setup OR Active Run Action Panel */}
       {!active ? (
         <div className="space-y-4 rounded-2xl border border-white/[0.07] bg-[#18181b] p-4 sm:p-5">
+          {/* Focus Mode Toggle: Classic vs Pomodoro 25+5 */}
           <div>
             <p className="mb-2 text-xs font-semibold text-[#d1d1d6]">
-              {de ? 'Dungeon-Länge wählen (1 Kammer / 5 Min)' : 'Select Dungeon Length (1 room per 5 min)'}
+              {de ? 'Fokus-Rhythmus' : 'Focus Rhythm'}
             </p>
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-              {DURATION_OPTIONS.map((min) => {
-                const rooms = Math.floor(min / 5);
+            <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/[0.08] bg-[#111114] p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setPomodoroSetup(false);
+                  if (!DURATION_OPTIONS.includes(selectedDuration as (typeof DURATION_OPTIONS)[number])) {
+                    setSelectedDuration(25);
+                  }
+                }}
+                className={`min-h-[40px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  !pomodoroSetup
+                    ? 'bg-[#f5f5f7] text-[#111113]'
+                    : 'text-[#8e8e93] hover:text-[#f5f5f7]'
+                }`}
+              >
+                {de ? 'Klassisch · Durchgehend' : 'Classic · Continuous'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPomodoroSetup(true);
+                  if (!POMODORO_OPTIONS.includes(selectedDuration as (typeof POMODORO_OPTIONS)[number])) {
+                    setSelectedDuration(30);
+                  }
+                }}
+                className={`min-h-[40px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  pomodoroSetup
+                    ? 'bg-[#f5f5f7] text-[#111113]'
+                    : 'text-[#8e8e93] hover:text-[#f5f5f7]'
+                }`}
+              >
+                {de ? 'Pomodoro · 25m + 5m Rast' : 'Pomodoro · 25m + 5m Rest'}
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-2 text-xs font-semibold text-[#d1d1d6]">
+              {pomodoroSetup
+                ? de
+                  ? 'Intervalle wählen (25 Min Fokus + 5 Min Lagerfeuer-Rast)'
+                  : 'Select Intervals (25m Focus + 5m Campfire Rest)'
+                : de
+                  ? 'Dungeon-Länge wählen (1 Kammer / 5 Min)'
+                  : 'Select Dungeon Length (1 room per 5 min)'}
+            </p>
+            <div
+              className={`grid gap-2 ${
+                pomodoroSetup ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3 sm:grid-cols-6'
+              }`}
+            >
+              {(pomodoroSetup ? POMODORO_OPTIONS : DURATION_OPTIONS).map((min) => {
+                const rooms = pomodoroSetup ? Math.round((min / 30) * 5) : Math.floor(min / 5);
+                const cycles = Math.round(min / 30);
                 const selected = selectedDuration === min;
                 return (
                   <button
@@ -1589,7 +1972,9 @@ export function FocusDungeonView({
                         selected ? 'text-[#3f3f46]' : 'text-[#8e8e93]'
                       }`}
                     >
-                      {rooms} {de ? 'Kammern' : 'Rooms'}
+                      {pomodoroSetup
+                        ? `${cycles}×25+5m · ${rooms}R`
+                        : `${rooms} ${de ? 'Kammern' : 'Rooms'}`}
                     </span>
                   </button>
                 );
@@ -1634,17 +2019,41 @@ export function FocusDungeonView({
             </select>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#121216] px-3.5 py-2.5 text-xs">
-            <span className="flex items-center gap-1.5 text-[#a1a1aa]">
-              <Trophy className="h-3.5 w-3.5 text-[#eab949]" />
-              {de ? 'Truhen-Belohnung:' : 'Chest Reward:'}
-            </span>
-            <span className="font-mono-num font-semibold text-[#f5f5f7]">
-              +{previewRewards.xp} XP · +{previewRewards.gold} Gold · +{previewRewards.dmg} DMG
-              {previewRewards.treats > 0
-                ? ` · +${previewRewards.treats} ${de ? 'Leckerli' : 'Treats'}`
-                : ''}
-            </span>
+          <div className="space-y-1.5 rounded-xl border border-white/[0.06] bg-[#121216] px-3.5 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-[#a1a1aa]">
+                <Trophy className="h-3.5 w-3.5 text-[#eab949]" />
+                {de ? 'Truhen-Belohnung:' : 'Chest Reward:'}
+              </span>
+              <span className="font-mono-num font-semibold text-[#f5f5f7]">
+                +{previewRewards.xp} XP · +{previewRewards.gold} Gold · +{previewRewards.dmg} DMG
+                {previewRewards.treats > 0
+                  ? ` · +${previewRewards.treats} ${de ? 'Leckerli' : 'Treats'}`
+                  : ''}
+              </span>
+            </div>
+            {activePet && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.05] pt-1.5 text-[11px]">
+                <span className="text-[#a1a1aa]">
+                  {de
+                    ? `Begleiter (${activePet.nickname || activePet.name}) · alle 2 Kammern`
+                    : `Companion (${activePet.nickname || activePet.name}) · every 2 rooms`}
+                </span>
+                <span className="font-mono-num font-semibold text-[#67e8f9]">
+                  {previewRewards.petLoot.triggers > 0
+                    ? [
+                        previewRewards.petLoot.bonusGold > 0 ? `+${previewRewards.petLoot.bonusGold}G` : '',
+                        previewRewards.petLoot.bonusDmg > 0 ? `+${previewRewards.petLoot.bonusDmg} DMG` : '',
+                        previewRewards.petLoot.healHp > 0 ? `+${previewRewards.petLoot.healHp} HP` : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')
+                    : de
+                      ? 'Ab 2 Kammern aktiv'
+                      : 'Active at 2+ rooms'}
+                </span>
+              </div>
+            )}
           </div>
 
           <button
@@ -1653,9 +2062,13 @@ export function FocusDungeonView({
             className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#f5f5f7] px-6 py-3 text-sm font-semibold text-[#111113] transition-colors hover:bg-white"
           >
             <Play className="h-4 w-4 fill-current" />
-            {de
-              ? `Dungeon betreten (${selectedDuration} Min · ${previewRewards.rooms} Kammern)`
-              : `Enter Dungeon (${selectedDuration} min · ${previewRewards.rooms} rooms)`}
+            {pomodoroSetup
+              ? de
+                ? `Pomodoro-Dungeon starten (${selectedDuration} Min · ${previewRewards.rooms} Kammern)`
+                : `Start Pomodoro Dungeon (${selectedDuration} min · ${previewRewards.rooms} rooms)`
+              : de
+                ? `Dungeon betreten (${selectedDuration} Min · ${previewRewards.rooms} Kammern)`
+                : `Enter Dungeon (${selectedDuration} min · ${previewRewards.rooms} rooms)`}
           </button>
         </div>
       ) : (
@@ -1729,49 +2142,6 @@ export function FocusDungeonView({
               </div>
             </div>
           )}
-        </div>
-      )}
-
-      {/* Recent Dungeon Runs History */}
-      {save.focus.history.length > 0 && (
-        <div className="rounded-2xl border border-white/[0.07] bg-[#18181b] p-4 sm:p-5">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-[#f5f5f7]">
-              {de ? 'Letzte Dungeon-Runs' : 'Recent Dungeon Runs'}
-            </h2>
-            <span className="font-mono-num text-[11px] text-[#8e8e93]">
-              {save.focus.history.length} {de ? 'Einträge' : 'entries'}
-            </span>
-          </div>
-          <div className="divide-y divide-white/[0.06]">
-            {save.focus.history.slice(0, 6).map((entry) => {
-              const rooms = Math.max(1, Math.floor(entry.minutes / 5));
-              return (
-                <div
-                  key={entry.id}
-                  className="flex items-center justify-between gap-3 py-2.5 text-xs first:pt-0 last:pb-0"
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <Check className="h-3.5 w-3.5 shrink-0 text-[#30d158]" />
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-[#f5f5f7]">{entry.questTitle}</p>
-                      <p className="text-[11px] text-[#8e8e93]">
-                        {entry.date} · {getDomainLabel(entry.domain, lang)} · {rooms}{' '}
-                        {de ? 'Kammern' : 'Rooms'}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="font-mono-num shrink-0 text-right">
-                    <span className="inline-flex items-center gap-1 font-semibold text-[#eab949]">
-                      <Clock className="h-3 w-3 text-[#8e8e93]" />
-                      {entry.minutes}m
-                    </span>
-                    <p className="text-[11px] text-[#30d158]">+{entry.xp} XP</p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
         </div>
       )}
     </section>

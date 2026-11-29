@@ -21,14 +21,29 @@
     box-sizing: border-box;
   }
 
+  html,
   body {
     margin: 0;
-    min-width: 320px;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+    touch-action: pan-y;
     font-family: var(--font-sans);
     color: var(--text-primary);
     background-color: var(--bg-canvas);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  #root {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  input[type='range'] {
+    touch-action: pan-x;
   }
 
   @media (max-width: 767px) {
@@ -320,6 +335,34 @@
   animation: chestShake 0.45s steps(2, end) infinite;
 }
 
+@keyframes relicSpotlightIn {
+  0% {
+    opacity: 0.45;
+    transform: translateY(4px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes mapBeaconBob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+.animate-relic-in {
+  animation: relicSpotlightIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-map-beacon {
+  animation: mapBeaconBob 1.6s ease-in-out infinite;
+}
+
 .pixel-panel-bg {
   background-color: #131520;
   background-image:
@@ -345,12 +388,16 @@
   .animate-storm-sky,
   .animate-weather-snow,
   .animate-dungeon-bob,
-  .animate-chest-shake {
+  .animate-chest-shake,
+  .animate-relic-in,
+  .animate-map-beacon {
     animation: none !important;
   }
 }
 
 .arcana-scroll {
+  touch-action: pan-x pan-y;
+  overscroll-behavior-x: contain;
   scrollbar-width: thin;
   scrollbar-color: #4a4959 #1b1b22;
 }

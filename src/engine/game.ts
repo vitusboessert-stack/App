@@ -4,6 +4,7 @@ import {
   CITY_BUILDINGS,
   CLASS_BONUS,
   CLASS_SKILLS,
+  CLASS_SPECIALIZATIONS,
   CLASSES,
   COSMETICS,
   DAILY_CHALLENGE_POOL,
@@ -35,6 +36,8 @@ import {
   type BossArtKind,
   type BossMechanicKind,
   type ClassName,
+  type ClassSpecId,
+  type ClassSpecializationDef,
   type DailyChallengeEntry,
   type DailyChallengesState,
   type DailyQuestBoard,
@@ -730,6 +733,8 @@ export function defaultSave(
     ambientVolume: 0.45,
     ambientAutoWeather: false,
     atmosphereMode: 'auto',
+    classSpecs: {},
+    merlinWeeklyTipDismissedWeek: '',
   };
 }
 
@@ -959,6 +964,9 @@ export function hydrate(raw: Partial<HeroSave> & Record<string, unknown>): HeroS
     ).includes(raw.atmosphereMode as AtmosphereOverride)
       ? (raw.atmosphereMode as AtmosphereOverride)
       : 'auto',
+    classSpecs: raw.classSpecs && typeof raw.classSpecs === 'object' ? { ...raw.classSpecs } : {},
+    merlinWeeklyTipDismissedWeek:
+      typeof raw.merlinWeeklyTipDismissedWeek === 'string' ? raw.merlinWeeklyTipDismissedWeek : '',
   };
 
   const initialRankIdx = getRankIndexForXp(merged.rankXp || 0);
@@ -1344,6 +1352,66 @@ export function unlockTrophy(s: HeroSave, trophyId: string): void {
 // ============================================================
 // HERO STATS & REWARD CALCULATION
 // ============================================================
+export function getActiveClassSpec(s: HeroSave): ClassSpecializationDef | null {
+  if (s.level < 15) return null;
+  const specId = s.classSpecs?.[s.className];
+  if (!specId) return null;
+  const pair = CLASS_SPECIALIZATIONS[s.className];
+  return pair.find((sp) => sp.id === specId) || null;
+}
+
+export function getClassSpecBonuses(s: HeroSave) {
+  const spec = getActiveClassSpec(s);
+  return {
+    spec,
+    stats: {
+      str: spec?.stats.str || 0,
+      def: spec?.stats.def || 0,
+      int: spec?.stats.int || 0,
+      agi: spec?.stats.agi || 0,
+    },
+    questXpMult: spec?.questXpMult || 1,
+    focusXpMult: spec?.focusXpMult || 1,
+    focusGoldMult: spec?.focusGoldMult || 1,
+    focusDmgMult: spec?.focusDmgMult || 1,
+    bossDmgMult: spec?.bossDmgMult || 1,
+    skillDmgMult: spec?.skillDmgMult || 1,
+    bonusGoldPerQuest: spec?.bonusGoldPerQuest || 0,
+    rolloverBlock: spec?.rolloverBlock || 0,
+    cleanHealHp: spec?.cleanHealHp || 0,
+    cleanHealMp: spec?.cleanHealMp || 0,
+  };
+}
+
+export function selectClassSpecialization(
+  s: HeroSave,
+  specId: ClassSpecId
+): { ok: boolean; msg: string; spec?: ClassSpecializationDef } {
+  const de = s.language === 'de';
+  if (s.level < 15) {
+    return {
+      ok: false,
+      msg: de ? 'Spezialisierung wird ab Level 15 freigeschaltet' : 'Specialization unlocks at Level 15',
+    };
+  }
+  const pair = CLASS_SPECIALIZATIONS[s.className];
+  const found = pair.find((sp) => sp.id === specId);
+  if (!found) {
+    return {
+      ok: false,
+      msg: de ? 'Ungültiger Pfad für diese Klasse' : 'Invalid path for current class',
+    };
+  }
+  if (!s.classSpecs) s.classSpecs = {};
+  s.classSpecs[s.className] = found.id;
+  addLog(s, `Adopted ${s.className} Specialization: ${found.nameEn}`);
+  return {
+    ok: true,
+    spec: found,
+    msg: de ? `${found.nameDe} aktiviert!` : `${found.nameEn} activated!`,
+  };
+}
+
 export function calcStats(s: HeroSave): StatBlock {
   const v: StatBlock = { str: 2, def: 2, int: 2, agi: 2 };
   const bonus = CLASS_BONUS[s.className];
@@ -1366,11 +1434,12 @@ export function calcStats(s: HeroSave): StatBlock {
   const skillStats = getSkillTreeBonuses(s).stats;
   const homeStats = getHomeBonuses(s).stats;
   const rankStats = getRankBonuses(s).stats;
+  const specStats = getClassSpecBonuses(s).stats;
 
-  v.str += petStats.str + skillStats.str + homeStats.str + rankStats.str;
-  v.def += petStats.def + skillStats.def + homeStats.def + rankStats.def;
-  v.int += petStats.int + skillStats.int + homeStats.int + rankStats.int;
-  v.agi += petStats.agi + skillStats.agi + homeStats.agi + rankStats.agi;
+  v.str += petStats.str + skillStats.str + homeStats.str + rankStats.str + specStats.str;
+  v.def += petStats.def + skillStats.def + homeStats.def + rankStats.def + specStats.def;
+  v.int += petStats.int + skillStats.int + homeStats.int + rankStats.int + specStats.int;
+  v.agi += petStats.agi + skillStats.agi + homeStats.agi + rankStats.agi + specStats.agi;
 
   return v;
 }
@@ -1485,6 +1554,7 @@ export function getHabitRewardPreview(s: HeroSave, priority: TaskPriority = 'B')
   const skillB = getSkillTreeBonuses(s);
   const homeB = getHomeBonuses(s);
   const rankB = getRankBonuses(s);
+  const specB = getClassSpecBonuses(s);
   const pCfg = getPriorityConfig(priority);
 
   const baseXp =
@@ -1499,10 +1569,11 @@ export function getHabitRewardPreview(s: HeroSave, priority: TaskPriority = 'B')
     homeB.bonusGoldPerQuest +
     petPerk.bonusGold +
     skillB.bonusGoldPerQuest +
-    rankB.goldBonus;
+    rankB.goldBonus +
+    specB.bonusGoldPerQuest;
 
   return {
-    xp: Math.max(4, Math.round(baseXp * pCfg.xpMult * skillB.questXpMult * homeB.questXpMult * rankB.xpMult)),
+    xp: Math.max(4, Math.round(baseXp * pCfg.xpMult * skillB.questXpMult * homeB.questXpMult * rankB.xpMult * specB.questXpMult)),
     gold: Math.max(2, Math.round(baseGold * pCfg.goldMult)),
   };
 }
@@ -1513,6 +1584,7 @@ export function getTodoRewardPreview(s: HeroSave, priority: TaskPriority = 'B'):
   const skillB = getSkillTreeBonuses(s);
   const homeB = getHomeBonuses(s);
   const rankB = getRankBonuses(s);
+  const specB = getClassSpecBonuses(s);
   const pCfg = getPriorityConfig(priority);
 
   const baseXp =
@@ -1527,10 +1599,11 @@ export function getTodoRewardPreview(s: HeroSave, priority: TaskPriority = 'B'):
     homeB.bonusGoldPerQuest +
     petPerk.bonusGold +
     skillB.bonusGoldPerQuest +
-    rankB.goldBonus;
+    rankB.goldBonus +
+    specB.bonusGoldPerQuest;
 
   return {
-    xp: Math.max(6, Math.round(baseXp * pCfg.xpMult * skillB.questXpMult * homeB.questXpMult * rankB.xpMult)),
+    xp: Math.max(6, Math.round(baseXp * pCfg.xpMult * skillB.questXpMult * homeB.questXpMult * rankB.xpMult * specB.questXpMult)),
     gold: Math.max(3, Math.round(baseGold * pCfg.goldMult)),
   };
 }
@@ -1809,6 +1882,7 @@ export function completeHabit(
   const skillB = getSkillTreeBonuses(s);
   const homeB = getHomeBonuses(s);
   const rankB = getRankBonuses(s);
+  const specB = getClassSpecBonuses(s);
   const priority = h.priority || 'B';
   const pCfg = getPriorityConfig(priority);
   const domain = h.domain || inferDomain(h.title);
@@ -1823,7 +1897,7 @@ export function completeHabit(
     skillB.bonusBossDmg +
     homeB.bonusBossDmg;
   let dmgGain = Math.round(
-    rawDmg * pCfg.dmgMult * (isSpecial ? skillB.specialAttackMult : 1) * (affinityHit ? 1.35 : 1) * rankB.bossDmgMult
+    rawDmg * pCfg.dmgMult * (isSpecial ? skillB.specialAttackMult : 1) * (affinityHit ? 1.35 : 1) * rankB.bossDmgMult * specB.bossDmgMult
   );
 
   h.doneDates.push(d);
@@ -2106,6 +2180,7 @@ export function completeTodo(
   const skillB = getSkillTreeBonuses(s);
   const homeB = getHomeBonuses(s);
   const rankB = getRankBonuses(s);
+  const specB = getClassSpecBonuses(s);
   const priority = t.priority || 'B';
   const pCfg = getPriorityConfig(priority);
   const domain = t.domain || inferDomain(t.title);
@@ -2120,7 +2195,7 @@ export function completeTodo(
     skillB.bonusBossDmg +
     homeB.bonusBossDmg;
   const scaledDmg = Math.round(
-    rawDmg * pCfg.dmgMult * (isSpecial ? skillB.specialAttackMult : 1) * (affinityHit ? 1.35 : 1) * rankB.bossDmgMult
+    rawDmg * pCfg.dmgMult * (isSpecial ? skillB.specialAttackMult : 1) * (affinityHit ? 1.35 : 1) * rankB.bossDmgMult * specB.bossDmgMult
   );
   const mechRes = applyBossMechanicMultiplier(s, scaledDmg, {
     source: 'todo',
@@ -2495,15 +2570,37 @@ export function exploreRegion(
 // ============================================================
 // FOCUS MODE / MINI-DUNGEON RUN (ZERO REWARD ON START OR CANCEL)
 // ============================================================
+export function computeFocusPetLoot(
+  hasPet: boolean,
+  roomsCleared: number
+): { triggers: number; bonusGold: number; bonusDmg: number; healHp: number } {
+  if (!hasPet || roomsCleared < 2) {
+    return { triggers: 0, bonusGold: 0, bonusDmg: 0, healHp: 0 };
+  }
+  const triggers = Math.floor(roomsCleared / 2);
+  let bonusGold = 0;
+  let bonusDmg = 0;
+  let healHp = 0;
+  for (let i = 0; i < triggers; i++) {
+    if (i % 3 === 0) bonusGold += 3;
+    else if (i % 3 === 1) bonusDmg += 4;
+    else healHp += 2;
+  }
+  return { triggers, bonusGold, bonusDmg, healHp };
+}
+
 export function startFocusSession(
   s: HeroSave,
   durationMin: number,
   questRefType: 'habit' | 'todo' | 'free',
   questRefId: string,
   questTitle: string,
-  domain: LifeDomain
+  domain: LifeDomain,
+  pomodoroMode = false
 ): void {
-  const safeDuration = Math.max(5, Math.min(120, Math.round(durationMin / 5) * 5));
+  const safeDuration = pomodoroMode
+    ? Math.max(30, Math.min(120, Math.round(durationMin / 30) * 30))
+    : Math.max(5, Math.min(120, Math.round(durationMin / 5) * 5));
   s.focus.active = {
     durationMin: safeDuration,
     startedAt: Date.now(),
@@ -2511,6 +2608,7 @@ export function startFocusSession(
     questRefId,
     questTitle: questTitle || 'Dungeon Delve',
     domain,
+    pomodoroMode,
   };
 }
 
@@ -2529,6 +2627,10 @@ export function completeFocusSession(s: HeroSave): {
   bossDmg: number;
   mechanicImpact: 'weakness' | 'resisted' | 'normal';
   bonusTreats: number;
+  petBonusGold: number;
+  petBonusDmg: number;
+  petHealHp: number;
+  petName: string;
 } {
   const active = s.focus.active;
   if (!active) {
@@ -2543,6 +2645,10 @@ export function completeFocusSession(s: HeroSave): {
       bossDmg: 0,
       mechanicImpact: 'normal',
       bonusTreats: 0,
+      petBonusGold: 0,
+      petBonusDmg: 0,
+      petHealHp: 0,
+      petName: '',
     };
   }
   const elapsedMs = Date.now() - active.startedAt;
@@ -2559,37 +2665,61 @@ export function completeFocusSession(s: HeroSave): {
       bossDmg: 0,
       mechanicImpact: 'normal',
       bonusTreats: 0,
+      petBonusGold: 0,
+      petBonusDmg: 0,
+      petHealHp: 0,
+      petName: '',
     };
   }
 
   const skillB = getSkillTreeBonuses(s);
   const homeB = getHomeBonuses(s);
   const rankB = getRankBonuses(s);
-  const roomsCleared = Math.max(1, Math.floor(active.durationMin / 5));
+  const specB = getClassSpecBonuses(s);
+  const activePet = getActivePet(s);
+  const isPomodoro = Boolean(active.pomodoroMode);
+  const roomsCleared = isPomodoro
+    ? Math.max(1, Math.round((active.durationMin / 30) * 5))
+    : Math.max(1, Math.floor(active.durationMin / 5));
+  const petLoot = computeFocusPetLoot(Boolean(activePet), roomsCleared);
 
   const baseXp =
-    active.durationMin >= 90
-      ? 90
-      : active.durationMin >= 50
-        ? 45
-        : active.durationMin >= 25
-          ? 20
-          : Math.round(active.durationMin * 0.8);
+    active.durationMin >= 120
+      ? 130
+      : active.durationMin >= 90
+        ? 90
+        : active.durationMin >= 50
+          ? 45
+          : active.durationMin >= 25
+            ? 20
+            : Math.round(active.durationMin * 0.8);
   const baseGold =
-    active.durationMin >= 90
-      ? 36
-      : active.durationMin >= 50
-        ? 18
-        : active.durationMin >= 25
-          ? 8
-          : Math.max(4, Math.round(active.durationMin * 0.35));
+    active.durationMin >= 120
+      ? 54
+      : active.durationMin >= 90
+        ? 36
+        : active.durationMin >= 50
+          ? 18
+          : active.durationMin >= 25
+            ? 8
+            : Math.max(4, Math.round(active.durationMin * 0.35));
   const chestXp = roomsCleared * 3;
   const chestGold =
-    roomsCleared * 2 + (active.durationMin >= 50 ? 10 : active.durationMin >= 25 ? 4 : 1);
-  const bonusTreats = active.durationMin >= 50 ? 2 : active.durationMin >= 25 ? 1 : 0;
+    roomsCleared * 2 +
+    (active.durationMin >= 120
+      ? 16
+      : active.durationMin >= 50
+        ? 10
+        : active.durationMin >= 25
+          ? 4
+          : 1);
+  const bonusTreats =
+    active.durationMin >= 120 ? 3 : active.durationMin >= 50 ? 2 : active.durationMin >= 25 ? 1 : 0;
 
   const domainXp = Math.max(8, Math.round(active.durationMin * 0.65));
-  const rawFocusDmg = Math.max(5, Math.round(active.durationMin * 0.36));
+  const rawFocusDmg =
+    Math.round(Math.max(5, Math.round(active.durationMin * 0.36)) * specB.focusDmgMult * specB.bossDmgMult) +
+    petLoot.bonusDmg;
   const focusMech = applyBossMechanicMultiplier(s, rawFocusDmg, {
     source: 'focus',
     domain: active.domain,
@@ -2597,8 +2727,9 @@ export function completeFocusSession(s: HeroSave): {
   const bossDmg = focusMech.dmg;
 
   const xpGain =
-    Math.round(baseXp * skillB.focusXpMult * homeB.focusXpMult * rankB.focusXpMult) + chestXp;
-  const totalGold = baseGold + chestGold;
+    Math.round(baseXp * skillB.focusXpMult * homeB.focusXpMult * rankB.focusXpMult * specB.focusXpMult) +
+    chestXp;
+  const totalGold = Math.round((baseGold + chestGold) * specB.focusGoldMult) + petLoot.bonusGold;
   const d = today();
 
   s.focus.active = null;
@@ -2616,6 +2747,9 @@ export function completeFocusSession(s: HeroSave): {
 
   if (bonusTreats > 0) {
     s.petFood += bonusTreats;
+  }
+  if (petLoot.healHp > 0) {
+    s.hp = Math.min(maxHp(s.level), s.hp + petLoot.healHp);
   }
 
   ensureDailyRecord(s, d).focusMinutes += active.durationMin;
@@ -2661,6 +2795,10 @@ export function completeFocusSession(s: HeroSave): {
     bossDmg,
     mechanicImpact: focusMech.impact,
     bonusTreats,
+    petBonusGold: petLoot.bonusGold,
+    petBonusDmg: petLoot.bonusDmg,
+    petHealHp: petLoot.healHp,
+    petName: activePet ? activePet.nickname || activePet.name : '',
   };
 }
 
@@ -2671,6 +2809,10 @@ export interface AnalyticsReport {
   rangeDays: number;
   totalCompleted: number;
   successRate: number;
+  goodDone: number;
+  goodDue: number;
+  badSlips: number;
+  badDue: number;
   focusHours: number;
   focusMinutes: number;
   xpEarned: number;
@@ -2713,10 +2855,16 @@ export function computeAnalytics(s: HeroSave, period: 'week' | 'month'): Analyti
   }
 
   let totalCompleted = 0;
-  let totalScheduled = 0;
   let focusMinutes = 0;
   let xpEarned = 0;
   let hpLost = 0;
+
+  let goodDue = 0;
+  let goodDone = 0;
+  let badDue = 0;
+  let badClean = 0;
+  let badSlips = 0;
+  let offDaySlips = 0;
 
   for (let i = 0; i < days; i++) {
     const dt = shiftDate(end, -i);
@@ -2727,16 +2875,42 @@ export function computeAnalytics(s: HeroSave, period: 'week' | 'month'): Analyti
       xpEarned += rec.xpEarned || 0;
       hpLost += rec.hpLost || 0;
     }
-    const dueCount = s.habits.filter((h) => h.kind === 'good' && isHabitDue(h, dt)).length;
-    totalScheduled += dueCount;
+
+    for (const h of s.habits) {
+      if (h.kind === 'good') {
+        if (isHabitDue(h, dt)) {
+          goodDue += 1;
+          if (h.doneDates.includes(dt)) {
+            goodDone += 1;
+          }
+        }
+      } else {
+        const daySlips = h.slips.filter((sd) => sd === dt).length;
+        badSlips += daySlips;
+        if (isHabitDue(h, dt)) {
+          badDue += 1;
+          if (daySlips === 0) {
+            badClean += 1;
+          } else if (daySlips > 1) {
+            offDaySlips += daySlips - 1;
+          }
+        } else if (daySlips > 0) {
+          offDaySlips += daySlips;
+        }
+      }
+    }
   }
 
+  // Weighted habit success rate: good habits done/missed (1.0x) + bad habit clean days vs slips (1.25x)
+  const GOOD_WEIGHT = 1.0;
+  const BAD_WEIGHT = 1.25;
+  const maxHabitPoints = goodDue * GOOD_WEIGHT + badDue * BAD_WEIGHT;
+  const earnedHabitPoints =
+    goodDone * GOOD_WEIGHT + badClean * BAD_WEIGHT - offDaySlips * BAD_WEIGHT;
   const successRate =
-    totalScheduled > 0
-      ? Math.min(100, Math.round((totalCompleted / totalScheduled) * 100))
-      : totalCompleted > 0
-        ? 100
-        : 0;
+    maxHabitPoints > 0
+      ? Math.max(0, Math.min(100, Math.round((earnedHabitPoints / maxHabitPoints) * 100)))
+      : 0;
 
   // Heatmap always shows 28 or 35 days neatly (5 weeks = 35 days)
   const heatmapDays = 35;
@@ -2782,6 +2956,10 @@ export function computeAnalytics(s: HeroSave, period: 'week' | 'month'): Analyti
     rangeDays: days,
     totalCompleted,
     successRate,
+    goodDone,
+    goodDue,
+    badSlips,
+    badDue,
     focusHours: Number((focusMinutes / 60).toFixed(1)),
     focusMinutes,
     xpEarned,
@@ -2803,11 +2981,208 @@ export function getWeeklyReviewSummary(s: HeroSave) {
     focusMinutes: analytics.focusMinutes,
     hpLost: analytics.hpLost,
     successRate: analytics.successRate,
+    goodDone: analytics.goodDone,
+    goodDue: analytics.goodDue,
+    badSlips: analytics.badSlips,
+    badDue: analytics.badDue,
     bossDmg: wb.damageDealt,
     bossDefeated: wb.hp === 0,
     bossNeedsEvaluation: !wb.evaluated && wb.damageDealt > 0 && (isSunday() || wb.hp === 0),
     currentGoals: s.weeklyReview?.nextWeekGoals || [],
   };
+}
+
+export interface MerlinWeeklyInsight {
+  hasData: boolean;
+  weakestDayIndex: number | null;
+  weakestDayName: string;
+  weakestDayRate: number;
+  overallRate: number;
+  targetHabitTitle: string | null;
+  targetHabitSlot: TimeOfDay | null;
+  headline: string;
+  analysis: string;
+  actionTip: string;
+}
+
+const WEEKDAY_NAMES_DE = [
+  'Sonntag',
+  'Montag',
+  'Dienstag',
+  'Mittwoch',
+  'Donnerstag',
+  'Freitag',
+  'Samstag',
+];
+const WEEKDAY_NAMES_EN = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+];
+
+export function getMerlinWeeklyInsight(s: HeroSave, lang: AppLanguage = 'en'): MerlinWeeklyInsight {
+  const de = lang === 'de';
+  const end = today();
+  const dayDue = [0, 0, 0, 0, 0, 0, 0];
+  const dayHits = [0, 0, 0, 0, 0, 0, 0];
+  const habitMissesByDow: Record<string, number>[] = [{}, {}, {}, {}, {}, {}, {}];
+
+  let totalDue = 0;
+  let totalHits = 0;
+
+  for (let i = 1; i <= 28; i++) {
+    const dt = shiftDate(end, -i);
+    const dow = new Date(`${dt}T12:00:00`).getDay();
+    for (const h of s.habits) {
+      if (!isHabitDue(h, dt)) continue;
+      dayDue[dow] += 1;
+      totalDue += 1;
+      if (h.kind === 'good') {
+        if (h.doneDates.includes(dt)) {
+          dayHits[dow] += 1;
+          totalHits += 1;
+        } else {
+          habitMissesByDow[dow][h.id] = (habitMissesByDow[dow][h.id] || 0) + 1;
+        }
+      } else {
+        if (!h.slips.includes(dt)) {
+          dayHits[dow] += 1;
+          totalHits += 1;
+        } else {
+          habitMissesByDow[dow][h.id] = (habitMissesByDow[dow][h.id] || 0) + 1;
+        }
+      }
+    }
+  }
+
+  if (s.habits.length === 0 || totalDue < 3) {
+    return {
+      hasData: false,
+      weakestDayIndex: null,
+      weakestDayName: '',
+      weakestDayRate: 0,
+      overallRate: totalDue > 0 ? Math.round((totalHits / totalDue) * 100) : 0,
+      targetHabitTitle: null,
+      targetHabitSlot: null,
+      headline: de ? 'Merlins Wochen-Analyse startet bald' : "Merlin's Weekly Analysis",
+      analysis: de
+        ? 'Sobald ein paar Tage in deiner Heatmap gesammelt sind, erkenne ich automatisch deinen schwächsten Wochentag.'
+        : 'Once a few days are logged in your heatmap, I will automatically pinpoint your weakest weekday.',
+      actionTip: de
+        ? 'Erledige heute 1–2 Gewohnheiten und schau nächste Woche wieder rein!'
+        : 'Complete 1–2 habits today to start feeding your weekly pattern.',
+    };
+  }
+
+  const minDueThreshold = totalDue >= 12 ? 2 : 1;
+  let weakestDow = -1;
+  let weakestRate = 101;
+  let maxMissesOnWeakest = -1;
+
+  for (let dow = 0; dow < 7; dow++) {
+    if (dayDue[dow] < minDueThreshold) continue;
+    const rate = Math.round((dayHits[dow] / dayDue[dow]) * 100);
+    const misses = dayDue[dow] - dayHits[dow];
+    if (rate < weakestRate || (rate === weakestRate && misses > maxMissesOnWeakest)) {
+      weakestRate = rate;
+      weakestDow = dow;
+      maxMissesOnWeakest = misses;
+    }
+  }
+
+  if (weakestDow === -1) {
+    weakestDow = 1;
+    weakestRate = 100;
+  }
+
+  const overallRate = Math.round((totalHits / Math.max(1, totalDue)) * 100);
+  const dayName = de ? WEEKDAY_NAMES_DE[weakestDow] : WEEKDAY_NAMES_EN[weakestDow];
+
+  // Find the habit that stumbled most often on that weakest weekday
+  const dowMissEntries = Object.entries(habitMissesByDow[weakestDow]).sort((a, b) => b[1] - a[1]);
+  let targetHabit = dowMissEntries.length > 0 ? s.habits.find((h) => h.id === dowMissEntries[0][0]) || null : null;
+  const missesCount = dowMissEntries.length > 0 ? dowMissEntries[0][1] : 0;
+
+  if (!targetHabit) {
+    targetHabit =
+      [...s.habits].sort((a, b) => (a.priority === 'A' ? -1 : b.priority === 'A' ? 1 : 0))[0] || null;
+  }
+
+  if (weakestRate >= 85) {
+    return {
+      hasData: true,
+      weakestDayIndex: weakestDow,
+      weakestDayName: dayName,
+      weakestDayRate: weakestRate,
+      overallRate,
+      targetHabitTitle: targetHabit?.title || null,
+      targetHabitSlot: targetHabit?.timeOfDay || null,
+      headline: de
+        ? `Starke Konstanz · ${overallRate}% über 4 Wochen`
+        : `Rock-solid consistency · ${overallRate}% over 4 weeks`,
+      analysis: de
+        ? `Selbst dein schwächster Wochentag (${dayName}) hält starke ${weakestRate}% Erfolgsquote.`
+        : `Even your toughest weekday (${dayName}) holds a strong ${weakestRate}% completion rate.`,
+      actionTip: de
+        ? targetHabit
+          ? `Perfekter Zeitpunkt, um „${targetHabit.title}“ am ${dayName} mit einem kurzen Fokus-Dungeon zu verknüpfen.`
+          : `Halte diesen Rhythmus bei — deine Serie ist auf bestem Weg!`
+        : targetHabit
+          ? `Great moment to pair "${targetHabit.title}" on ${dayName} with a short Focus Dungeon run.`
+          : `Keep this rhythm rolling — your streak defense is rock solid!`,
+    };
+  }
+
+  let actionTip: string;
+  if (targetHabit) {
+    const slot = targetHabit.timeOfDay || 'any';
+    if (targetHabit.kind === 'bad') {
+      actionTip = de
+        ? `Tipp: Lege am ${dayName} schon vorab eine leichte Ersatz-Gewohnheit fest, bevor der Trigger für „${targetHabit.title}“ zuschlägt.`
+        : `Tip: On ${dayName}, prepare a quick replacement routine before "${targetHabit.title}" triggers.`;
+    } else if (slot === 'evening' || slot === 'any') {
+      actionTip = de
+        ? `Tipp: Schieb „${targetHabit.title}“ am ${dayName} auf den Morgen oder starte dafür direkt einen 15m-Fokus-Run.`
+        : `Tip: Shift "${targetHabit.title}" to the morning on ${dayName} or clear it in a quick 15m Focus run.`;
+    } else {
+      actionTip = de
+        ? `Tipp: Pinned dir „${targetHabit.title}“ am ${dayName} auf das Tagesbrett und halbiere notfalls die Einstiegshürde.`
+        : `Tip: Pin "${targetHabit.title}" to your Daily Board on ${dayName} and shrink the starting step if needed.`;
+    }
+  } else {
+    actionTip = de
+      ? `Tipp: Schieb deine schwerste Gewohnheit am ${dayName} direkt in die ersten 30 Minuten nach dem Aufstehen.`
+      : `Tip: Move your hardest habit on ${dayName} into the first 30 minutes of your day.`;
+  }
+
+  return {
+    hasData: true,
+    weakestDayIndex: weakestDow,
+    weakestDayName: dayName,
+    weakestDayRate: weakestRate,
+    overallRate,
+    targetHabitTitle: targetHabit?.title || null,
+    targetHabitSlot: targetHabit?.timeOfDay || null,
+    headline: de
+      ? `Schwachpunkt erkannt: ${dayName} (${weakestRate}%)`
+      : `Weakest weekday spotted: ${dayName} (${weakestRate}%)`,
+    analysis: de
+      ? targetHabit && missesCount > 0
+        ? `Am ${dayName} bricht deine Serie am häufigsten ein — „${targetHabit.title}“ wurde dort in den letzten 4 Wochen ${missesCount}× verpasst.`
+        : `Am ${dayName} sinkt deine Erfolgsquote in den letzten 4 Wochen auf ${weakestRate}% (Durchschnitt: ${overallRate}%).`
+      : targetHabit && missesCount > 0
+        ? `${dayName} is where your streak slips most often — "${targetHabit.title}" was missed ${missesCount}× there over the past 4 weeks.`
+        : `${dayName} dips to ${weakestRate}% consistency over the past 4 weeks (vs ${overallRate}% overall).`,
+    actionTip,
+  };
+}
+
+export function dismissMerlinWeeklyTip(s: HeroSave): void {
+  s.merlinWeeklyTipDismissedWeek = getIsoWeekKey();
 }
 
 export function submitWeeklyReview(s: HeroSave, goals: string[]): { ok: boolean; xp: number; gold: number; leveledUp: boolean } {
@@ -3217,6 +3592,7 @@ export function useClassSkill(s: HeroSave, index: number): { ok: boolean; msg: s
   s.mp -= skill[1];
   const cls = s.className;
   const st = calcStats(s);
+  const specB = getClassSpecBonuses(s);
   let skillDmg = 0;
   if (cls === 'Knight') {
     if (index === 0) s.protection += 8;
@@ -3235,7 +3611,8 @@ export function useClassSkill(s: HeroSave, index: number): { ok: boolean; msg: s
     if (index === 1) earnRewards(s, 2, 0);
   }
   if (skillDmg > 0) {
-    s.damageQueued += applyBossMechanicMultiplier(s, skillDmg, { source: 'skill' }).dmg;
+    const boosted = Math.round(skillDmg * specB.skillDmgMult);
+    s.damageQueued += applyBossMechanicMultiplier(s, boosted, { source: 'skill' }).dmg;
   }
   addLog(s, `${skill[0]} activated`);
   return { ok: true, msg: `${skill[0]} cast!` };
@@ -3290,6 +3667,7 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
   const skillB = getSkillTreeBonuses(s);
   const homeB = getHomeBonuses(s);
   const rankB = getRankBonuses(s);
+  const specB = getClassSpecBonuses(s);
   let totalDealt = 0;
   let totalTaken = 0;
   let totalHealed = 0;
@@ -3335,7 +3713,8 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
     totalDoubleMissedCount += dayDoubleMissed;
 
     const petPerk = getPetPerkEffects(getActivePet(s));
-    const totalProtection = s.protection + petPerk.rolloverBlock + skillB.rolloverBlock + rankB.rolloverBlock;
+    const totalProtection =
+      s.protection + petPerk.rolloverBlock + skillB.rolloverBlock + rankB.rolloverBlock + specB.rolloverBlock;
     // Never Miss Twice: 1st miss = 0 HP / 0 boss punish; 2nd+ consecutive miss = exact slipPenalty (5 HP or 3 HP) + +18 boss heal/fortify + Rank XP pullback
     const defend =
       dayDoubleMissed > 0
@@ -3367,8 +3746,10 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
       addChallengeProgress(s, 'clean');
     }
 
-    // Home Herb Garden, Alchemist Cellar, Skill Tree Mindfulness, Rank Perks & active pet passive regen on clean days
-    const totalCleanHeal = homeB.cleanHealHp + skillB.cleanHealHp + petPerk.cleanHealHp + rankB.cleanHealHp;
+    // Home Herb Garden, Alchemist Cellar, Skill Tree Mindfulness, Rank Perks, Class Spec & active pet passive regen on clean days
+    const totalCleanHeal =
+      homeB.cleanHealHp + skillB.cleanHealHp + petPerk.cleanHealHp + rankB.cleanHealHp + specB.cleanHealHp;
+    const totalCleanMpHeal = homeB.cleanHealMp + specB.cleanHealMp;
     if (missed.length === 0) {
       ensureDailyRecord(s, day).cleanDay = true;
       if (totalCleanHeal > 0) {
@@ -3376,8 +3757,8 @@ export function resolveDays(s: HeroSave, targetDay = today(), forceSingleDay = f
         s.hp = Math.min(maxHp(s.level), s.hp + totalCleanHeal);
         totalHealed += s.hp - beforeHp;
       }
-      if (homeB.cleanHealMp > 0) {
-        s.mp = Math.min(maxMp(s.level), s.mp + homeB.cleanHealMp);
+      if (totalCleanMpHeal > 0) {
+        s.mp = Math.min(maxMp(s.level), s.mp + totalCleanMpHeal);
       }
     }
 

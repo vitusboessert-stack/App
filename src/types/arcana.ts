@@ -434,6 +434,7 @@ export interface ActiveFocusSession {
   questRefId: string;
   questTitle: string;
   domain: LifeDomain;
+  pomodoroMode?: boolean;
 }
 
 export interface FocusHistoryEntry {
@@ -554,6 +555,8 @@ export interface HeroSave {
   ambientVolume?: number;
   ambientAutoWeather?: boolean;
   atmosphereMode?: AtmosphereOverride;
+  classSpecs?: Partial<Record<ClassName, ClassSpecId>>;
+  merlinWeeklyTipDismissedWeek?: string;
 }
 
 export type BossArtKind =
@@ -759,6 +762,195 @@ export const CLASS_BONUS: Record<ClassName, StatBlock> = {
   Healer: { str: 0, def: 2, int: 4, agi: 0 },
   Rogue: { str: 1, def: 0, int: 0, agi: 5 },
   Bowman: { str: 3, def: 0, int: 0, agi: 3 },
+};
+
+export type ClassSpecId =
+  | 'knight-vanguard'
+  | 'knight-berserker'
+  | 'mage-chronomancer'
+  | 'mage-pyromancer'
+  | 'healer-oracle'
+  | 'healer-warden'
+  | 'rogue-assassin'
+  | 'rogue-treasure'
+  | 'bowman-sniper'
+  | 'bowman-ranger';
+
+export interface ClassSpecializationDef {
+  id: ClassSpecId;
+  className: ClassName;
+  nameEn: string;
+  nameDe: string;
+  taglineEn: string;
+  taglineDe: string;
+  perkSummaryEn: string;
+  perkSummaryDe: string;
+  accent: string;
+  stats: Partial<StatBlock>;
+  questXpMult?: number;
+  focusXpMult?: number;
+  focusGoldMult?: number;
+  focusDmgMult?: number;
+  bossDmgMult?: number;
+  skillDmgMult?: number;
+  bonusGoldPerQuest?: number;
+  rolloverBlock?: number;
+  cleanHealHp?: number;
+  cleanHealMp?: number;
+}
+
+export const CLASS_SPECIALIZATIONS: Record<ClassName, [ClassSpecializationDef, ClassSpecializationDef]> = {
+  Knight: [
+    {
+      id: 'knight-vanguard',
+      className: 'Knight',
+      nameEn: 'Aegis Vanguard',
+      nameDe: 'Ägis-Wächter',
+      taglineEn: 'Unbreakable shield & streak protection',
+      taglineDe: 'Unerschütterlicher Schild & Serienschutz',
+      perkSummaryEn: '+2 DEF · +1 STR · +2 Rollover Block · +2 Clean Day HP',
+      perkSummaryDe: '+2 DEF · +1 STR · +2 Tageswechsel-Block · +2 HP Heilung',
+      accent: '#60a5fa',
+      stats: { def: 2, str: 1 },
+      rolloverBlock: 2,
+      cleanHealHp: 2,
+    },
+    {
+      id: 'knight-berserker',
+      className: 'Knight',
+      nameEn: 'Crimson Berserker',
+      nameDe: 'Blutklingen-Berserker',
+      taglineEn: 'Relentless boss assault & heavy strikes',
+      taglineDe: 'Gnadenlose Boss-Angriffe & Wuchthiebe',
+      perkSummaryEn: '+3 STR · +15% Boss DMG · +25% Skill DMG',
+      perkSummaryDe: '+3 STR · +15 % Boss-Schaden · +25 % Skill-Schaden',
+      accent: '#f87171',
+      stats: { str: 3 },
+      bossDmgMult: 1.15,
+      skillDmgMult: 1.25,
+    },
+  ],
+  Mage: [
+    {
+      id: 'mage-chronomancer',
+      className: 'Mage',
+      nameEn: 'Chronomancer',
+      nameDe: 'Chronomant',
+      taglineEn: 'Master of deep focus & temporal XP',
+      taglineDe: 'Meister tiefer Fokus-Sessions & Zeitmagie',
+      perkSummaryEn: '+2 INT · +1 AGI · +20% Focus XP · +15% Quest XP',
+      perkSummaryDe: '+2 INT · +1 AGI · +20 % Fokus-XP · +15 % Quest-XP',
+      accent: '#a78bfa',
+      stats: { int: 2, agi: 1 },
+      focusXpMult: 1.2,
+      questXpMult: 1.15,
+    },
+    {
+      id: 'mage-pyromancer',
+      className: 'Mage',
+      nameEn: 'Pyromancer',
+      nameDe: 'Pyromant',
+      taglineEn: 'Explosive starfire & lethal boss spells',
+      taglineDe: 'Explosives Sternenfeuer & Boss-Zerstörung',
+      perkSummaryEn: '+3 INT · +18% Boss DMG · +30% Skill DMG',
+      perkSummaryDe: '+3 INT · +18 % Boss-Schaden · +30 % Skill-Schaden',
+      accent: '#fb923c',
+      stats: { int: 3 },
+      bossDmgMult: 1.18,
+      skillDmgMult: 1.3,
+    },
+  ],
+  Healer: [
+    {
+      id: 'healer-oracle',
+      className: 'Healer',
+      nameEn: 'Dawn Oracle',
+      nameDe: 'Morgenlicht-Orakel',
+      taglineEn: 'Radiant HP & MP renewal every clean day',
+      taglineDe: 'Strahlende HP- & MP-Erneuerung an sauberen Tagen',
+      perkSummaryEn: '+2 INT · +1 DEF · +3 Clean Day HP · +2 Clean Day MP',
+      perkSummaryDe: '+2 INT · +1 DEF · +3 HP & +2 MP an sauberen Tagen',
+      accent: '#5ce09e',
+      stats: { int: 2, def: 1 },
+      cleanHealHp: 3,
+      cleanHealMp: 2,
+    },
+    {
+      id: 'healer-warden',
+      className: 'Healer',
+      nameEn: 'Sanctuary Warden',
+      nameDe: 'Sanktuariums-Hüter',
+      taglineEn: 'Ward missed-day damage & empower focus',
+      taglineDe: 'Wehrt Patzer-Schaden ab & stärkt Fokus-Runs',
+      perkSummaryEn: '+2 DEF · +1 INT · +3 Rollover Block · +15% Focus XP',
+      perkSummaryDe: '+2 DEF · +1 INT · +3 Block · +15 % Fokus-XP',
+      accent: '#38bdf8',
+      stats: { def: 2, int: 1 },
+      rolloverBlock: 3,
+      focusXpMult: 1.15,
+    },
+  ],
+  Rogue: [
+    {
+      id: 'rogue-assassin',
+      className: 'Rogue',
+      nameEn: 'Nightblade',
+      nameDe: 'Schattenklinge',
+      taglineEn: 'Surgical critical strikes on raid bosses',
+      taglineDe: 'Präzise Todesschläge gegen Raid-Bosse',
+      perkSummaryEn: '+2 AGI · +1 STR · +18% Boss DMG · +25% Skill DMG',
+      perkSummaryDe: '+2 AGI · +1 STR · +18 % Boss-Schaden · +25 % Skill-Schaden',
+      accent: '#f43f5e',
+      stats: { agi: 2, str: 1 },
+      bossDmgMult: 1.18,
+      skillDmgMult: 1.25,
+    },
+    {
+      id: 'rogue-treasure',
+      className: 'Rogue',
+      nameEn: 'Treasure Hunter',
+      nameDe: 'Schatzjäger',
+      taglineEn: 'Extra coinage from every quest & chest',
+      taglineDe: 'Mehr Goldmünzen aus Quests & Dungeon-Truhen',
+      perkSummaryEn: '+2 AGI · +1 INT · +3 Gold/Quest · +20% Focus Gold',
+      perkSummaryDe: '+2 AGI · +1 INT · +3 Gold/Quest · +20 % Fokus-Gold',
+      accent: '#eab949',
+      stats: { agi: 2, int: 1 },
+      bonusGoldPerQuest: 3,
+      focusGoldMult: 1.2,
+    },
+  ],
+  Bowman: [
+    {
+      id: 'bowman-sniper',
+      className: 'Bowman',
+      nameEn: 'Deadeye Marksman',
+      nameDe: 'Scharfschütze',
+      taglineEn: 'Lethal precision in dungeons & boss fights',
+      taglineDe: 'Tödliche Präzision in Dungeons & Bosskämpfen',
+      perkSummaryEn: '+2 AGI · +1 STR · +18% Boss DMG · +20% Focus DMG',
+      perkSummaryDe: '+2 AGI · +1 STR · +18 % Boss-DMG · +20 % Fokus-DMG',
+      accent: '#facc15',
+      stats: { agi: 2, str: 1 },
+      bossDmgMult: 1.18,
+      focusDmgMult: 1.2,
+    },
+    {
+      id: 'bowman-ranger',
+      className: 'Bowman',
+      nameEn: 'Wildwood Ranger',
+      nameDe: 'Waldläufer',
+      taglineEn: 'Balanced foraging, XP mastery & recovery',
+      taglineDe: 'Ausgewogene XP-Meisterschaft, Gold & Heilung',
+      perkSummaryEn: '+2 STR · +1 AGI · +15% Quest XP · +2 Gold · +1 Clean HP',
+      perkSummaryDe: '+2 STR · +1 AGI · +15 % Quest-XP · +2 Gold · +1 HP',
+      accent: '#84cc16',
+      stats: { str: 2, agi: 1 },
+      questXpMult: 1.15,
+      bonusGoldPerQuest: 2,
+      cleanHealHp: 1,
+    },
+  ],
 };
 
 export const BG_NAMES = [

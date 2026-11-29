@@ -32,7 +32,6 @@ import {
 } from '../types/arcana';
 import {
   ATMOSPHERE_PRESETS,
-  getAtmosphereLabel,
   useAtmosphere,
 } from '../engine/atmosphere';
 import {
@@ -573,6 +572,7 @@ function PixelBannerMarker({
   isCurrent,
   hasChest,
   biome,
+  isStoryBoss = false,
 }: {
   x: number;
   y: number;
@@ -582,94 +582,185 @@ function PixelBannerMarker({
   isCurrent: boolean;
   hasChest: boolean;
   biome: string;
+  isStoryBoss?: boolean;
 }) {
-  const cloth = unlocked ? color : '#5c5f6e';
-  const clothShade = unlocked ? '#1b1724' : '#353742';
+  const cloth = isStoryBoss
+    ? unlocked
+      ? '#b91c1c'
+      : '#6b252c'
+    : unlocked
+      ? color
+      : '#585c6b';
+  const clothEdge = isStoryBoss ? '#ef4444' : unlocked ? '#ffffff' : '#9ca3af';
 
   return (
     <g>
+      {/* Prominent ground beacon ring for Hero's Current Camp */}
+      {isCurrent && (
+        <g>
+          <ellipse
+            cx={x}
+            cy={y + 1}
+            rx={15}
+            ry={6}
+            fill="rgba(253, 224, 71, 0.16)"
+            stroke="#fde047"
+            strokeWidth="1.5"
+          />
+          <ellipse cx={x} cy={y + 1} rx={9} ry={3.2} fill="none" stroke="#ffffff" strokeWidth="1" />
+        </g>
+      )}
+
       {/* Selected reticle */}
       {selected && (
         <g>
-          <rect x={x - 12} y={y - 24} width={24} height={26} fill="none" stroke="#ffe588" strokeWidth="1.5" strokeDasharray="3 2" />
+          <rect
+            x={x - 14}
+            y={y - 27}
+            width={28}
+            height={30}
+            fill="none"
+            stroke="#ffe588"
+            strokeWidth="1.6"
+            strokeDasharray="3 2"
+          />
         </g>
       )}
 
       {/* Ground shadow */}
-      <rect x={x - 5} y={y - 1} width={10} height={3} fill="#0e0d14" opacity="0.55" />
+      <rect x={x - 6} y={y - 1} width={12} height={3} fill="#0b0912" opacity="0.65" />
 
-      {/* Minecraft Banner Outline & Pole */}
-      <rect x={x - 1} y={y - 20} width={3} height={20} fill="#121017" />
-      <rect x={x} y={y - 19} width={1} height={18} fill="#8a6542" />
+      {/* Banner Pole & Crossbar */}
+      <rect x={x - 1.5} y={y - 23} width={3} height={23} fill="#0b0912" />
+      <rect x={x - 0.5} y={y - 22} width={1.5} height={21} fill={isStoryBoss ? '#eab308' : '#a1774b'} />
 
-      {/* Banner Crossbar */}
-      <rect x={x - 7} y={y - 21} width={14} height={3} fill="#121017" />
-      <rect x={x - 6} y={y - 20} width={12} height={1} fill="#b88b58" />
+      {/* Ornate Finial */}
+      {isStoryBoss ? (
+        <g>
+          {/* Golden Boss Crown Horns on Top of Crossbar */}
+          <rect x={x - 9} y={y - 24} width={18} height={3.5} fill="#0b0912" />
+          <rect x={x - 8} y={y - 23} width={16} height={1.5} fill="#facc15" />
+          <rect x={x - 9} y={y - 27} width={2.5} height={3} fill="#fde047" />
+          <rect x={x + 6.5} y={y - 27} width={2.5} height={3} fill="#fde047" />
+          <rect x={x - 2} y={y - 26} width={4} height={2} fill="#ef4444" />
+        </g>
+      ) : (
+        <g>
+          <rect x={x - 8} y={y - 23} width={16} height={3} fill="#0b0912" />
+          <rect x={x - 7} y={y - 22} width={14} height={1.5} fill="#d4a36a" />
+          <rect x={x - 1.5} y={y - 25} width={3} height={2} fill="#fde047" />
+        </g>
+      )}
 
-      {/* Hanging Banner Cloth with crisp 1px dark pixel outline */}
-      <rect x={x - 6} y={y - 18} width={12} height={15} fill="#121017" />
-      <rect x={x - 5} y={y - 17} width={10} height={13} fill={cloth} />
-      {/* Inner highlight & bottom trim */}
-      <rect x={x - 5} y={y - 17} width={2} height={13} fill="#ffffff" opacity="0.22" />
-      <rect x={x - 5} y={y - 6} width={10} height={2} fill={clothShade} opacity="0.35" />
+      {/* Larger, Sharper Banner Cloth Silhouette */}
+      <rect x={x - 7} y={y - 20} width={14} height={17} fill="#0b0912" />
+      <rect x={x - 6} y={y - 19} width={12} height={15} fill={cloth} />
+      {/* Swallowtail Notch Cutout at Bottom for Crisp Heraldic Shape */}
+      <rect x={x - 2} y={y - 5} width={4} height={2} fill="#0b0912" />
 
-      {/* Biome Banner Emblem */}
-      {biome === 'Forest' && (
-        <g fill="#162e18">
-          <rect x={x - 1} y={y - 15} width={2} height={2} />
-          <rect x={x - 3} y={y - 13} width={6} height={3} />
-          <rect x={x - 1} y={y - 10} width={2} height={3} />
-        </g>
+      {/* Distinct Border Trim */}
+      {isStoryBoss ? (
+        <>
+          <rect x={x - 6} y={y - 19} width={12} height={1.5} fill="#fde047" />
+          <rect x={x - 6} y={y - 19} width={1.5} height={14} fill="#ef4444" />
+          <rect x={x + 4.5} y={y - 19} width={1.5} height={14} fill="#7f1d1d" />
+          <rect x={x - 6} y={y - 7} width={4} height={2} fill="#facc15" />
+          <rect x={x + 2} y={y - 7} width={4} height={2} fill="#facc15" />
+        </>
+      ) : (
+        <>
+          <rect x={x - 6} y={y - 19} width={1.5} height={14} fill={clothEdge} opacity="0.32" />
+          <rect x={x + 4.5} y={y - 19} width={1.5} height={14} fill="#0b0912" opacity="0.28" />
+          <rect x={x - 6} y={y - 7} width={4} height={2} fill="#0b0912" opacity="0.24" />
+          <rect x={x + 2} y={y - 7} width={4} height={2} fill="#0b0912" opacity="0.24" />
+        </>
       )}
-      {biome === 'Village' && (
-        <g fill="#2b1b12">
-          <rect x={x - 3} y={y - 14} width={6} height={2} />
-          <rect x={x - 2} y={y - 12} width={4} height={4} />
-          <rect x={x - 1} y={y - 10} width={2} height={2} fill="#ffefb0" />
+
+      {/* Banner Heraldic Pattern: Story Boss Skull AS the Banner Emblem, OR Clearer Biome Emblem */}
+      {isStoryBoss ? (
+        <g>
+          {/* Crisp Pixel Boss Skull Woven Directly Onto the Banner */}
+          <rect x={x - 4} y={y - 17} width={8} height={6} fill="#180a0e" />
+          <rect x={x - 3} y={y - 16} width={6} height={5} fill="#fef2f2" />
+          <rect x={x - 2} y={y - 14} width={1.5} height={2} fill="#dc2626" />
+          <rect x={x + 0.5} y={y - 14} width={1.5} height={2} fill="#dc2626" />
+          <rect x={x - 2} y={y - 11} width={4} height={2} fill="#fca5a5" />
+          <rect x={x - 1} y={y - 10} width={1} height={1} fill="#180a0e" />
+          <rect x={x + 0.5} y={y - 10} width={1} height={1} fill="#180a0e" />
         </g>
-      )}
-      {biome === 'Dungeon' && (
-        <g fill="#1c1529">
-          <rect x={x - 3} y={y - 15} width={6} height={4} />
-          <rect x={x - 2} y={y - 13} width={1} height={1} fill="#f4f4f8" />
-          <rect x={x + 1} y={y - 13} width={1} height={1} fill="#f4f4f8" />
-          <rect x={x - 2} y={y - 11} width={4} height={2} />
-        </g>
-      )}
-      {biome === 'Castle' && (
-        <g fill="#182338">
-          <rect x={x - 3} y={y - 15} width={2} height={2} />
-          <rect x={x + 1} y={y - 15} width={2} height={2} />
-          <rect x={x - 3} y={y - 13} width={6} height={5} />
-        </g>
-      )}
-      {biome === 'Sanctuary' && (
-        <g fill="#f5fbff">
-          <rect x={x - 1} y={y - 15} width={2} height={6} />
-          <rect x={x - 3} y={y - 13} width={6} height={2} />
-        </g>
-      )}
-      {biome === 'Citadel' && (
-        <g fill="#1d1118">
-          <rect x={x - 2} y={y - 15} width={4} height={6} />
-          <rect x={x - 1} y={y - 13} width={2} height={3} fill="#fde047" />
-        </g>
+      ) : (
+        <>
+          {biome === 'Forest' && (
+            <g>
+              <rect x={x - 1} y={y - 17} width={2} height={2} fill="#ecfdf5" />
+              <rect x={x - 3} y={y - 15} width={6} height={3} fill="#d1fae5" />
+              <rect x={x - 4} y={y - 12} width={8} height={3} fill="#064e3b" />
+              <rect x={x - 1} y={y - 9} width={2} height={3} fill="#3f2a1d" />
+            </g>
+          )}
+          {biome === 'Village' && (
+            <g>
+              <rect x={x - 4} y={y - 15} width={8} height={2} fill="#451a03" />
+              <rect x={x - 3} y={y - 13} width={6} height={5} fill="#fef3c7" />
+              <rect x={x - 1} y={y - 11} width={2} height={3} fill="#f59e0b" />
+            </g>
+          )}
+          {biome === 'Dungeon' && (
+            <g>
+              <rect x={x - 4} y={y - 16} width={8} height={8} fill="#181029" />
+              <rect x={x - 2} y={y - 15} width={4} height={6} fill="#a855f7" />
+              <rect x={x - 1} y={y - 14} width={2} height={4} fill="#f3e8ff" />
+            </g>
+          )}
+          {biome === 'Castle' && (
+            <g>
+              <rect x={x - 4} y={y - 16} width={2} height={2} fill="#e2e8f0" />
+              <rect x={x - 1} y={y - 16} width={2} height={2} fill="#e2e8f0" />
+              <rect x={x + 2} y={y - 16} width={2} height={2} fill="#e2e8f0" />
+              <rect x={x - 4} y={y - 14} width={8} height={6} fill="#1e293b" />
+              <rect x={x - 1.5} y={y - 12} width={3} height={4} fill="#93c5fd" />
+            </g>
+          )}
+          {biome === 'Sanctuary' && (
+            <g>
+              <rect x={x - 1} y={y - 17} width={2} height={9} fill="#ffffff" />
+              <rect x={x - 4} y={y - 14} width={8} height={2.5} fill="#e0f2fe" />
+              <rect x={x - 1.5} y={y - 14} width={3} height={2.5} fill="#fde047" />
+            </g>
+          )}
+          {biome === 'Citadel' && (
+            <g>
+              <rect x={x - 3} y={y - 16} width={6} height={7} fill="#1e1121" />
+              <rect x={x - 1.5} y={y - 15} width={3} height={5} fill="#fde047" />
+              <rect x={x - 3} y={y - 11} width={6} height={1.5} fill="#f87171" />
+            </g>
+          )}
+        </>
       )}
 
       {/* Unclaimed Discovery Chest Pixel Icon */}
       {unlocked && hasChest && (
-        <g transform={`translate(${x + 7}, ${y - 15})`}>
-          <rect x={0} y={0} width={8} height={7} fill="#121017" />
+        <g transform={`translate(${x + 8}, ${y - 16})`}>
+          <rect x={0} y={0} width={8} height={7} fill="#0b0912" />
           <rect x={1} y={1} width={6} height={5} fill="#d98c2b" />
           <rect x={1} y={3} width={6} height={1} fill="#784414" />
           <rect x={3} y={2} width={2} height={2} fill="#ffe97d" />
         </g>
       )}
 
-      {/* Minecraft White Player Locator Pointer */}
+      {/* High-Visibility Player Locator Arrow Directly Above Current Camp Banner */}
       {isCurrent && (
-        <g transform={`translate(${x - 16}, ${y - 13})`}>
-          <polygon points="4,0 9,7 4,5 0,7" fill="#ffffff" stroke="#111015" strokeWidth="1.4" />
+        <g className="animate-map-beacon">
+          <g transform={`translate(${x - 6}, ${y - 38})`}>
+            <polygon
+              points="6,12 0,4 3.5,4 3.5,0 8.5,0 8.5,4 12,4"
+              fill="#ffffff"
+              stroke="#0b0912"
+              strokeWidth="1.8"
+              strokeLinejoin="miter"
+            />
+            <polygon points="6,10 2.5,5 4.8,5 4.8,1.5 7.2,1.5 7.2,5 9.5,5" fill="#fde047" />
+          </g>
         </g>
       )}
     </g>
@@ -821,17 +912,16 @@ export function WorldMapSection({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/[0.07] bg-[#18181b] px-4 py-3 text-xs">
-        <span className="text-[#8e8e93]">
+      <div className="rounded-2xl border border-white/[0.07] bg-[#18181b] px-4 py-3 text-xs">
+        <p className="text-[#8e8e93]">
           {t.currentCamp}:{' '}
           <strong className="text-[#f5f5f7]">
             {WORLD_REGIONS.find((r) => r.id === save.world.currentRegionId)?.name || 'Whispering Woods'}
           </strong>
-          <span className="text-[#636369]"> · {getAtmosphereLabel(atmos, lang)}</span>
-        </span>
-        <span className="font-mono-num font-semibold text-[#30d158]">
+        </p>
+        <p className="font-mono-num mt-0.5 font-semibold text-[#30d158]">
           {save.world.exploredRegions.length} / {WORLD_REGIONS.length} {t.regionsExplored}
-        </span>
+        </p>
       </div>
 
       {/* 3-World Map Realm Switcher */}
@@ -977,17 +1067,28 @@ export function WorldMapSection({
             const x2 = MAP_OFFSET_X + (next.mapX / 100) * 512;
             const y2 = MAP_OFFSET_Y + (next.mapY / 100) * 288;
             return (
-              <line
-                key={reg.id}
-                x1={x1}
-                y1={y1}
-                x2={x2}
-                y2={y2}
-                stroke={bothUnlocked ? activeMapDef.accent : '#2c2724'}
-                strokeWidth="2.5"
-                strokeDasharray="5 5"
-                opacity={bothUnlocked ? 0.85 : 0.6}
-              />
+              <g key={reg.id}>
+                <line
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  stroke="#0b0912"
+                  strokeWidth="4.4"
+                  strokeDasharray="5 5"
+                  opacity="0.72"
+                />
+                <line
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  stroke={bothUnlocked ? activeMapDef.accent : '#524c5c'}
+                  strokeWidth="2.4"
+                  strokeDasharray="5 5"
+                  opacity={bothUnlocked ? 0.96 : 0.72}
+                />
+              </g>
             );
           })}
 
@@ -1003,8 +1104,8 @@ export function WorldMapSection({
                 y={Math.max(16, by - 36)}
                 width={88}
                 height={72}
-                fill="#111018"
-                opacity="0.35"
+                fill="#0f0e17"
+                opacity="0.22"
               />
             );
           })}
@@ -1019,6 +1120,7 @@ export function WorldMapSection({
             const claimed = save.world.claimedChests.includes(reg.id);
             const levelMet = save.level >= reg.reqLevel;
             const regMastery = getRegionMastery(save, reg.id);
+            const isBossBanner = mapArcStage?.regionId === reg.id;
             const plateWidth = Math.max(82, reg.name.length * 5.6 + 16);
             const plateX = Math.max(20, Math.min(524 - plateWidth, bx - plateWidth / 2));
             const labelCenterX = plateX + plateWidth / 2;
@@ -1045,18 +1147,8 @@ export function WorldMapSection({
                   isCurrent={here}
                   hasChest={!claimed}
                   biome={reg.biome}
+                  isStoryBoss={isBossBanner}
                 />
-
-                {/* Active Story-Arc Raid Boss Target Marker */}
-                {mapArcStage?.regionId === reg.id && (
-                  <g transform={`translate(${bx - 5}, ${by - 31})`}>
-                    <rect x={1} y={0} width={8} height={2} fill="#ef4444" />
-                    <rect x={0} y={2} width={10} height={5} fill="#18121a" stroke="#ef4444" strokeWidth="1" />
-                    <rect x={2} y={3} width={2} height={2} fill="#fca5a5" />
-                    <rect x={6} y={3} width={2} height={2} fill="#fca5a5" />
-                    <rect x={3} y={6} width={4} height={2} fill="#ef4444" />
-                  </g>
-                )}
 
                 {/* Dark translucent banner nameplate with Required Level directly under the banner */}
                 <rect
@@ -1151,25 +1243,12 @@ export function WorldMapSection({
         </svg>
       </div>
 
-      {/* Quick Banner Legend */}
-      <div className="flex items-center justify-end px-1 text-[11px] text-[#e8b84b]">
-        <span>
-          {lang === 'de'
-            ? 'Weiß = Lager · Rot = Story-Boss · Truhe = Ungeöffnet'
-            : 'White = Camp · Red Skull = Story Boss · Chest = Unclaimed'}
-        </span>
-      </div>
-
       {/* Map Story-Arc Campaign Panel */}
       <div className="rounded-2xl border border-white/[0.08] bg-[#16161b] p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: activeMapDef.accent }}>
               {de ? `Story-Kampagne · Kapitel ${mapArcDef.chapterNumeral}` : `Story Campaign · Chapter ${mapArcDef.chapterNumeral}`}
-              {' · '}
-              <span className="font-mono-num">
-                {Math.min(mapArcStageIdx, mapArcDef.stages.length)}/{mapArcDef.stages.length}
-              </span>
               {mapArcIsCurrent ? (de ? ' · Aktiv' : ' · Active') : ''}
             </p>
             <h3 className="mt-0.5 text-base font-bold text-[#f5f5f7]">
@@ -3049,8 +3128,8 @@ export function HomeSection({
 
       {/* Sanctuary Architect & Decor Studio */}
       <div className="rounded-2xl border border-white/[0.07] bg-[#18181b] p-4 sm:p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-1.5 rounded-full bg-[#111114] p-1">
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="grid w-full grid-cols-2 gap-1.5 rounded-2xl border border-white/[0.06] bg-[#111114] p-1.5 sm:flex-1 sm:grid-cols-4">
             {[
               { id: 'rooms' as const, label: t.roomsExpansions, count: `${mwProg.roomsLevel}/${mwProg.roomsMax}` },
               { id: 'decor' as const, label: t.furnitureDecor, count: `${save.home.furniture.length}/${HOME_FURNITURE.length}` },
@@ -3071,16 +3150,17 @@ export function HomeSection({
                   key={tab.id}
                   type="button"
                   onClick={() => setStudioTab(tab.id)}
-                  className={`min-h-[36px] rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                  className={`flex min-h-[38px] items-center justify-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition sm:text-xs ${
                     active ? 'bg-[#f5f5f7] text-[#111114]' : 'text-[#8e8e93] hover:text-[#f5f5f7]'
                   }`}
                 >
-                  {tab.label} <span className="font-mono-num opacity-75">({tab.count})</span>
+                  <span className="truncate">{tab.label}</span>
+                  <span className="font-mono-num shrink-0 opacity-75">({tab.count})</span>
                 </button>
               );
             })}
           </div>
-          <span className="font-mono-num rounded-full bg-[#202024] px-3 py-1.5 text-xs font-semibold text-[#e8b84b]">
+          <span className="font-mono-num self-end rounded-xl border border-[#e8b84b]/20 bg-[#202024] px-3 py-2 text-xs font-semibold text-[#e8b84b] sm:self-auto">
             {save.gold} Gold
           </span>
         </div>

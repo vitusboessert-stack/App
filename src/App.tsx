@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  BookOpen,
+  Calendar,
   CalendarCheck2,
   Check,
   CheckCircle2,
@@ -59,6 +61,7 @@ import {
   completeHabit,
   completeTodo,
   defaultSave,
+  dismissMerlinWeeklyTip,
   ensureValidClassWeapon,
   equipGear,
   evaluateWeeklyBoss,
@@ -71,6 +74,7 @@ import {
   getCurrentBossMaxHp,
   getHabitRewardPreview,
   getIsoWeekKey,
+  getMerlinWeeklyInsight,
   getOnboardingTasks,
   getRankProgress,
   getTodoRewardPreview,
@@ -92,6 +96,7 @@ import {
   renameHome,
   renamePet,
   resolveDays,
+  selectClassSpecialization,
   selectStoryArc,
   setHabitPriority,
   setTodoPriority,
@@ -499,7 +504,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-dvh pb-[calc(env(safe-area-inset-bottom)+6.5rem)] lg:pb-14">
+    <div className="min-h-dvh w-full max-w-full overflow-x-clip pb-[calc(env(safe-area-inset-bottom)+6.5rem)] lg:pb-14">
       <OfflineIndicator lang={lang} />
 
       {/* Desktop Top Navigation — Apple Dark Glass */}
@@ -728,9 +733,6 @@ export default function App() {
                       </p>
                     </div>
                   </div>
-                  <span className="font-mono-num rounded-full border border-[#a47c38]/60 bg-[#2a2013] px-3 py-0.5 text-xs font-bold text-[#f3ca6b]">
-                    {boardDoneCount} / {Math.max(dailyBoard.quests.length, 3)} {t.dailyBoardSealed}
-                  </span>
                 </div>
 
                 {dailyBoard.quests.length > 0 ? (
@@ -863,8 +865,8 @@ export default function App() {
 
               {/* Time-of-Day Filter */}
               {dueHabits.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex flex-wrap gap-1 rounded-full border border-white/[0.07] bg-[#18181b] p-1">
+                <div className="w-full">
+                  <div className="grid w-full grid-cols-5 gap-1 rounded-2xl border border-white/[0.07] bg-[#18181b] p-1 sm:inline-flex sm:w-auto">
                     {(['all', 'morning', 'day', 'evening', 'any'] as const).map((slot) => {
                       const active = timeFilter === slot;
                       return (
@@ -872,7 +874,7 @@ export default function App() {
                           key={slot}
                           type="button"
                           onClick={() => setTimeFilter(slot)}
-                          className={`min-h-[28px] rounded-full px-3 py-0.5 text-[11px] font-semibold transition-colors ${
+                          className={`min-h-[34px] truncate rounded-xl px-1.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors sm:px-3 ${
                             active
                               ? 'bg-[#f5f5f7] text-[#111113]'
                               : 'text-[#8e8e93] hover:text-[#f5f5f7]'
@@ -886,36 +888,93 @@ export default function App() {
                 </div>
               )}
 
-              {/* Next Week Focus Goals Strip */}
+              {/* Weekly Focus Goals Card */}
               {save.weeklyReview?.nextWeekGoals?.length > 0 && (
-                <div className="rounded-2xl border border-white/[0.07] bg-[#18181b] px-4 py-3">
-                  <div className="mb-1.5 flex items-center justify-between">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8e8e93]">
+                <div className="rounded-2xl border border-white/[0.07] bg-[#18181b] p-4 sm:p-5">
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <h3 className="truncate text-[15px] font-semibold tracking-[-0.01em] text-[#f5f5f7] sm:text-base">
                       {t.weeklyFocusGoals}
-                    </span>
+                    </h3>
                     <button
                       type="button"
                       onClick={() => {
                         setTab('realm');
                         setRealmSection('Weekly Review');
                       }}
-                      className="text-[11px] font-semibold text-[#8e8e93] hover:text-[#f5f5f7]"
+                      className="min-h-[32px] shrink-0 rounded-full border border-white/[0.08] bg-[#202024] px-3.5 py-1 text-xs font-semibold text-[#f5f5f7] transition-colors hover:bg-[#2a2a30]"
                     >
                       {isSunday() ? (lang === 'de' ? 'Bearbeiten' : 'Edit') : t.view}
                     </button>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    {save.weeklyReview.nextWeekGoals.map((g, i) => (
-                      <span
-                        key={`${g}-${i}`}
-                        className="rounded-lg border border-white/[0.06] bg-[#202024] px-2.5 py-1 text-xs text-[#f5f5f7]"
-                      >
-                        {i + 1}. {g}
-                      </span>
-                    ))}
+
+                  <div className="space-y-2">
+                    {save.weeklyReview.nextWeekGoals.map((g, i) => {
+                      const GoalIcon =
+                        /kalender|calendar|termin|plan|woche|donnerstag|montag|freitag|schedule/i.test(g)
+                          ? Calendar
+                          : /lern|mathe|buch|lesen|study|read|learn|üben/i.test(g)
+                            ? BookOpen
+                            : /journal|schreib|tagebuch|write|notiz/i.test(g)
+                              ? Pencil
+                              : [Calendar, BookOpen, Pencil][i % 3];
+                      return (
+                        <div
+                          key={`${g}-${i}`}
+                          className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#111114] px-3.5 py-3"
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <span className="font-mono-num shrink-0 text-[11px] font-semibold text-[#8e8e93]">
+                              {i + 1}.
+                            </span>
+                            <p className="min-w-0 text-[13px] leading-snug font-medium text-[#f5f5f7]">
+                              {g}
+                            </p>
+                          </div>
+                          <GoalIcon className="h-4 w-4 shrink-0 text-[#8e8e93]" strokeWidth={1.75} />
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
+
+              {/* Monday Login Merlin Weekly Insight Card (once per week until dismissed) */}
+              {new Date().getDay() === 1 &&
+                save.merlinWeeklyTipDismissedWeek !== getIsoWeekKey() &&
+                save.habits.length > 0 &&
+                (() => {
+                  const insight = getMerlinWeeklyInsight(save, lang);
+                  return (
+                    <div className="flex items-start gap-3.5 rounded-2xl border border-[#9b7bf0]/35 bg-[#1a1822] p-4 shadow-lg">
+                      <div className="grid h-16 w-12 shrink-0 place-items-center rounded-xl border border-white/[0.08] bg-[#111114] p-1">
+                        <MerlinAvatar speaking includeBackground={false} classNameWrapper="h-14 w-10" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="text-xs font-bold tracking-wide text-[#c4b5fd]">
+                              {lang === 'de' ? 'Merlins Montags-Tipp' : "Merlin's Monday Insight"}
+                              {insight.hasData && insight.weakestDayName
+                                ? ` · ${insight.weakestDayName} (${insight.weakestDayRate}%)`
+                                : ''}
+                            </p>
+                            <p className="mt-1 text-sm font-semibold text-[#f5f5f7]">{insight.headline}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => mutate((d) => dismissMerlinWeeklyTip(d))}
+                            aria-label={lang === 'de' ? 'Tipp schließen' : 'Dismiss insight'}
+                            className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[#8e8e93] hover:bg-white/[0.08] hover:text-[#f5f5f7]"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        <p className="mt-1 text-xs leading-relaxed text-[#d4d4d8]">{insight.analysis}</p>
+                        <p className="mt-1.5 text-xs leading-relaxed text-[#eab949]">{insight.actionTip}</p>
+                      </div>
+                    </div>
+                  );
+                })()}
 
               {/* Merlin Accountability & Motivation Card */}
               {merlinSpeech && (
@@ -1213,7 +1272,7 @@ export default function App() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[11px] font-semibold text-[#8e8e93]">
                         {currentBoss.arcChapter
-                          ? `${lang === 'de' ? 'Kap.' : 'Ch.'} ${currentBoss.arcChapter} · ${(currentBoss.stageIndex ?? 0) + 1}/${currentBoss.totalStages ?? 3}`
+                          ? `${lang === 'de' ? 'Kap.' : 'Ch.'} ${currentBoss.arcChapter}`
                           : `${lang === 'de' ? 'Wochen-Boss' : 'Weekly Boss'} · ${bossDaysLeft}d`}
                         {' · '}
                         <span style={{ color: getBossMechanicInfo(currentBoss.mechanic, currentBoss.mechanicDomain, lang).accent }}>
@@ -1292,7 +1351,7 @@ export default function App() {
                       : 'To-Dos reset automatically after each day:'}
                   </span>
                 </div>
-                <div className="flex flex-wrap gap-1 rounded-full border border-white/[0.07] bg-[#111114] p-0.5">
+                <div className="grid w-full grid-cols-3 gap-1 rounded-2xl border border-white/[0.07] bg-[#111114] p-1 sm:inline-grid sm:w-auto">
                   {(
                     [
                       ['clear-done', lang === 'de' ? 'Erledigte entfernen' : 'Clear Done'],
@@ -1309,7 +1368,7 @@ export default function App() {
                           mutate((d) => setTodoResetMode(d, mode));
                           notify(label);
                         }}
-                        className={`min-h-[30px] rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                        className={`min-h-[34px] truncate rounded-xl px-2 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors sm:px-3 ${
                           active ? 'bg-[#f5f5f7] text-[#111113]' : 'text-[#8e8e93] hover:text-[#f5f5f7]'
                         }`}
                       >
@@ -1533,16 +1592,24 @@ export default function App() {
               save={save}
               nowMs={focusNowMs}
               lastResult={lastFocusResult}
-              onStartFocus={(durationMin, questRefType, questRefId, questTitle, domain) => {
+              onStartFocus={(durationMin, questRefType, questRefId, questTitle, domain, pomodoroMode) => {
                 mutate((d) =>
-                  startFocusSession(d, durationMin, questRefType, questRefId, questTitle, domain)
+                  startFocusSession(
+                    d,
+                    durationMin,
+                    questRefType,
+                    questRefId,
+                    questTitle,
+                    domain,
+                    Boolean(pomodoroMode)
+                  )
                 );
                 setFocusNowMs(Date.now());
                 playSfx('equip', save.soundEnabled);
                 notify(
                   lang === 'de'
-                    ? `Dungeon-Run gestartet (${durationMin} Min)`
-                    : `Entered Dungeon (${durationMin} min)`
+                    ? `${pomodoroMode ? 'Pomodoro-' : ''}Dungeon-Run gestartet (${durationMin} Min)`
+                    : `Entered ${pomodoroMode ? 'Pomodoro ' : ''}Dungeon (${durationMin} min)`
                 );
               }}
               onCompleteFocus={() => {
@@ -1558,6 +1625,10 @@ export default function App() {
                     bonusTreats: res.bonusTreats,
                     questCompleted: res.questCompleted,
                     leveledUp: res.leveledUp,
+                    petBonusGold: res.petBonusGold,
+                    petBonusDmg: res.petBonusDmg,
+                    petHealHp: res.petHealHp,
+                    petName: res.petName,
                   });
                   notify(
                     lang === 'de'
@@ -1571,6 +1642,32 @@ export default function App() {
                 notify(lang === 'de' ? 'Dungeon-Run abgebrochen' : 'Dungeon run abandoned');
               }}
               onDismissResult={() => setLastFocusResult(null)}
+              ambientEnabled={Boolean(save.ambientEnabled)}
+              ambientTrackId={
+                save.ambientAutoWeather
+                  ? atmos.recommendedTrack
+                  : save.ambientTrack || 'guild-hall'
+              }
+              onToggleAmbient={(enabled) => {
+                const track = save.ambientAutoWeather
+                  ? atmos.recommendedTrack
+                  : save.ambientTrack || 'guild-hall';
+                const vol = typeof save.ambientVolume === 'number' ? save.ambientVolume : 0.45;
+                syncAmbientAudio(enabled, track, vol);
+                mutate((d) => {
+                  d.ambientEnabled = enabled;
+                  if (d.ambientAutoWeather) d.ambientTrack = track;
+                });
+              }}
+              onSelectAmbientTrack={(trackId) => {
+                const vol = typeof save.ambientVolume === 'number' ? save.ambientVolume : 0.45;
+                syncAmbientAudio(true, trackId, vol);
+                mutate((d) => {
+                  d.ambientTrack = trackId;
+                  d.ambientEnabled = true;
+                  d.ambientAutoWeather = false;
+                });
+              }}
             />
           )}
 
@@ -1582,6 +1679,13 @@ export default function App() {
               onOpenSection={(sec) => setRealmSection(sec)}
               onOpenAvatarEdit={() => setModal({ type: 'avatar-edit' })}
               onOpenClassSwitch={() => setModal({ type: 'class-switch' })}
+              onSelectClassSpec={(specId) => {
+                const res = mutate((d) => selectClassSpecialization(d, specId));
+                if (res?.ok) {
+                  playSfx('level', save.soundEnabled);
+                }
+                if (res?.msg) notify(res.msg);
+              }}
               onCastSkill={(idx) => {
                 const res = mutate((d) => useClassSkill(d, idx));
                 if (res?.ok) {

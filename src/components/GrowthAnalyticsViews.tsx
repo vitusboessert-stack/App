@@ -32,11 +32,13 @@ import {
 import {
   computeAnalytics,
   DOMAIN_XP_PER_LEVEL,
+  getMerlinWeeklyInsight,
   getWeeklyReviewSummary,
   inferDomain,
   isSunday,
   today,
 } from '../engine/game';
+import { MerlinAvatar } from './PixelSprite';
 import { buildHeroSpriteLayers } from '../sprites/heroSprite';
 import { mixHex } from '../sprites/PixelGrid';
 
@@ -248,33 +250,6 @@ export function SkillTreeSection({
 
   return (
     <div className="space-y-4">
-      {/* Apple-Minimalist Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-[#18181b] px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2.5 text-xs text-[#8e8e93]">
-          <span className="inline-flex items-center gap-1.5 font-medium text-[#f5f5f7]">
-            <Target className="h-3.5 w-3.5 text-[#60a5fa]" />
-            Habits &amp; Quests
-          </span>
-          <span className="text-[#48484e]">→</span>
-          <span className="inline-flex items-center gap-1.5 font-medium text-[#f5f5f7]">
-            <Sparkles className="h-3.5 w-3.5 text-[#eab949]" />
-            +1 SP / {DOMAIN_XP_PER_LEVEL} XP
-          </span>
-          <span className="text-[#48484e]">→</span>
-          <span className="inline-flex items-center gap-1.5 font-medium text-[#f5f5f7]">
-            <Zap className="h-3.5 w-3.5 text-[#30d158]" />
-            Activate Talent
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1.5 rounded-full border border-white/[0.1] bg-[#222226] px-3.5 py-1.5">
-          <Sparkles className="h-3.5 w-3.5 text-[#e5e5ea]" />
-          <span className="font-mono-num text-xs font-bold text-[#f5f5f7]">
-            {save.skillTree.skillPoints} SP
-          </span>
-        </div>
-      </div>
-
       {/* Creative Constellation Skill Tree Canvas with Hero Avatar Core */}
       <div className="rounded-2xl border border-white/[0.07] bg-[#18181b] p-3">
         <svg
@@ -709,9 +684,26 @@ export function AnalyticsSection({ save }: { save: HeroSave }) {
       {/* KPI Strip */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-2xl border border-white/[0.07] bg-[#18181b] p-4">
-          <p className="text-xs text-[#8e8e93]">Success Rate</p>
-          <p className="font-mono-num mt-1 text-2xl font-bold text-[#30d158]">
+          <p className="text-xs text-[#8e8e93]">
+            {save.language === 'de' ? 'Erfolgsquote' : 'Success Rate'}
+          </p>
+          <p
+            className="font-mono-num mt-1 text-2xl font-bold"
+            style={{
+              color:
+                report.successRate >= 75
+                  ? '#30d158'
+                  : report.successRate >= 45
+                    ? '#eab949'
+                    : '#ff453a',
+            }}
+          >
             {report.successRate}%
+          </p>
+          <p className="font-mono-num mt-0.5 text-[10px] text-[#71717a]">
+            {save.language === 'de'
+              ? `${report.goodDone}/${report.goodDue} Gut · ${report.badSlips} Schlecht`
+              : `${report.goodDone}/${report.goodDue} Good · ${report.badSlips} Slips`}
           </p>
         </div>
         <div className="rounded-2xl border border-white/[0.07] bg-[#18181b] p-4">
@@ -745,7 +737,6 @@ export function AnalyticsSection({ save }: { save: HeroSave }) {
             const accent = isBad ? '#ff453a' : meta.color;
             const doneSet = new Set(habit.doneDates);
             const slipSet = new Set(habit.slips);
-            const doneToday = isBad ? !slipSet.has(todayStr) : doneSet.has(todayStr);
             const emptyTint = mixHex('#1e1e24', accent, 0.13);
             const cardBg = mixHex('#16161a', accent, 0.04);
 
@@ -755,37 +746,23 @@ export function AnalyticsSection({ save }: { save: HeroSave }) {
                 style={{ backgroundColor: cardBg }}
                 className="rounded-[24px] border border-white/[0.08] p-4 sm:p-5"
               >
-                {/* Card Header: Domain Icon + Habit Title + Status Check Box */}
-                <div className="mb-3.5 flex items-center justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div
-                      className="grid h-9 w-9 shrink-0 place-items-center rounded-xl"
-                      style={{ backgroundColor: `${accent}20`, color: accent }}
-                    >
-                      <DomainIcon className="h-4.5 w-4.5" />
-                    </div>
-                    <div className="min-w-0">
-                      <h3 className="truncate text-[15px] font-semibold text-[#f5f5f7]">
-                        {habit.title}
-                      </h3>
-                      <p className="font-mono-num text-[11px] text-[#8e8e93]">
-                        {isBad
-                          ? `${habit.slips.length} slips · Avoid`
-                          : `Streak ${habit.streak}d · ${habit.doneDates.length} check-offs`}
-                      </p>
-                    </div>
-                  </div>
-
+                {/* Card Header: Domain Icon + Habit Title */}
+                <div className="mb-3.5 flex items-center gap-3">
                   <div
-                    aria-label={doneToday ? 'Completed today' : 'Pending today'}
-                    style={{
-                      borderColor: doneToday ? accent : `${accent}66`,
-                      backgroundColor: doneToday ? `${accent}2b` : 'rgba(17, 17, 20, 0.45)',
-                      color: doneToday ? accent : '#6e6e78',
-                    }}
-                    className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl border-2 transition-colors"
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-xl"
+                    style={{ backgroundColor: `${accent}20`, color: accent }}
                   >
-                    <Check className="h-5 w-5" strokeWidth={2.5} />
+                    <DomainIcon className="h-4.5 w-4.5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="truncate text-[15px] font-semibold text-[#f5f5f7]">
+                      {habit.title}
+                    </h3>
+                    <p className="font-mono-num text-[11px] text-[#8e8e93]">
+                      {isBad
+                        ? `${habit.slips.length} slips · Avoid`
+                        : `Streak ${habit.streak}d · ${habit.doneDates.length} check-offs`}
+                    </p>
                   </div>
                 </div>
 
@@ -949,6 +926,7 @@ export function WeeklyReviewSection({
 }) {
   const de = save.language === 'de';
   const summary = getWeeklyReviewSummary(save);
+  const merlinInsight = getMerlinWeeklyInsight(save, save.language || 'en');
   const sundayEditable = isSunday();
   const [g1, setG1] = useState(summary.currentGoals[0] || '');
   const [g2, setG2] = useState(summary.currentGoals[1] || '');
@@ -964,6 +942,29 @@ export function WeeklyReviewSection({
 
   return (
     <div className="space-y-4">
+      {/* Merlin's Data-Driven Weekly Insight */}
+      <div className="flex items-start gap-3.5 rounded-2xl border border-[#9b7bf0]/30 bg-[#1a1822] p-4 sm:p-5">
+        <div className="grid h-16 w-12 shrink-0 place-items-center rounded-xl border border-white/[0.08] bg-[#111114] p-1">
+          <MerlinAvatar speaking includeBackground={false} classNameWrapper="h-14 w-10" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="text-xs font-semibold text-[#c4b5fd]">
+              {de ? 'Merlins Wochen-Analyse' : "Merlin's Weekly Insight"}
+            </p>
+            {merlinInsight.hasData && merlinInsight.weakestDayName && (
+              <span className="font-mono-num text-[11px] font-semibold text-[#eab949]">
+                {merlinInsight.weakestDayName} · {merlinInsight.weakestDayRate}%
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-sm font-semibold text-[#f5f5f7]">{merlinInsight.headline}</p>
+          <p className="mt-1 text-xs leading-relaxed text-[#d4d4d8]">{merlinInsight.analysis}</p>
+          <p className="mt-2 border-t border-white/[0.07] pt-2 text-xs leading-relaxed text-[#a1a1aa]">
+            {merlinInsight.actionTip}
+          </p>
+        </div>
+      </div>
       <div className="rounded-2xl border border-white/[0.07] bg-[#18181b] p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -989,7 +990,24 @@ export function WeeklyReviewSection({
           </div>
           <div className="rounded-xl bg-[#202024] p-3">
             <p className="text-[11px] text-[#8e8e93]">{de ? 'Erfolgsquote' : 'Success Rate'}</p>
-            <p className="font-mono-num mt-1 text-xl font-bold text-[#30d158]">{summary.successRate}%</p>
+            <p
+              className="font-mono-num mt-1 text-xl font-bold"
+              style={{
+                color:
+                  summary.successRate >= 75
+                    ? '#30d158'
+                    : summary.successRate >= 45
+                      ? '#eab949'
+                      : '#ff453a',
+              }}
+            >
+              {summary.successRate}%
+            </p>
+            <p className="font-mono-num mt-0.5 text-[10px] text-[#71717a]">
+              {de
+                ? `${summary.goodDone}/${summary.goodDue} Gut · ${summary.badSlips} Schlecht`
+                : `${summary.goodDone}/${summary.goodDue} Good · ${summary.badSlips} Bad`}
+            </p>
           </div>
           <div className="rounded-xl bg-[#202024] p-3">
             <p className="text-[11px] text-[#8e8e93]">{de ? 'HP verloren' : 'HP Lost'}</p>
