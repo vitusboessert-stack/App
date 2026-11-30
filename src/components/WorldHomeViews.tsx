@@ -57,6 +57,12 @@ import { getT } from '../i18n/translations';
 import { buildHeroSpriteLayers } from '../sprites/heroSprite';
 import { buildPetSprite } from '../sprites/worldSprites';
 import { BossSprite, HomeFurnitureIcon, HomeRoomIcon } from './PixelSprite';
+import {
+  FormattedRewardText,
+  RewardList,
+  RewardValue,
+  type RewardChipItem,
+} from './RewardIcons';
 
 function hash2d(x: number, y: number): number {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
@@ -1364,8 +1370,14 @@ export function WorldMapSection({
                 <p className="truncate text-xs font-semibold text-[#e8b84b]">
                   {de ? (mapArcTrophy.nameDe || mapArcTrophy.name) : mapArcTrophy.name}
                 </p>
-                <p className="font-mono-num text-[11px] text-[#8e8e93]">
-                  +{mapArcDef.rewardXp} XP · +{mapArcDef.rewardGold} Gold
+                <p className="font-mono-num mt-0.5 text-[11px] text-[#8e8e93]">
+                  <RewardList
+                    items={[
+                      { kind: 'xp', value: `+${mapArcDef.rewardXp}` },
+                      { kind: 'gold', value: `+${mapArcDef.rewardGold}` },
+                    ]}
+                    iconClassName="h-3 w-3"
+                  />
                 </p>
               </div>
             </div>
@@ -1396,9 +1408,16 @@ export function WorldMapSection({
             <h2 className="mt-1 text-xl font-bold text-[#f5f5f7]">{selected.name}</h2>
           </div>
 
-          <span className="font-mono-num text-xs font-semibold text-[#eab949]">
-            Discovery: +{selected.rewardXp} XP · +{selected.rewardGold} Gold
-            {selected.rewardEgg ? ' · +1 Egg' : ''}
+          <span className="font-mono-num inline-flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#eab949]">
+            <span>{lang === 'de' ? 'Entdeckung:' : 'Discovery:'}</span>
+            <RewardList
+              items={[
+                { kind: 'xp', value: `+${selected.rewardXp}` },
+                { kind: 'gold', value: `+${selected.rewardGold}` },
+                ...(selected.rewardEgg ? [{ kind: 'egg' as const, value: '+1' }] : []),
+              ]}
+              iconClassName="h-3.5 w-3.5"
+            />
           </span>
         </div>
 
@@ -1572,7 +1591,7 @@ export function WorldMapSection({
                   encounter.kind === 'trial-loss' ? 'text-[#ff6961]' : 'text-[#30d158]'
                 }`}
               >
-                {encounter.rewardSummary}
+                <FormattedRewardText text={encounter.rewardSummary} iconClassName="h-3.5 w-3.5" />
               </p>
             </div>
           </div>
@@ -1727,6 +1746,91 @@ function PixelCottageIcon() {
   );
 }
 
+function HomeMasterworkIcon({ id, className = '' }: { id: string; className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={`pixel-svg ${className}`}
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+    >
+      {id === 'leyline-foundation' && (
+        <g>
+          <rect x="2" y="15" width="20" height="5" fill="#1e293b" />
+          <rect x="3" y="14" width="18" height="2" fill="#334155" />
+          <rect x="4" y="17" width="4" height="2" fill="#38bdf8" />
+          <rect x="10" y="17" width="4" height="2" fill="#38bdf8" />
+          <rect x="16" y="17" width="4" height="2" fill="#38bdf8" />
+          <rect x="7" y="5" width="10" height="9" fill="#0f172a" />
+          <rect x="8" y="4" width="8" height="9" fill="#1e3a5f" />
+          <rect x="11" y="5" width="2" height="7" fill="#38bdf8" />
+          <rect x="9" y="7" width="6" height="2" fill="#bae6fd" />
+          <rect x="5" y="9" width="1" height="2" fill="#7dd3fc" />
+          <rect x="18" y="9" width="1" height="2" fill="#7dd3fc" />
+        </g>
+      )}
+      {id === 'celestial-spire' && (
+        <g>
+          <rect x="5" y="19" width="14" height="3" fill="#3b2654" />
+          <rect x="7" y="12" width="10" height="7" fill="#4c1d95" />
+          <rect x="9" y="7" width="6" height="5" fill="#6d28d9" />
+          <rect x="11" y="3" width="2" height="4" fill="#c084fc" />
+          <rect x="10" y="1" width="4" height="2" fill="#e9d5ff" />
+          <rect x="10" y="13" width="4" height="4" fill="#38bdf8" />
+          <rect x="11" y="14" width="2" height="2" fill="#e0f2fe" />
+          <rect x="3" y="5" width="2" height="2" fill="#fde047" />
+          <rect x="18" y="6" width="2" height="2" fill="#fde047" />
+          <rect x="19" y="11" width="1" height="1" fill="#c4b5fd" />
+        </g>
+      )}
+      {id === 'phoenix-hearthstone' && (
+        <g>
+          <rect x="4" y="18" width="16" height="4" fill="#431407" />
+          <rect x="6" y="15" width="12" height="3" fill="#9a3412" />
+          <rect x="7" y="9" width="10" height="6" fill="#ea580c" />
+          <rect x="4" y="7" width="3" height="5" fill="#fb923c" />
+          <rect x="17" y="7" width="3" height="5" fill="#fb923c" />
+          <rect x="5" y="5" width="2" height="3" fill="#fde047" />
+          <rect x="17" y="5" width="2" height="3" fill="#fde047" />
+          <rect x="10" y="4" width="4" height="8" fill="#fbbf24" />
+          <rect x="11" y="6" width="2" height="6" fill="#fef08a" />
+          <rect x="11" y="11" width="2" height="3" fill="#ffffff" />
+        </g>
+      )}
+      {id === 'moonlight-greenhouse' && (
+        <g>
+          <rect x="3" y="18" width="18" height="3" fill="#3b2820" />
+          <rect x="4" y="8" width="16" height="10" fill="#064e3b" />
+          <rect x="5" y="7" width="14" height="1" fill="#5ce09e" />
+          <rect x="4" y="8" width="1" height="10" fill="#5ce09e" />
+          <rect x="19" y="8" width="1" height="10" fill="#5ce09e" />
+          <rect x="11" y="8" width="2" height="10" fill="#34d399" opacity="0.55" />
+          <rect x="7" y="13" width="3" height="5" fill="#22c55e" />
+          <rect x="6" y="11" width="4" height="3" fill="#c084fc" />
+          <rect x="14" y="12" width="3" height="6" fill="#10b981" />
+          <rect x="13" y="10" width="5" height="3" fill="#fde047" />
+          <rect x="8" y="3" width="2" height="2" fill="#fef08a" />
+          <rect x="16" y="4" width="2" height="2" fill="#a7f3d0" />
+        </g>
+      )}
+      {id === 'grand-vault' && (
+        <g>
+          <rect x="3" y="4" width="18" height="17" fill="#451a03" />
+          <rect x="4" y="5" width="16" height="15" fill="#92400e" />
+          <rect x="5" y="6" width="14" height="13" fill="#b45309" />
+          <rect x="7" y="8" width="10" height="9" fill="#d97706" />
+          <rect x="9" y="10" width="6" height="5" fill="#fde047" />
+          <rect x="11" y="11" width="2" height="3" fill="#fef9c3" />
+          <rect x="10" y="9" width="4" height="1" fill="#fbbf24" />
+          <rect x="6" y="17" width="3" height="2" fill="#38bdf8" />
+          <rect x="15" y="17" width="3" height="2" fill="#f43f5e" />
+          <rect x="10" y="17" width="4" height="2" fill="#fde047" />
+        </g>
+      )}
+    </svg>
+  );
+}
+
 export function HomeSection({
   save,
   onUpgradeRoom,
@@ -1753,6 +1857,7 @@ export function HomeSection({
   const [studioTab, setStudioTab] = useState<'rooms' | 'decor' | 'masterworks' | 'trophies'>('rooms');
   const [decorRoomFilter, setDecorRoomFilter] = useState<'all' | HomeRoomId>('all');
   const [previewFurnitureId, setPreviewFurnitureId] = useState<string | null>(null);
+  const [previewMasterworkId, setPreviewMasterworkId] = useState<string | null>(null);
   const [inspected, setInspected] = useState<{
     title: string;
     subtitle: string;
@@ -1762,6 +1867,7 @@ export function HomeSection({
   const homeB = getHomeBonuses(save);
   const mwProg = getHomeMasterworkProgress(save);
   const mwSet = new Set(save.home.masterworks || []);
+  const hasMw = (id: string) => mwSet.has(id) || previewMasterworkId === id;
   const furn = new Set(save.home.furniture);
   const hasFurn = (id: string) => furn.has(id) || previewFurnitureId === id;
   const rooms = save.home.rooms;
@@ -1823,6 +1929,9 @@ export function HomeSection({
   const previewItem = previewFurnitureId
     ? HOME_FURNITURE.find((f) => f.id === previewFurnitureId) || null
     : null;
+  const previewMwItem = previewMasterworkId
+    ? HOME_MASTERWORKS.find((m) => m.id === previewMasterworkId) || null
+    : null;
   const filteredFurniture =
     decorRoomFilter === 'all'
       ? HOME_FURNITURE
@@ -1874,8 +1983,9 @@ export function HomeSection({
               </button>
             )}
           </div>
-          <span className="font-mono-num text-xs font-bold text-[#e8b84b]">
-            Sanctuary Lv. {totalLevels} · {save.gold} Gold
+          <span className="font-mono-num inline-flex items-center gap-1.5 text-xs font-bold text-[#e8b84b]">
+            <span>Sanctuary Lv. {totalLevels} ·</span>
+            <RewardValue kind="gold" value={save.gold} iconClassName="h-3.5 w-3.5" />
           </span>
         </div>
 
@@ -2861,41 +2971,130 @@ export function HomeSection({
               </g>
             )}
 
-            {/* Grand Masterworks & Ascension Pixel Visuals */}
-            {mwSet.has('leyline-foundation') && (
-              <g>
-                <rect x="44" y="244" width="264" height="5" fill="#1e3a5f" />
+            {/* Grand Masterworks & Ascension Pixel Visuals (Owned or Live Preview) */}
+            {hasMw('leyline-foundation') && (
+              <g
+                opacity={!mwSet.has('leyline-foundation') ? 0.88 : 1}
+                className="cursor-pointer"
+                onClick={() => {
+                  const def = HOME_MASTERWORKS.find((m) => m.id === 'leyline-foundation');
+                  if (def) {
+                    setInspected({
+                      title: isDe ? def.nameDe : def.name,
+                      subtitle: `${isDe ? 'Meisterwerk' : 'Grand Estate'}${!mwSet.has('leyline-foundation') ? ' (Preview)' : ''}`,
+                      detail: isDe ? def.descDe : def.desc,
+                      color: def.color,
+                    });
+                  }
+                }}
+              >
+                <rect x="44" y="244" width="264" height="6" fill="#0f2942" />
+                <rect x="44" y="244" width="264" height="2" fill="#1d4ed8" />
                 {[56, 88, 120, 152, 184, 216, 248, 280].map((rx) => (
-                  <rect key={rx} x={rx} y="245" width="12" height="3" fill="#38bdf8" />
+                  <g key={rx}>
+                    <rect x={rx} y="245" width="12" height="3" fill="#38bdf8" />
+                    <rect x={rx + 3} y="246" width="6" height="1" fill="#e0f2fe" />
+                  </g>
                 ))}
               </g>
             )}
-            {mwSet.has('celestial-spire') && (
-              <g>
-                <rect x="171" y="2" width="10" height="14" fill="#6d28d9" />
-                <polygon points="169,6 176,0 183,6" fill="#c084fc" />
-                <rect x="174" y="5" width="4" height="6" fill="#e0f2fe" />
+            {hasMw('celestial-spire') && (
+              <g
+                opacity={!mwSet.has('celestial-spire') ? 0.88 : 1}
+                className="cursor-pointer"
+                onClick={() => {
+                  const def = HOME_MASTERWORKS.find((m) => m.id === 'celestial-spire');
+                  if (def) {
+                    setInspected({
+                      title: isDe ? def.nameDe : def.name,
+                      subtitle: `${isDe ? 'Meisterwerk' : 'Grand Estate'}${!mwSet.has('celestial-spire') ? ' (Preview)' : ''}`,
+                      detail: isDe ? def.descDe : def.desc,
+                      color: def.color,
+                    });
+                  }
+                }}
+              >
+                <rect x="169" y="5" width="14" height="13" fill="#4c1d95" />
+                <rect x="171" y="3" width="10" height="12" fill="#6d28d9" />
+                <polygon points="168,7 176,0 184,7" fill="#c084fc" />
+                <rect x="174" y="6" width="4" height="7" fill="#38bdf8" />
+                <rect x="175" y="7" width="2" height="5" fill="#e0f2fe" />
+                <rect x="164" y="3" width="2" height="2" fill="#fde047" />
+                <rect x="186" y="4" width="2" height="2" fill="#fde047" />
               </g>
             )}
-            {mwSet.has('phoenix-hearthstone') && (
-              <g>
-                <rect x="247" y="10" width="10" height="5" fill="#fb923c" />
-                <rect x="249" y="7" width="6" height="4" fill="#fde047" />
+            {hasMw('phoenix-hearthstone') && (
+              <g
+                opacity={!mwSet.has('phoenix-hearthstone') ? 0.88 : 1}
+                className="cursor-pointer"
+                onClick={() => {
+                  const def = HOME_MASTERWORKS.find((m) => m.id === 'phoenix-hearthstone');
+                  if (def) {
+                    setInspected({
+                      title: isDe ? def.nameDe : def.name,
+                      subtitle: `${isDe ? 'Meisterwerk' : 'Grand Estate'}${!mwSet.has('phoenix-hearthstone') ? ' (Preview)' : ''}`,
+                      detail: isDe ? def.descDe : def.desc,
+                      color: def.color,
+                    });
+                  }
+                }}
+              >
+                <rect x="245" y="9" width="14" height="6" fill="#ea580c" />
+                <rect x="243" y="7" width="3" height="5" fill="#fb923c" />
+                <rect x="258" y="7" width="3" height="5" fill="#fb923c" />
+                <rect x="248" y="5" width="8" height="7" fill="#fbbf24" />
+                <rect x="250" y="7" width="4" height="4" fill="#fef08a" />
               </g>
             )}
-            {mwSet.has('moonlight-greenhouse') && (
-              <g>
-                <rect x="310" y="136" width="88" height="2" fill="#5ce09e" />
+            {hasMw('moonlight-greenhouse') && (
+              <g
+                opacity={!mwSet.has('moonlight-greenhouse') ? 0.88 : 1}
+                className="cursor-pointer"
+                onClick={() => {
+                  const def = HOME_MASTERWORKS.find((m) => m.id === 'moonlight-greenhouse');
+                  if (def) {
+                    setInspected({
+                      title: isDe ? def.nameDe : def.name,
+                      subtitle: `${isDe ? 'Meisterwerk' : 'Grand Estate'}${!mwSet.has('moonlight-greenhouse') ? ' (Preview)' : ''}`,
+                      detail: isDe ? def.descDe : def.desc,
+                      color: def.color,
+                    });
+                  }
+                }}
+              >
+                <rect x="310" y="135" width="88" height="3" fill="#5ce09e" />
+                <rect x="316" y="132" width="76" height="3" fill="#34d399" />
                 <rect x="310" y="138" width="2" height="26" fill="#5ce09e" />
+                <rect x="353" y="138" width="2" height="26" fill="#34d399" opacity="0.65" />
                 <rect x="396" y="138" width="2" height="26" fill="#5ce09e" />
-                <rect x="312" y="138" width="84" height="26" fill="#5ce09e" opacity="0.1" />
+                <rect x="312" y="138" width="84" height="26" fill="#5ce09e" opacity="0.14" />
+                <rect x="328" y="142" width="2" height="2" fill="#fef08a" />
+                <rect x="368" y="141" width="2" height="2" fill="#a7f3d0" />
               </g>
             )}
-            {mwSet.has('grand-vault') && (
-              <g>
-                <rect x="280" y="226" width="18" height="14" fill="#b45309" />
-                <rect x="280" y="226" width="18" height="3" fill="#fbbf24" />
-                <rect x="287" y="230" width="4" height="4" fill="#fef08a" />
+            {hasMw('grand-vault') && (
+              <g
+                opacity={!mwSet.has('grand-vault') ? 0.88 : 1}
+                className="cursor-pointer"
+                onClick={() => {
+                  const def = HOME_MASTERWORKS.find((m) => m.id === 'grand-vault');
+                  if (def) {
+                    setInspected({
+                      title: isDe ? def.nameDe : def.name,
+                      subtitle: `${isDe ? 'Meisterwerk' : 'Grand Estate'}${!mwSet.has('grand-vault') ? ' (Preview)' : ''}`,
+                      detail: isDe ? def.descDe : def.desc,
+                      color: def.color,
+                    });
+                  }
+                }}
+              >
+                <rect x="278" y="223" width="22" height="17" fill="#78350f" />
+                <rect x="280" y="225" width="18" height="15" fill="#b45309" />
+                <rect x="280" y="225" width="18" height="3" fill="#fbbf24" />
+                <rect x="286" y="229" width="6" height="6" fill="#fde047" />
+                <rect x="288" y="231" width="2" height="2" fill="#fef9c3" />
+                <rect x="281" y="237" width="3" height="2" fill="#38bdf8" />
+                <rect x="294" y="237" width="3" height="2" fill="#f43f5e" />
               </g>
             )}
 
@@ -3051,32 +3250,46 @@ export function HomeSection({
               type="button"
               disabled={focusedRoomMaxed || save.gold < focusedRoomCost}
               onClick={() => onUpgradeRoom(focusedRoomDef.id)}
-              className="font-mono-num min-h-[38px] rounded-full bg-[#f5f5f7] px-4 py-1.5 text-xs font-semibold text-[#111114] transition hover:bg-white disabled:bg-[#27272c] disabled:text-[#636369]"
+              className="font-mono-num inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full bg-[#f5f5f7] px-4 py-1.5 text-xs font-semibold text-[#111114] transition hover:bg-white disabled:bg-[#27272c] disabled:text-[#636369]"
             >
-              {focusedRoomMaxed
-                ? 'Max Level'
-                : focusedRoomLvl === 0
-                  ? `Build · ${focusedRoomCost}G`
-                  : `Upgrade · ${focusedRoomCost}G`}
+              {focusedRoomMaxed ? (
+                'Max Level'
+              ) : (
+                <>
+                  <span>{focusedRoomLvl === 0 ? 'Build ·' : 'Upgrade ·'}</span>
+                  <RewardValue kind="gold" value={focusedRoomCost} iconClassName="h-3.5 w-3.5" />
+                </>
+              )}
             </button>
           </div>
         </div>
 
-        {/* Live Furniture Preview Indicator */}
-        {previewItem && (
+        {/* Live Furniture / Grand Estate Preview Indicator */}
+        {(previewItem || previewMwItem) && (
           <div className="mt-2.5 flex items-center justify-between gap-3 rounded-xl border border-[#eab949]/35 bg-[#eab949]/10 px-3.5 py-2 text-xs">
             <div className="flex min-w-0 items-center gap-2.5">
               <Eye className="h-4 w-4 shrink-0 text-[#eab949]" />
               <p className="truncate text-[#f5f5f7]">
-                Previewing <span className="font-semibold">{previewItem.name}</span> inside your sanctuary
+                {isDe ? 'Vorschau' : 'Previewing'}{' '}
+                <span className="font-semibold">
+                  {previewItem
+                    ? previewItem.name
+                    : isDe
+                      ? previewMwItem?.nameDe
+                      : previewMwItem?.name}
+                </span>{' '}
+                {isDe ? 'in deiner Zuflucht' : 'inside your sanctuary'}
               </p>
             </div>
             <button
               type="button"
-              onClick={() => setPreviewFurnitureId(null)}
+              onClick={() => {
+                setPreviewFurnitureId(null);
+                setPreviewMasterworkId(null);
+              }}
               className="shrink-0 rounded-full bg-[#27272c] px-2.5 py-1 text-[11px] font-semibold text-[#f5f5f7] hover:bg-[#323238]"
             >
-              Clear
+              {isDe ? 'Ausblenden' : 'Clear'}
             </button>
           </div>
         )}
@@ -3086,10 +3299,12 @@ export function HomeSection({
           <div className="mt-2.5 flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#202024] px-3.5 py-2.5">
             <div className="min-w-0">
               <p className="text-[11px] font-semibold" style={{ color: inspected.color }}>
-                {inspected.subtitle}
+                <FormattedRewardText text={inspected.subtitle} iconClassName="h-3 w-3" />
               </p>
               <p className="text-sm font-semibold text-[#f5f5f7]">{inspected.title}</p>
-              <p className="text-xs text-[#a1a1aa]">{inspected.detail}</p>
+              <p className="text-xs text-[#a1a1aa]">
+                <FormattedRewardText text={inspected.detail} iconClassName="h-3.5 w-3.5" />
+              </p>
             </div>
             <button
               type="button"
@@ -3118,12 +3333,24 @@ export function HomeSection({
         )}
 
         {/* Active Home Bonuses */}
-        <p className="mt-3 text-xs text-[#8e8e93]">
-          {t.activeHomePerks}:{' '}
-          <span className="font-mono-num text-[#f5f5f7]">
-            +{homeB.bonusXpPerQuest} XP/quest · +{homeB.bonusGoldPerQuest} Gold/quest · +{homeB.bonusBossDmg} Boss DMG · +{homeB.cleanHealHp} HP{homeB.cleanHealMp > 0 ? ` · +${homeB.cleanHealMp} MP` : ''} clean day
+        <div className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-[#8e8e93]">
+          <span>{t.activeHomePerks}:</span>
+          <span className="font-mono-num inline-flex flex-wrap items-center gap-1.5 text-[#f5f5f7]">
+            <RewardList
+              items={
+                [
+                  { kind: 'xp', value: `+${homeB.bonusXpPerQuest}`, suffix: '/quest' },
+                  { kind: 'gold', value: `+${homeB.bonusGoldPerQuest}`, suffix: '/quest' },
+                  { kind: 'dmg', value: `+${homeB.bonusBossDmg}` },
+                  { kind: 'hp', value: `+${homeB.cleanHealHp}` },
+                  ...(homeB.cleanHealMp > 0 ? [{ kind: 'mp' as const, value: `+${homeB.cleanHealMp}` }] : []),
+                ] satisfies RewardChipItem[]
+              }
+              iconClassName="h-3.5 w-3.5"
+            />
+            <span className="text-[#8e8e93]">{isDe ? 'sauberer Tag' : 'clean day'}</span>
           </span>
-        </p>
+        </div>
       </div>
 
       {/* Sanctuary Architect & Decor Studio */}
@@ -3160,8 +3387,8 @@ export function HomeSection({
               );
             })}
           </div>
-          <span className="font-mono-num self-end rounded-xl border border-[#e8b84b]/20 bg-[#202024] px-3 py-2 text-xs font-semibold text-[#e8b84b] sm:self-auto">
-            {save.gold} Gold
+          <span className="font-mono-num inline-flex items-center self-end rounded-xl border border-[#e8b84b]/20 bg-[#202024] px-3 py-2 text-xs font-semibold text-[#e8b84b] sm:self-auto">
+            <RewardValue kind="gold" value={save.gold} iconClassName="h-3.5 w-3.5" />
           </span>
         </div>
 
@@ -3205,7 +3432,9 @@ export function HomeSection({
                           />
                         ))}
                       </div>
-                      <p className="mt-2 text-xs text-[#8e8e93]">{room.desc}</p>
+                      <p className="mt-2 text-xs text-[#8e8e93]">
+                        <FormattedRewardText text={room.desc} iconClassName="h-3.5 w-3.5" />
+                      </p>
                     </div>
                   </div>
                   <button
@@ -3216,9 +3445,16 @@ export function HomeSection({
                       setFocusedRoom(room.id);
                       onUpgradeRoom(room.id);
                     }}
-                    className="font-mono-num mt-3.5 min-h-[40px] w-full rounded-full bg-[#f5f5f7] px-4 py-2 text-xs font-semibold text-[#111114] transition hover:bg-white disabled:bg-[#27272c] disabled:text-[#636369]"
+                    className="font-mono-num mt-3.5 inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-full bg-[#f5f5f7] px-4 py-2 text-xs font-semibold text-[#111114] transition hover:bg-white disabled:bg-[#27272c] disabled:text-[#636369]"
                   >
-                    {maxed ? 'Max Level' : lvl === 0 ? `Build · ${cost} Gold` : `Upgrade · ${cost} Gold`}
+                    {maxed ? (
+                      'Max Level'
+                    ) : (
+                      <>
+                        <span>{lvl === 0 ? 'Build ·' : 'Upgrade ·'}</span>
+                        <RewardValue kind="gold" value={cost} iconClassName="h-3.5 w-3.5" />
+                      </>
+                    )}
                   </button>
                 </div>
               );
@@ -3305,7 +3541,9 @@ export function HomeSection({
                             </span>
                           )}
                         </div>
-                        <p className="mt-1 text-xs text-[#a1a1aa]">{item.perk}</p>
+                        <p className="mt-1 text-xs text-[#a1a1aa]">
+                          <FormattedRewardText text={item.perk} iconClassName="h-3.5 w-3.5" />
+                        </p>
                         <div className="mt-1.5 flex flex-wrap items-center gap-2">
                           <span
                             className="rounded-md px-1.5 py-0.5 text-[10px] font-semibold"
@@ -3352,11 +3590,13 @@ export function HomeSection({
                             setFocusedRoom(item.room);
                             onBuyFurniture(item.id);
                           }}
-                          className="font-mono-num min-h-[38px] flex-1 rounded-full bg-[#f5f5f7] px-4 py-1.5 text-xs font-semibold text-[#111114] transition hover:bg-white disabled:bg-[#27272c] disabled:text-[#636369]"
+                          className="font-mono-num inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#f5f5f7] px-4 py-1.5 text-xs font-semibold text-[#111114] transition hover:bg-white disabled:bg-[#27272c] disabled:text-[#636369]"
                         >
-                          {finalCost < item.cost
-                            ? `Buy & Place · ${finalCost}G (${item.cost})`
-                            : `Buy & Place · ${item.cost} Gold`}
+                          <span>Buy & Place ·</span>
+                          <RewardValue kind="gold" value={finalCost} iconClassName="h-3.5 w-3.5" />
+                          {finalCost < item.cost && (
+                            <span className="text-[10px] line-through opacity-55">({item.cost})</span>
+                          )}
                         </button>
                       </div>
                     )}
@@ -3370,18 +3610,20 @@ export function HomeSection({
         {/* Tab 3: Grand Estates (Endgame Masterworks & Ascension) */}
         {studioTab === 'masterworks' && (
           <div className="space-y-4">
-            {!mwProg.baseComplete ? (
-              <div className="rounded-2xl border border-white/[0.08] bg-[#141418] p-5 text-center">
-                <Lock className="mx-auto mb-2.5 h-6 w-6 text-[#e8b84b]" />
-                <p className="text-sm font-bold text-[#f5f5f7]">
-                  {isDe ? 'Großbauwerke & Aufstieg freischalten' : 'Unlock Grand Estates & Sanctuary Ascension'}
-                </p>
+            {!mwProg.baseComplete && (
+              <div className="rounded-2xl border border-white/[0.08] bg-[#141418] p-4 text-center">
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <Lock className="h-4 w-4 text-[#e8b84b]" />
+                  <p className="text-sm font-bold text-[#f5f5f7]">
+                    {isDe ? 'Großbauwerke & Aufstieg freischalten' : 'Unlock Grand Estates & Sanctuary Ascension'}
+                  </p>
+                </div>
                 <p className="mx-auto mt-1 max-w-md text-xs text-[#8e8e93]">
                   {isDe
-                    ? 'Sobald alle 6 Räume Lv. 5 erreichen und alle 8 Möbelstücke platziert sind, öffnet sich das nächste Kapitel für dein Zuhause.'
-                    : 'Once all 6 rooms reach Lv. 5 and all 8 furniture items are placed, a new tier of endgame sanctuary upgrades unlocks.'}
+                    ? 'Sobald alle 6 Räume Lv. 5 erreichen und alle 8 Möbelstücke platziert sind, kannst du diese Bauwerke errichten — Vorschau ist schon jetzt möglich.'
+                    : 'Once all 6 rooms reach Lv. 5 and all 8 furniture items are placed, you can construct these estates — preview them inside your sanctuary anytime.'}
                 </p>
-                <div className="mt-4 flex flex-wrap items-center justify-center gap-4 text-xs">
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-4 text-xs">
                   <span className="font-mono-num text-[#f5f5f7]">
                     {isDe ? 'Räume' : 'Rooms'}: {mwProg.roomsLevel}/{mwProg.roomsMax}
                   </span>
@@ -3391,90 +3633,160 @@ export function HomeSection({
                   </span>
                 </div>
               </div>
-            ) : (
-              <>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {HOME_MASTERWORKS.map((mw) => {
-                    const built = mwSet.has(mw.id);
-                    const finalCost = getDiscountedCost(save, mw.cost);
-                    return (
+            )}
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {HOME_MASTERWORKS.map((mw) => {
+                const built = mwSet.has(mw.id);
+                const isPreviewing = previewMasterworkId === mw.id;
+                const finalCost = getDiscountedCost(save, mw.cost);
+                return (
+                  <div
+                    key={mw.id}
+                    onClick={() => {
+                      setInspected({
+                        title: isDe ? mw.nameDe : mw.name,
+                        subtitle: `${isDe ? 'Meisterwerk' : 'Grand Estate'} · ${built ? (isDe ? 'Gebaut' : 'Built') : `${finalCost} Gold`}`,
+                        detail: isDe ? mw.descDe : mw.desc,
+                        color: mw.color,
+                      });
+                    }}
+                    className={`flex cursor-pointer flex-col justify-between rounded-2xl border p-4 transition ${
+                      built
+                        ? 'border-[#e8b84b]/35 bg-[#202024]'
+                        : isPreviewing
+                          ? 'border-[#eab949]/45 bg-[#202024]'
+                          : 'border-white/[0.08] bg-[#141418] hover:border-white/15'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3.5">
                       <div
-                        key={mw.id}
-                        className={`flex flex-col justify-between rounded-2xl border p-4 transition ${
-                          built ? 'border-[#e8b84b]/35 bg-[#202024]' : 'border-white/[0.08] bg-[#141418]'
-                        }`}
+                        className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border bg-[#111114] p-1.5"
+                        style={{
+                          borderColor: built || isPreviewing ? `${mw.color}55` : 'rgba(255,255,255,0.08)',
+                          boxShadow: built || isPreviewing ? `0 0 14px ${mw.color}22` : undefined,
+                        }}
                       >
-                        <div>
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                              <Sparkles className="h-4 w-4 shrink-0" style={{ color: mw.color }} />
-                              <p className="text-sm font-semibold text-[#f5f5f7]">
-                                {isDe ? mw.nameDe : mw.name}
-                              </p>
-                            </div>
-                            {built && (
-                              <span className="flex items-center gap-1 text-[11px] font-semibold text-[#5ce09e]">
-                                <Check className="h-3.5 w-3.5" />
-                                {isDe ? 'Gebaut' : 'Built'}
-                              </span>
-                            )}
-                          </div>
-                          <p className="mt-1.5 text-xs text-[#a1a1aa]">
-                            {isDe ? mw.descDe : mw.desc}
+                        <HomeMasterworkIcon id={mw.id} className="h-full w-full" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-sm font-semibold text-[#f5f5f7]">
+                            {isDe ? mw.nameDe : mw.name}
                           </p>
+                          {built && (
+                            <span className="flex shrink-0 items-center gap-1 rounded-full bg-[#5ce09e]/15 px-2 py-0.5 text-[11px] font-semibold text-[#5ce09e]">
+                              <Check className="h-3 w-3" />
+                              {isDe ? 'Gebaut' : 'Built'}
+                            </span>
+                          )}
                         </div>
-                        {!built && onBuyMasterwork && (
+                        <p className="mt-1 text-xs text-[#a1a1aa]">
+                          <FormattedRewardText
+                            text={isDe ? mw.descDe : mw.desc}
+                            iconClassName="h-3.5 w-3.5"
+                          />
+                        </p>
+                      </div>
+                    </div>
+
+                    {!built && (
+                      <div className="mt-3.5 flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPreviewMasterworkId(isPreviewing ? null : mw.id);
+                          }}
+                          className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                            isPreviewing
+                              ? 'border-[#eab949]/50 bg-[#eab949]/15 text-[#eab949]'
+                              : 'border-white/[0.08] bg-[#202024] text-[#d4d4d8] hover:bg-[#2a2a30] hover:text-[#f5f5f7]'
+                          }`}
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          {isPreviewing
+                            ? isDe
+                              ? 'Vorschau aktiv'
+                              : 'Previewing'
+                            : isDe
+                              ? 'Vorschau'
+                              : 'Preview'}
+                        </button>
+                        {mwProg.baseComplete && onBuyMasterwork ? (
                           <button
                             type="button"
                             disabled={save.gold < finalCost}
-                            onClick={() => onBuyMasterwork(mw.id)}
-                            className="font-mono-num mt-3.5 min-h-[40px] w-full rounded-full bg-[#f5f5f7] px-4 py-2 text-xs font-semibold text-[#111114] transition hover:bg-white disabled:bg-[#27272c] disabled:text-[#636369]"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (isPreviewing) setPreviewMasterworkId(null);
+                              onBuyMasterwork(mw.id);
+                            }}
+                            className="font-mono-num inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#f5f5f7] px-4 py-1.5 text-xs font-semibold text-[#111114] transition hover:bg-white disabled:bg-[#27272c] disabled:text-[#636369]"
                           >
-                            {isDe ? `Errichten · ${finalCost} Gold` : `Construct · ${finalCost} Gold`}
+                            <span>{isDe ? 'Errichten ·' : 'Construct ·'}</span>
+                            <RewardValue kind="gold" value={finalCost} iconClassName="h-3.5 w-3.5" />
                           </button>
+                        ) : (
+                          <span className="font-mono-num inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#202024] px-4 py-1.5 text-xs font-semibold text-[#71717a]">
+                            <Lock className="h-3 w-3" />
+                            <RewardValue kind="gold" value={finalCost} iconClassName="h-3.5 w-3.5" />
+                          </span>
                         )}
                       </div>
-                    );
-                  })}
-                </div>
-
-                {/* Infinite Sanctuary Ascension after all 5 Masterworks */}
-                {mwProg.allMasterworksDone && (
-                  <div className="rounded-2xl border border-[#e8b84b]/40 bg-[#1f1b14] p-4 sm:p-5">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <p className="text-xs font-bold uppercase tracking-wider text-[#e8b84b]">
-                          {isDe
-                            ? `Zuflucht-Aufstieg · Stufe ${mwProg.ascensionLevel}`
-                            : `Sanctuary Ascension · Prestige Tier ${mwProg.ascensionLevel}`}
-                        </p>
-                        <p className="mt-1 text-sm font-semibold text-[#f5f5f7]">
-                          {isDe
-                            ? 'Endloses Prestige-Wachstum für dein vollendetes Reich'
-                            : 'Repeatable endgame ascension for your completed estate'}
-                        </p>
-                        <p className="mt-1 text-xs text-[#c7b89c]">
-                          {isDe
-                            ? 'Jede Stufe gewährt dauerhaft +2 Alle Attribute, +4 Boss-Schaden, +3 XP/Quest, +3 Gold/Quest und +1 HP Heilung.'
-                            : 'Each tier permanently adds +2 All Stats, +4 Boss DMG, +3 XP/quest, +3 Gold/quest & +1 HP clean day heal.'}
-                        </p>
-                      </div>
-                      {onAscendHome && (
-                        <button
-                          type="button"
-                          disabled={save.gold < getNextAscensionCost(mwProg.ascensionLevel)}
-                          onClick={onAscendHome}
-                          className="font-mono-num min-h-[44px] rounded-full bg-[#e8b84b] px-5 py-2.5 text-xs font-bold text-[#141118] transition hover:brightness-110 disabled:bg-[#27272c] disabled:text-[#636369]"
-                        >
-                          {isDe
-                            ? `Aufsteigen (Stufe ${mwProg.ascensionLevel + 1}) · ${getNextAscensionCost(mwProg.ascensionLevel)}G`
-                            : `Ascend to Tier ${mwProg.ascensionLevel + 1} · ${getNextAscensionCost(mwProg.ascensionLevel)}G`}
-                        </button>
-                      )}
-                    </div>
+                    )}
                   </div>
-                )}
-              </>
+                );
+              })}
+            </div>
+
+            {/* Infinite Sanctuary Ascension after all 5 Masterworks */}
+            {mwProg.baseComplete && mwProg.allMasterworksDone && (
+              <div className="rounded-2xl border border-[#e8b84b]/40 bg-[#1f1b14] p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#e8b84b]">
+                      {isDe
+                        ? `Zuflucht-Aufstieg · Stufe ${mwProg.ascensionLevel}`
+                        : `Sanctuary Ascension · Prestige Tier ${mwProg.ascensionLevel}`}
+                    </p>
+                    <p className="mt-1 text-sm font-semibold text-[#f5f5f7]">
+                      {isDe
+                        ? 'Endloses Prestige-Wachstum für dein vollendetes Reich'
+                        : 'Repeatable endgame ascension for your completed estate'}
+                    </p>
+                    <p className="mt-1 text-xs text-[#c7b89c]">
+                      <FormattedRewardText
+                        text={
+                          isDe
+                            ? 'Jede Stufe gewährt dauerhaft +2 Alle Attribute, +4 Boss-Schaden, +3 XP/Quest, +3 Gold/Quest und +1 HP Heilung.'
+                            : 'Each tier permanently adds +2 All Stats, +4 Boss DMG, +3 XP/quest, +3 Gold/quest & +1 HP clean day heal.'
+                        }
+                        iconClassName="h-3.5 w-3.5"
+                      />
+                    </p>
+                  </div>
+                  {onAscendHome && (
+                    <button
+                      type="button"
+                      disabled={save.gold < getNextAscensionCost(mwProg.ascensionLevel)}
+                      onClick={onAscendHome}
+                      className="font-mono-num inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-[#e8b84b] px-5 py-2.5 text-xs font-bold text-[#141118] transition hover:brightness-110 disabled:bg-[#27272c] disabled:text-[#636369]"
+                    >
+                      <span>
+                        {isDe
+                          ? `Aufsteigen (Stufe ${mwProg.ascensionLevel + 1}) ·`
+                          : `Ascend to Tier ${mwProg.ascensionLevel + 1} ·`}
+                      </span>
+                      <RewardValue
+                        kind="gold"
+                        value={getNextAscensionCost(mwProg.ascensionLevel)}
+                        iconClassName="h-3.5 w-3.5"
+                      />
+                    </button>
+                  )}
+                </div>
+              </div>
             )}
           </div>
         )}

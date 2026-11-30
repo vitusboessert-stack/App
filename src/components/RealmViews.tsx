@@ -13,7 +13,6 @@ import {
   Home,
   Lock,
   Map as MapIcon,
-  Moon,
   Package,
   Paintbrush,
   Pause,
@@ -116,6 +115,7 @@ import { RankEmblem } from './RankBadgeArt';
 import { AnalyticsSection, SkillTreeSection, WeeklyReviewSection } from './GrowthAnalyticsViews';
 import { HomeSection, WorldMapSection } from './WorldHomeViews';
 import { PWAInstallButton } from './PwaControls';
+import { FormattedRewardText, RewardIcon, RewardList, RewardValue, type RewardChipItem } from './RewardIcons';
 import type { AchievementBadgeId, ChallengeBadgeId } from '../sprites/worldSprites';
 
 interface RealmViewsProps {
@@ -168,7 +168,6 @@ interface RealmViewsProps {
   onChangeAmbientVolume: (volume: number) => void;
   onToggleAmbientAutoWeather?: (enabled: boolean) => void;
   onChangeAtmosphere?: (mode: AtmosphereOverride) => void;
-  onToggleSleepingMerlin?: (enabled: boolean) => void;
 }
 
 export function RealmViews(props: RealmViewsProps) {
@@ -371,8 +370,8 @@ export function RealmViews(props: RealmViewsProps) {
                 <span className="text-xs font-semibold text-[#f5f5f7]">
                   {rName} ({rp.rank.tierNumeral})
                 </span>
-                <span className="font-mono-num text-[11px] text-[#8e8e93]">
-                  · {rp.currentXp.toLocaleString()} XP
+                <span className="font-mono-num inline-flex items-center gap-1 text-[11px] text-[#8e8e93]">
+                  · <RewardValue kind="rankxp" value={rp.currentXp.toLocaleString()} iconClassName="h-3 w-3" />
                 </span>
               </div>
             );
@@ -486,7 +485,6 @@ export function RealmViews(props: RealmViewsProps) {
           save={save}
           onToggleSound={props.onToggleSound}
           onChangeLanguage={props.onChangeLanguage}
-          onToggleSleepingMerlin={props.onToggleSleepingMerlin}
           onReplay={props.onReplayOnboarding}
           onExport={props.onExportSave}
           onImport={props.onImportSave}
@@ -568,7 +566,7 @@ function StatsSection({ save }: { save: HeroSave }) {
                 {rankName} · {rankProg.rank.tierNumeral}
               </p>
               <span className="font-mono-num shrink-0 text-xs font-semibold text-[#8e8e93]">
-                {rankProg.currentXp.toLocaleString()} XP
+                <RewardValue kind="rankxp" value={rankProg.currentXp.toLocaleString()} iconClassName="h-3.5 w-3.5" />
               </span>
             </div>
             <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#111114]">
@@ -580,14 +578,19 @@ function StatsSection({ save }: { save: HeroSave }) {
                 }}
               />
             </div>
-            <p className="font-mono-num mt-1.5 text-[11px] text-[#8e8e93]">
-              {rankProg.isMax
-                ? lang === 'de'
-                  ? 'Höchster Rang erreicht'
-                  : 'Highest rank achieved'
-                : lang === 'de'
-                  ? `${rankProg.xpToGo.toLocaleString()} XP bis ${nextRankName}`
-                  : `${rankProg.xpToGo.toLocaleString()} XP to ${nextRankName}`}
+            <p className="font-mono-num mt-1.5 flex items-center gap-1 text-[11px] text-[#8e8e93]">
+              {rankProg.isMax ? (
+                lang === 'de' ? (
+                  'Höchster Rang erreicht'
+                ) : (
+                  'Highest rank achieved'
+                )
+              ) : (
+                <>
+                  <RewardValue kind="rankxp" value={rankProg.xpToGo.toLocaleString()} iconClassName="h-3 w-3" />
+                  <span>{lang === 'de' ? `bis ${nextRankName}` : `to ${nextRankName}`}</span>
+                </>
+              )}
             </p>
           </div>
         </div>
@@ -646,7 +649,14 @@ function SkillsSection({
             {activeSpec ? ` · ${de ? activeSpec.nameDe : activeSpec.nameEn}` : ''}
           </h2>
           <p className="font-mono-num text-xs text-[#8e8e93]">
-            {save.level < 10 ? 'Locked until level 10' : `${save.mp} / ${maxMp(save.level)} MP available`}
+            {save.level < 10 ? (
+              'Locked until level 10'
+            ) : (
+              <span className="inline-flex items-center gap-1">
+                <RewardValue kind="mp" value={`${save.mp} / ${maxMp(save.level)}`} iconClassName="h-3.5 w-3.5" />
+                <span>available</span>
+              </span>
+            )}
           </p>
         </div>
       </div>
@@ -669,8 +679,8 @@ function SkillsSection({
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="font-semibold text-[#f5f5f7]">{name}</p>
-                  <span className="font-mono-num rounded-md bg-[#202024] px-2 py-0.5 text-[11px] font-semibold text-[#e8b84b]">
-                    {cost} MP
+                  <span className="font-mono-num rounded-md bg-[#202024] px-2 py-0.5 text-[11px] font-semibold text-[#64d2ff]">
+                    <RewardValue kind="mp" value={cost} iconClassName="h-3 w-3" />
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-[#8e8e93]">{desc}</p>
@@ -1109,7 +1119,7 @@ function PetsSection({
             </div>
             <div>
               <p className="font-mono-num text-base font-bold text-[#f5f5f7]">
-                {save.eggs} {de ? 'Eier' : 'Eggs'}
+                <RewardValue kind="egg" value={save.eggs} iconClassName="h-4 w-4" />
               </p>
               <p className="text-[11px] text-[#8e8e93]">{de ? 'Duplikat = Lv. 2' : 'Duplicate = Lv. 2'}</p>
             </div>
@@ -1131,18 +1141,29 @@ function PetsSection({
             </div>
             <div>
               <p className="font-mono-num text-base font-bold text-[#f5f5f7]">
-                {save.petFood} {de ? 'Leckerli' : 'Treats'}
+                <RewardValue kind="treats" value={save.petFood} iconClassName="h-4 w-4" />
               </p>
-              <p className="font-mono-num text-[11px] text-[#8e8e93]">+6 XP · +2G</p>
+              <p className="font-mono-num text-[11px] text-[#8e8e93]">
+                <RewardList
+                  iconClassName="h-3 w-3"
+                  items={[
+                    { kind: 'xp', value: '+6' },
+                    { kind: 'gold', value: '+2' },
+                  ]}
+                />
+              </p>
             </div>
           </div>
           <button
             type="button"
             disabled={save.gold < treatCost}
             onClick={onBuyTreats}
-            className="font-mono-num min-h-[40px] whitespace-nowrap rounded-full bg-[#d4ab5a] px-4 py-2 text-xs font-semibold text-[#1c1508] hover:bg-[#e3ba68] disabled:bg-[#27272c] disabled:text-[#636369]"
+            className="font-mono-num inline-flex min-h-[40px] items-center gap-1 whitespace-nowrap rounded-full bg-[#d4ab5a] px-4 py-2 text-xs font-semibold text-[#1c1508] hover:bg-[#e3ba68] disabled:bg-[#27272c] disabled:text-[#636369]"
           >
-            +3 ({treatCost}G)
+            <span>+3</span>
+            <span className="opacity-85">
+              (<RewardValue kind="gold" value={treatCost} iconClassName="h-3 w-3" />)
+            </span>
           </button>
         </div>
       </div>
@@ -1516,13 +1537,15 @@ function BossSection({
         {((save.bossBonusMaxHp || 0) > 0 || (save.bossHealedTotal || 0) > 0) && (
           <div className="mx-auto mt-4 flex max-w-md flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-xl border border-[#ff453a]/30 bg-[#2a1719] px-3.5 py-2 text-xs text-[#fca5a5]">
             {(save.bossBonusMaxHp || 0) > 0 && (
-              <span className="font-mono-num font-semibold">
-                {de ? `+${save.bossBonusMaxHp} Max-HP gestärkt` : `+${save.bossBonusMaxHp} Bonus Max HP`}
+              <span className="font-mono-num inline-flex items-center gap-1 font-semibold">
+                <RewardValue kind="hp" value={`+${save.bossBonusMaxHp}`} iconClassName="h-3.5 w-3.5" />
+                <span>{de ? 'Max gestärkt' : 'Bonus Max'}</span>
               </span>
             )}
             {(save.bossHealedTotal || 0) > 0 && (
-              <span className="font-mono-num font-semibold">
-                {de ? `+${save.bossHealedTotal} HP regeneriert` : `+${save.bossHealedTotal} HP regenerated`}
+              <span className="font-mono-num inline-flex items-center gap-1 font-semibold">
+                <RewardValue kind="hp" value={`+${save.bossHealedTotal}`} iconClassName="h-3.5 w-3.5" />
+                <span>{de ? 'regeneriert' : 'regenerated'}</span>
               </span>
             )}
             {(save.bossEnrageCount || 0) > 0 && (
@@ -1558,29 +1581,49 @@ function BossSection({
                     : 'Endless Raid Reward'}
               </p>
             </div>
-            <p className="mt-1 text-xs text-[#d4d4d8]">
-              {isStoryBoss && chapterTrophy
-                ? `${de ? (chapterTrophy.nameDe || chapterTrophy.name) : chapterTrophy.name} · +${activeArc.arc.rewardXp} XP · +${activeArc.arc.rewardGold} Gold`
-                : de
-                  ? 'Gold, Bonus-XP & Gefährten-Ei beim Sieg.'
-                  : 'Gold, bonus XP & Companion Egg upon victory.'}
-            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[#d4d4d8]">
+              {isStoryBoss && chapterTrophy ? (
+                <>
+                  <span>{de ? (chapterTrophy.nameDe || chapterTrophy.name) : chapterTrophy.name} ·</span>
+                  <RewardList
+                    iconClassName="h-3.5 w-3.5"
+                    items={[
+                      { kind: 'xp', value: `+${activeArc.arc.rewardXp}` },
+                      { kind: 'gold', value: `+${activeArc.arc.rewardGold}` },
+                    ]}
+                  />
+                </>
+              ) : (
+                <RewardList
+                  iconClassName="h-3.5 w-3.5"
+                  items={[
+                    { kind: 'gold', value: '+' },
+                    { kind: 'xp', value: '+' },
+                    { kind: 'egg', value: '+1' },
+                  ]}
+                />
+              )}
+            </div>
           </div>
         </div>
       </div>
 
       <div className="grid grid-cols-3 gap-3">
         <div className="rounded-2xl border border-white/[0.07] bg-[#18181b] p-4 text-center">
-          <p className="font-mono-num text-2xl font-semibold text-[#e8b84b]">{save.damageQueued}</p>
-          <p className="mt-1 text-xs text-[#8e8e93]">Queued DMG</p>
+          <p className="font-mono-num text-2xl font-semibold text-[#e8b84b]">
+            <RewardValue kind="dmg" value={save.damageQueued} iconClassName="h-5 w-5" />
+          </p>
+          <p className="mt-1 text-xs text-[#8e8e93]">Queued</p>
         </div>
         <div className="rounded-2xl border border-white/[0.07] bg-[#18181b] p-4 text-center">
           <p className="font-mono-num text-2xl font-semibold text-[#f5f5f7]">{save.bossWins}</p>
           <p className="mt-1 text-xs text-[#8e8e93]">{de ? 'Siege' : 'Victories'}</p>
         </div>
         <div className="rounded-2xl border border-white/[0.07] bg-[#18181b] p-4 text-center">
-          <p className="font-mono-num text-2xl font-semibold text-[#30d158]">{save.eggs}</p>
-          <p className="mt-1 text-xs text-[#8e8e93]">{de ? 'Eier bereit' : 'Eggs Ready'}</p>
+          <p className="font-mono-num text-2xl font-semibold text-[#30d158]">
+            <RewardValue kind="egg" value={save.eggs} iconClassName="h-5 w-5" />
+          </p>
+          <p className="mt-1 text-xs text-[#8e8e93]">{de ? 'Bereit' : 'Ready'}</p>
         </div>
       </div>
 
@@ -2028,8 +2071,16 @@ function ChallengesSection({
                     </p>
                   </div>
                   <span className="font-mono-num text-xs font-semibold text-[#e8b84b]">
-                    +{def.completionXP} XP · +{def.completionGold}G
-                    {def.bonusTreats ? ` · +${def.bonusTreats} Treats` : ''}
+                    <RewardList
+                      iconClassName="h-3.5 w-3.5"
+                      items={
+                        [
+                          { kind: 'xp', value: `+${def.completionXP}` },
+                          { kind: 'gold', value: `+${def.completionGold}` },
+                          ...(def.bonusTreats ? [{ kind: 'treats' as const, value: `+${def.bonusTreats}` }] : []),
+                        ] as RewardChipItem[]
+                      }
+                    />
                   </span>
                 </div>
 
@@ -2049,9 +2100,10 @@ function ChallengesSection({
                     <button
                       type="button"
                       onClick={() => onJoinDaily(def.id)}
-                      className="min-h-[38px] rounded-full bg-[#f5f5f7] px-4 py-1.5 text-xs font-semibold text-[#111113] hover:bg-white"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#f5f5f7] px-4 py-1.5 text-xs font-semibold text-[#111113] hover:bg-white"
                     >
-                      {de ? `Annehmen +${def.joinGold}G` : `Join +${def.joinGold}G`}
+                      <span>{de ? 'Annehmen' : 'Join'}</span>
+                      <RewardValue kind="gold" value={`+${def.joinGold}`} iconClassName="h-3.5 w-3.5" />
                     </button>
                   ) : entry.claimed ? (
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#30d158]">
@@ -2131,8 +2183,16 @@ function ChallengesSection({
                         </p>
                       </div>
                       <span className="font-mono-num text-xs font-semibold text-[#e8b84b]">
-                        +{def.completionXP} XP · +{def.completionGold}G
-                        {def.bonusTreats ? ` · +${def.bonusTreats} Treats` : ''}
+                        <RewardList
+                          iconClassName="h-3.5 w-3.5"
+                          items={
+                            [
+                              { kind: 'xp', value: `+${def.completionXP}` },
+                              { kind: 'gold', value: `+${def.completionGold}` },
+                              ...(def.bonusTreats ? [{ kind: 'treats' as const, value: `+${def.bonusTreats}` }] : []),
+                            ] as RewardChipItem[]
+                          }
+                        />
                       </span>
                     </div>
                     <p className="mt-1.5 text-xs text-[#8e8e93]">
@@ -2152,9 +2212,10 @@ function ChallengesSection({
                     <button
                       type="button"
                       onClick={() => onJoinWeekly(def.id)}
-                      className="min-h-[38px] rounded-full bg-[#f5f5f7] px-4 py-1.5 text-xs font-semibold text-[#111113] hover:bg-white"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#f5f5f7] px-4 py-1.5 text-xs font-semibold text-[#111113] hover:bg-white"
                     >
-                      {de ? `Annehmen +${def.joinGold}G` : `Join +${def.joinGold} Gold`}
+                      <span>{de ? 'Annehmen' : 'Join'}</span>
+                      <RewardValue kind="gold" value={`+${def.joinGold}`} iconClassName="h-3.5 w-3.5" />
                     </button>
                   ) : entry.claimed ? (
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#30d158]">
@@ -2195,7 +2256,7 @@ function ShopDiscountBanner({ save }: { save: HeroSave }) {
   );
 }
 
-type MarketFilter = 'All' | 'Supplies' | 'Cosmetics' | 'Seasonal' | 'Time Traveler' | EquipSlot;
+type MarketFilter = 'All' | 'Supplies' | 'Cosmetics' | 'Seasonal' | EquipSlot;
 
 function MarketSection({
   save,
@@ -2293,17 +2354,14 @@ function MarketSection({
   const upcomingGear = ITEMS.filter((i) => i.seasonal === upcomingSeason);
   const upcomingCosmetics = COSMETICS.filter((c) => c.shop === 'Seasonal Shop' && c.seasonal === upcomingSeason);
 
-  const filteredStyleAndTimeCosmetics = COSMETICS.filter((c) => {
-    if (c.shop === 'Seasonal Shop') return false;
-    if (categoryFilter === 'Time Traveler' && c.shop !== 'Time Traveler Shop') return false;
-    if (categoryFilter === 'Cosmetics' && c.shop !== 'Customization Shop' && c.shop !== 'Time Traveler Shop') return false;
-    if (categoryFilter !== 'All' && categoryFilter !== 'Cosmetics' && categoryFilter !== 'Time Traveler') return false;
+  const filteredStyleCosmetics = COSMETICS.filter((c) => {
+    if (c.shop !== 'Customization Shop') return false;
+    if (categoryFilter !== 'All' && categoryFilter !== 'Cosmetics') return false;
     if (hideOwned && save.ownedCosmetics.includes(c.id)) return false;
     if (!normalizedQuery) return true;
     return (
       c.name.toLowerCase().includes(normalizedQuery) ||
-      c.type.toLowerCase().includes(normalizedQuery) ||
-      c.shop.toLowerCase().includes(normalizedQuery)
+      c.type.toLowerCase().includes(normalizedQuery)
     );
   });
 
@@ -2412,16 +2470,14 @@ function MarketSection({
                     {dailyDealOwned ? (
                       <span className="text-[10px] font-extrabold text-[#16a34a]">Owned</span>
                     ) : (
-                      <>
-                        <span className="inline-block h-2.5 w-2.5 rounded-full border border-[#a16207] bg-[#facc15]" />
-                        <span
-                          className={`font-mono-num text-xs font-extrabold ${
-                            save.gold >= dailyDealPrice.finalCost ? 'text-[#d97706]' : 'text-[#8e8e93]'
-                          }`}
-                        >
-                          {dailyDealPrice.finalCost}
-                        </span>
-                      </>
+                      <RewardValue
+                        kind="gold"
+                        value={dailyDealPrice.finalCost}
+                        iconClassName="h-3.5 w-3.5"
+                        className={`text-xs font-extrabold ${
+                          save.gold >= dailyDealPrice.finalCost ? 'text-[#d97706]' : 'text-[#8e8e93]'
+                        }`}
+                      />
                     )}
                   </div>
                 </button>
@@ -2445,14 +2501,12 @@ function MarketSection({
                         <MarketSupplyIcon id={item.id} className="h-full w-full" />
                       </div>
                       <div className="mt-1.5 flex items-center gap-1">
-                        <span className="inline-block h-2.5 w-2.5 rounded-full border border-[#a16207] bg-[#facc15]" />
-                        <span
-                          className={`font-mono-num text-xs font-extrabold ${
-                            canAfford ? 'text-[#d97706]' : 'text-[#8e8e93]'
-                          }`}
-                        >
-                          {cost}
-                        </span>
+                        <RewardValue
+                          kind="gold"
+                          value={cost}
+                          iconClassName="h-3.5 w-3.5"
+                          className={`text-xs font-extrabold ${canAfford ? 'text-[#d97706]' : 'text-[#8e8e93]'}`}
+                        />
                       </div>
                     </button>
                   );
@@ -2518,10 +2572,11 @@ function MarketSection({
                 type="button"
                 disabled={save.gold < dailyDealPrice.finalCost}
                 onClick={() => onBuy(dailyDeal.id)}
-                className="font-mono-num min-h-[38px] shrink-0 rounded-full bg-[#e8b84b] px-4 py-1.5 text-xs font-semibold text-[#1a1305] transition-colors hover:bg-[#f2c65e] disabled:bg-[#27272c] disabled:text-[#636369]"
+                className="font-mono-num inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-full bg-[#e8b84b] px-4 py-1.5 text-xs font-semibold text-[#1a1305] transition-colors hover:bg-[#f2c65e] disabled:bg-[#27272c] disabled:text-[#636369]"
               >
-                Buy · {dailyDealPrice.finalCost}G{' '}
-                <span className="ml-1 line-through opacity-60">{dailyDeal.cost}G</span>
+                <span>Buy ·</span>
+                <RewardValue kind="gold" value={dailyDealPrice.finalCost} iconClassName="h-3.5 w-3.5" />
+                <span className="ml-1 line-through opacity-60">{dailyDeal.cost}</span>
               </button>
             )}
           </div>
@@ -2541,9 +2596,10 @@ function MarketSection({
                 type="button"
                 disabled={save.gold < selectedSupplyCost}
                 onClick={() => onBuyQuestItem(selectedSupply.id)}
-                className="font-mono-num min-h-[38px] shrink-0 rounded-full bg-[#e8b84b] px-4 py-1.5 text-xs font-semibold text-[#1a1305] transition-colors hover:bg-[#f2c65e] disabled:bg-[#27272c] disabled:text-[#636369]"
+                className="font-mono-num inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-full bg-[#e8b84b] px-4 py-1.5 text-xs font-semibold text-[#1a1305] transition-colors hover:bg-[#f2c65e] disabled:bg-[#27272c] disabled:text-[#636369]"
               >
-                Buy · {selectedSupplyCost} Gold
+                <span>Buy ·</span>
+                <RewardValue kind="gold" value={selectedSupplyCost} iconClassName="h-3.5 w-3.5" />
               </button>
             </div>
           )
@@ -2588,14 +2644,13 @@ function MarketSection({
               Hide Owned
             </button>
             <div className="font-mono-num inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[#e8b84b]/30 bg-[#241f14] px-3.5 py-1 text-xs font-semibold text-[#e8b84b]">
-              <span className="h-2 w-2 rounded-full bg-[#e8b84b]" />
-              {save.gold} Gold
+              <RewardValue kind="gold" value={save.gold} iconClassName="h-3.5 w-3.5" />
             </div>
           </div>
         </div>
 
         <div className="flex flex-wrap gap-1.5">
-          {(['All', 'Supplies', 'Cosmetics', 'Seasonal', 'Time Traveler', ...EQUIP_SLOTS] as const).map((cat) => (
+          {(['All', 'Supplies', 'Cosmetics', 'Seasonal', ...EQUIP_SLOTS] as const).map((cat) => (
             <button
               key={cat}
               type="button"
@@ -2640,7 +2695,7 @@ function MarketSection({
                     onClick={() => onBuyQuestItem(q.id)}
                     className="font-mono-num min-h-[36px] shrink-0 rounded-full bg-[#e8b84b] px-4 py-1.5 text-xs font-semibold text-[#1a1305] hover:bg-[#f2c65e] disabled:bg-[#27272c] disabled:text-[#636369]"
                   >
-                    {cost}G
+                    <RewardValue kind="gold" value={cost} iconClassName="h-3.5 w-3.5" />
                   </button>
                 </div>
               );
@@ -2713,9 +2768,12 @@ function MarketSection({
                         type="button"
                         disabled={save.gold < price.finalCost}
                         onClick={() => onBuy(item.id)}
-                        className="font-mono-num min-h-[36px] shrink-0 rounded-full bg-[#d4ab5a] px-4 py-1.5 text-xs font-semibold text-[#1c1508] hover:bg-[#e3ba68] disabled:bg-[#27272c] disabled:text-[#636369]"
+                        className="font-mono-num inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full bg-[#d4ab5a] px-4 py-1.5 text-xs font-semibold text-[#1c1508] hover:bg-[#e3ba68] disabled:bg-[#27272c] disabled:text-[#636369]"
                       >
-                        {price.finalCost < item.cost ? `${price.finalCost}G (${item.cost})` : `${price.finalCost}G`}
+                        <RewardValue kind="gold" value={price.finalCost} iconClassName="h-3.5 w-3.5" />
+                        {price.finalCost < item.cost && (
+                          <span className="ml-0.5 line-through opacity-60">{item.cost}</span>
+                        )}
                       </button>
                     )}
                   </div>
@@ -2730,23 +2788,20 @@ function MarketSection({
         </div>
       )}
 
-      {/* Customization & Time Traveler Vault (Frames & Badges) */}
-      {filteredStyleAndTimeCosmetics.length > 0 && (
+      {/* Style & Cosmetics (Frames & Badges) */}
+      {filteredStyleCosmetics.length > 0 && (
         <div className="space-y-2.5">
           <div className="flex items-center justify-between px-1">
-            <h2 className="text-sm font-semibold text-[#f5f5f7]">
-              {categoryFilter === 'Time Traveler' ? 'Time Traveler Vault' : 'Style & Time Traveler Cosmetics'}
-            </h2>
+            <h2 className="text-sm font-semibold text-[#f5f5f7]">Style &amp; Cosmetics</h2>
             <span className="font-mono-num text-xs text-[#8e8e93]">
-              {filteredStyleAndTimeCosmetics.length} items
+              {filteredStyleCosmetics.length} items
             </span>
           </div>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            {filteredStyleAndTimeCosmetics.map((c) => {
+            {filteredStyleCosmetics.map((c) => {
               const owned = save.ownedCosmetics.includes(c.id);
               const active = save.activeCosmetics[c.type] === c.id;
               const cost = getDiscountedCost(save, c.cost);
-              const originLabel = c.shop === 'Time Traveler Shop' ? 'Time Traveler' : 'Customization';
               return (
                 <div
                   key={c.id}
@@ -2759,7 +2814,7 @@ function MarketSection({
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-[#f5f5f7]">{c.name}</p>
                       <p className="truncate text-xs text-[#8e8e93]">
-                        {c.type} · {originLabel}
+                        {c.type} · Customization
                       </p>
                     </div>
                   </div>
@@ -2782,7 +2837,7 @@ function MarketSection({
                       onClick={() => onBuyCosmetic(c.id)}
                       className="font-mono-num min-h-[36px] shrink-0 rounded-full bg-[#d4ab5a] px-4 py-1.5 text-xs font-semibold text-[#1c1508] hover:bg-[#e3ba68] disabled:bg-[#27272c] disabled:text-[#636369]"
                     >
-                      {cost}G
+                      <RewardValue kind="gold" value={cost} iconClassName="h-3.5 w-3.5" />
                     </button>
                   )}
                 </div>
@@ -2797,8 +2852,7 @@ function MarketSection({
         categoryFilter === 'Seasonal' ||
         filteredSeasonalGear.length > 0 ||
         filteredSeasonalCosmetics.length > 0) &&
-        categoryFilter !== 'Supplies' &&
-        categoryFilter !== 'Time Traveler' && (
+        categoryFilter !== 'Supplies' && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/[0.08] bg-[#18181b] p-4">
               <div>
@@ -2867,7 +2921,7 @@ function MarketSection({
                           onClick={() => onBuy(item.id)}
                           className="font-mono-num min-h-[36px] shrink-0 rounded-full bg-[#d4ab5a] px-4 py-1.5 text-xs font-semibold text-[#1c1508] hover:bg-[#e3ba68] disabled:bg-[#27272c] disabled:text-[#636369]"
                         >
-                          {cost}G
+                          <RewardValue kind="gold" value={cost} iconClassName="h-3.5 w-3.5" />
                         </button>
                       )}
                     </div>
@@ -2908,7 +2962,7 @@ function MarketSection({
                           onClick={() => onBuyCosmetic(c.id)}
                           className="font-mono-num min-h-[36px] shrink-0 rounded-full bg-[#d4ab5a] px-4 py-1.5 text-xs font-semibold text-[#1c1508] hover:bg-[#e3ba68] disabled:bg-[#27272c] disabled:text-[#636369]"
                         >
-                          {cost}G
+                          <RewardValue kind="gold" value={cost} iconClassName="h-3.5 w-3.5" />
                         </button>
                       )}
                     </div>
@@ -2941,7 +2995,9 @@ function MarketSection({
                             .join(' · ')}
                         </p>
                       </div>
-                      <span className="font-mono-num text-[11px] font-semibold text-[#e8b84b]">{item.cost}G</span>
+                      <span className="font-mono-num text-[11px] font-semibold text-[#e8b84b]">
+                        <RewardValue kind="gold" value={item.cost} iconClassName="h-3 w-3" />
+                      </span>
                     </div>
                   ))}
                   {upcomingCosmetics.map((c) => (
@@ -2953,7 +3009,9 @@ function MarketSection({
                         <p className="truncate text-xs font-semibold text-[#f5f5f7]">{c.name}</p>
                         <p className="text-[11px] text-[#8e8e93]">{c.type} · Cosmetic</p>
                       </div>
-                      <span className="font-mono-num text-[11px] font-semibold text-[#e8b84b]">{c.cost}G</span>
+                      <span className="font-mono-num text-[11px] font-semibold text-[#e8b84b]">
+                        <RewardValue kind="gold" value={c.cost} iconClassName="h-3 w-3" />
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -3624,7 +3682,6 @@ function SettingsSection({
   save,
   onToggleSound,
   onChangeLanguage,
-  onToggleSleepingMerlin,
   onReplay,
   onExport,
   onImport,
@@ -3634,7 +3691,6 @@ function SettingsSection({
   save: HeroSave;
   onToggleSound: (enabled: boolean) => void;
   onChangeLanguage: (lang: AppLanguage) => void;
-  onToggleSleepingMerlin?: (enabled: boolean) => void;
   onReplay: () => void;
   onExport: () => void;
   onImport: (file: File) => void;
@@ -3643,7 +3699,6 @@ function SettingsSection({
 }) {
   const lang = save.language || 'en';
   const t = getT(lang);
-  const sleepingEnabled = save.sleepingMerlinEnabled !== false;
 
   const handleFile = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -3712,29 +3767,6 @@ function SettingsSection({
           {save.soundEnabled ? t.soundOn : t.soundOff}
         </button>
       </div>
-
-      {onToggleSleepingMerlin && (
-        <div className="flex flex-wrap items-center justify-between gap-4 p-5">
-          <div className="flex items-start gap-3">
-            <Moon className="mt-0.5 h-4 w-4 shrink-0 text-[#eab949]" />
-            <div>
-              <p className="text-sm font-semibold text-[#f5f5f7]">{t.sleepingMerlinLabel}</p>
-              <p className="text-xs text-[#8e8e93]">{t.sleepingMerlinDesc}</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => onToggleSleepingMerlin(!sleepingEnabled)}
-            className={`min-h-[36px] rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
-              sleepingEnabled
-                ? 'bg-[#eab949] text-[#1a1305]'
-                : 'border border-white/[0.08] bg-[#202024] text-[#8e8e93]'
-            }`}
-          >
-            {sleepingEnabled ? t.sleepingMerlinOn : t.sleepingMerlinOff}
-          </button>
-        </div>
-      )}
 
       <div className="flex flex-wrap items-center justify-between gap-4 p-5">
         <div>

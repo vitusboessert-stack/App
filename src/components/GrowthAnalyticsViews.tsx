@@ -41,6 +41,7 @@ import {
 import { MerlinAvatar } from './PixelSprite';
 import { buildHeroSpriteLayers } from '../sprites/heroSprite';
 import { mixHex } from '../sprites/PixelGrid';
+import { RewardIcon, RewardList, RewardValue } from './RewardIcons';
 
 const DOMAIN_ICONS: Record<LifeDomain, typeof BookOpen> = {
   Knowledge: BookOpen,
@@ -364,16 +365,24 @@ export function SkillTreeSection({
               stroke="rgba(255,255,255,0.16)"
               strokeWidth="1"
             />
-            <text
-              x="200"
-              y="170.5"
-              textAnchor="middle"
-              fill="#f5f5f7"
-              fontSize="7"
-              fontWeight="700"
-            >
-              {save.skillTree.skillPoints} SP
-            </text>
+            <g transform="translate(200, 168)">
+              <text
+                x="-4.5"
+                y="2.5"
+                textAnchor="middle"
+                fill="#f5f5f7"
+                fontSize="7"
+                fontWeight="700"
+              >
+                {save.skillTree.skillPoints}
+              </text>
+              <polygon
+                points="4,-3.8 7.5,-0.5 6,4.2 2,4.2 0.5,-0.5"
+                fill="#5eead4"
+                stroke="#3b0764"
+                strokeWidth="0.6"
+              />
+            </g>
           </g>
 
           {/* Icon Talent Nodes */}
@@ -488,7 +497,7 @@ export function SkillTreeSection({
               onClick={() => onUnlockNode(selectedNode.id)}
               className="font-mono-num min-h-[36px] shrink-0 rounded-full bg-[#f5f5f7] px-4 py-1.5 text-xs font-semibold text-[#111114] transition hover:bg-white disabled:bg-[#2c2c32] disabled:text-[#6e6e76]"
             >
-              Unlock · {selectedNode.cost} SP
+              Unlock · <RewardValue kind="sp" value={selectedNode.cost} iconClassName="h-3.5 w-3.5" />
             </button>
           )}
         </div>
@@ -578,7 +587,7 @@ export function SkillTreeSection({
                           }}
                           className="font-mono-num shrink-0 rounded-full bg-[#f5f5f7] px-2.5 py-1 text-[11px] font-semibold text-[#111114] hover:bg-white disabled:bg-[#2a2a30] disabled:text-[#636369]"
                         >
-                          {node.cost} SP
+                          <RewardValue kind="sp" value={node.cost} iconClassName="h-3 w-3" />
                         </button>
                       )}
                     </div>
@@ -1015,7 +1024,9 @@ export function WeeklyReviewSection({
           </div>
           <div className="rounded-xl bg-[#202024] p-3">
             <p className="text-[11px] text-[#8e8e93]">{de ? 'Boss-Schaden' : 'Boss DMG'}</p>
-            <p className="font-mono-num mt-1 text-xl font-bold text-[#fb923c]">{summary.bossDmg}</p>
+            <p className="font-mono-num mt-1 text-xl font-bold text-[#fb923c]">
+              <RewardValue kind="dmg" value={summary.bossDmg} iconClassName="h-4 w-4" />
+            </p>
           </div>
         </div>
 
@@ -1045,14 +1056,26 @@ export function WeeklyReviewSection({
             <h3 className="text-base font-semibold text-[#f5f5f7]">
               {de ? 'Top 3 Ziele für die nächste Woche' : 'Top 3 Goals for Next Week'}
             </h3>
-            <p className="mt-0.5 text-xs text-[#8e8e93]">
-              {sundayEditable
-                ? de
-                  ? 'Lege deine 3 wichtigsten Ziele fest (+35 XP & +25 Gold am Sonntag).'
-                  : 'Set your 3 highest priorities. First review each week awards +35 XP & +25 Gold.'
-                : de
-                  ? 'Diese Ziele gelten für die aktuelle Woche und können nur sonntags geändert werden.'
-                  : 'Goals are locked Monday–Saturday and can only be edited on Sundays for next week.'}
+            <p className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-[#8e8e93]">
+              {sundayEditable ? (
+                <>
+                  <span>
+                    {de ? 'Lege deine 3 wichtigsten Ziele fest (' : 'Set your 3 highest priorities ('}
+                  </span>
+                  <RewardList
+                    iconClassName="h-3.5 w-3.5"
+                    items={[
+                      { kind: 'xp', value: '+35' },
+                      { kind: 'gold', value: '+25' },
+                    ]}
+                  />
+                  <span>{de ? ' am Sonntag).' : ' on Sunday).'}</span>
+                </>
+              ) : de ? (
+                'Diese Ziele gelten für die aktuelle Woche und können nur sonntags geändert werden.'
+              ) : (
+                'Goals are locked Monday–Saturday and can only be edited on Sundays for next week.'
+              )}
             </p>
           </div>
           {!sundayEditable && (
@@ -1098,13 +1121,28 @@ export function WeeklyReviewSection({
             type="submit"
             className="min-h-[44px] w-full rounded-full bg-[#f5f5f7] px-5 py-2.5 text-sm font-semibold text-[#111114] hover:bg-white"
           >
-            {summary.alreadyReviewed
-              ? de
-                ? 'Wochenziele aktualisieren'
-                : 'Update Weekly Goals'
-              : de
-                ? 'Wochenrückblick abschließen (+35 XP · +25 Gold)'
-                : 'Complete Weekly Review (+35 XP · +25 Gold)'}
+            {summary.alreadyReviewed ? (
+              de ? (
+                'Wochenziele aktualisieren'
+              ) : (
+                'Update Weekly Goals'
+              )
+            ) : (
+              <span className="inline-flex items-center justify-center gap-1.5">
+                <span>{de ? 'Wochenrückblick abschließen' : 'Complete Weekly Review'}</span>
+                <span className="opacity-85">
+                  (
+                  <RewardList
+                    iconClassName="h-3.5 w-3.5"
+                    items={[
+                      { kind: 'xp', value: '+35' },
+                      { kind: 'gold', value: '+25' },
+                    ]}
+                  />
+                  )
+                </span>
+              </span>
+            )}
           </button>
         ) : (
           <div className="flex items-center gap-2 rounded-xl border border-white/[0.06] bg-[#111114] px-3.5 py-2.5 text-xs text-[#8e8e93]">

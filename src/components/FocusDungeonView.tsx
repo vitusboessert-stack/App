@@ -33,6 +33,7 @@ import {
 } from '../engine/game';
 import { AMBIENT_SOUNDSCAPES, unlockAudio } from '../engine/sound';
 import { getDomainLabel } from '../i18n/translations';
+import { RewardList, RewardValue, type RewardChipItem } from './RewardIcons';
 import { buildHeroSpriteLayers } from '../sprites/heroSprite';
 import { buildPetSprite } from '../sprites/worldSprites';
 import { SoundscapeCoverArt } from './RealmViews';
@@ -156,6 +157,7 @@ interface PetBonusPopup {
   id: number;
   startedAt: number;
   label: string;
+  kind: 'gold' | 'dmg' | 'hp';
   color: string;
 }
 
@@ -804,16 +806,24 @@ function PixelDeathBurst({
       <rect x={cx + spread * 0.7} y={cy - spread * 1.2} width="2" height="2" fill="#ffffff" />
       <rect x={cx - spread * 0.9} y={cy + spread * 0.3} width="2" height="2" fill={color} />
       <rect x={cx + spread * 0.9} y={cy + spread * 0.25} width="2" height="2" fill={color} />
-      <text
-        x={cx}
-        y={Math.round(cy - 10 - progress * 16)}
-        textAnchor="middle"
-        fill="#fde047"
-        fontSize="7.5"
-        fontWeight="800"
-      >
-        +XP!
-      </text>
+      <g transform={`translate(${cx}, ${Math.round(cy - 14 - progress * 16)})`}>
+        <text
+          x="-4"
+          y="3"
+          textAnchor="middle"
+          fill="#fde047"
+          fontSize="7.5"
+          fontWeight="800"
+        >
+          +
+        </text>
+        <path
+          d="M3 -4.5 L4.6 -1.4 L7.7 0 L4.6 1.4 L3 4.5 L1.4 1.4 L-1.7 0 L1.4 -1.4 Z"
+          fill="#fde047"
+          stroke="#78460b"
+          strokeWidth="0.6"
+        />
+      </g>
     </g>
   );
 }
@@ -1122,10 +1132,10 @@ export function FocusDungeonView({
           const cycleIdx = Math.floor(clearedNum / 2) - 1;
           const perk =
             cycleIdx % 3 === 0
-              ? { label: '+3 Gold', color: '#fde047' }
+              ? { label: '+3', kind: 'gold' as const, color: '#fde047' }
               : cycleIdx % 3 === 1
-                ? { label: '+4 DMG', color: '#fb923c' }
-                : { label: '+2 HP', color: '#5ce09e' };
+                ? { label: '+4', kind: 'dmg' as const, color: '#fb923c' }
+                : { label: '+2', kind: 'hp' as const, color: '#5ce09e' };
           newPetPopups.push({ id: now + clearedNum, startedAt: now, ...perk });
         }
       }
@@ -1296,7 +1306,6 @@ export function FocusDungeonView({
     );
   };
 
-  const lifetimeRooms = Math.floor((save.focus.totalMinutes || 0) / 5);
   const currentMonsterName = getMonsterName(currentRoomIndex, de);
   const activeWeaponId = save.costumeMode ? save.costume?.Weapon : save.equipped?.Weapon;
 
@@ -1304,30 +1313,9 @@ export function FocusDungeonView({
     <section className="space-y-5">
       {/* Section Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-[-0.02em] text-[#f5f5f7]">
-            {de ? 'Fokus-Dungeon' : 'Focus Dungeon'}
-          </h1>
-          <p className="mt-0.5 text-xs text-[#8e8e93]">
-            {de
-              ? 'Alle 5 Minuten räumt dein Held eine Kammer · Am Ende wartet eine Schatztruhe'
-              : 'Your hero clears 1 dungeon chamber every 5 minutes · Open the chest at completion'}
-          </p>
-        </div>
-
-        <div className="font-mono-num flex items-center gap-3 text-xs text-[#a1a1aa]">
-          <span>
-            <strong className="text-[#f5f5f7]">{save.focus.sessionsCompleted}</strong> Runs
-          </span>
-          <span>·</span>
-          <span>
-            <strong className="text-[#f5f5f7]">{lifetimeRooms}</strong> {de ? 'Kammern' : 'Rooms'}
-          </span>
-          <span>·</span>
-          <span>
-            <strong className="text-[#f5f5f7]">{save.focus.totalMinutes}m</strong>
-          </span>
-        </div>
+        <h1 className="text-2xl font-semibold tracking-[-0.02em] text-[#f5f5f7]">
+          {de ? 'Fokus-Dungeon' : 'Focus Dungeon'}
+        </h1>
       </div>
 
       {/* Boss Focus-Ward Synergy Notice */}
@@ -1346,7 +1334,12 @@ export function FocusDungeonView({
               </p>
             </div>
           </div>
-          <span className="font-mono-num shrink-0 text-xs font-bold text-[#93c5fd]">2.2× DMG</span>
+          <RewardValue
+            kind="dmg"
+            value="2.2×"
+            className="shrink-0 text-xs font-bold text-[#93c5fd]"
+            iconClassName="h-3.5 w-3.5"
+          />
         </div>
       )}
 
@@ -1362,23 +1355,43 @@ export function FocusDungeonView({
                 <p className="text-sm font-bold text-[#fef08a]">
                   {de ? 'Schatztruhe geöffnet!' : 'Dungeon Treasure Chest Opened!'}
                 </p>
-                <p className="font-mono-num mt-1 text-xs font-semibold text-[#f5f5f7]">
-                  {lastResult.roomsCleared} {de ? 'Kammern geräumt' : 'chambers cleared'} · +
-                  {lastResult.xp} XP · +{lastResult.gold} Gold · +{lastResult.bossDmg} Boss DMG
-                  {lastResult.bonusTreats > 0
-                    ? ` · +${lastResult.bonusTreats} ${de ? 'Leckerli' : 'Treats'}`
-                    : ''}
-                </p>
+                <div className="font-mono-num mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-semibold text-[#f5f5f7]">
+                  <span>
+                    {lastResult.roomsCleared} {de ? 'Kammern geräumt' : 'chambers cleared'} ·
+                  </span>
+                  <RewardList
+                    iconClassName="h-3.5 w-3.5"
+                    items={[
+                      { kind: 'xp', value: `+${lastResult.xp}` },
+                      { kind: 'gold', value: `+${lastResult.gold}` },
+                      { kind: 'dmg', value: `+${lastResult.bossDmg}` },
+                      ...(lastResult.bonusTreats > 0
+                        ? [{ kind: 'treats' as const, value: `+${lastResult.bonusTreats}` }]
+                        : []),
+                    ]}
+                  />
+                </div>
                 {lastResult.petName &&
                   ((lastResult.petBonusGold || 0) > 0 ||
                     (lastResult.petBonusDmg || 0) > 0 ||
                     (lastResult.petHealHp || 0) > 0) && (
-                    <p className="mt-1 text-[11px] font-semibold text-[#67e8f9]">
-                      {lastResult.petName}:
-                      {(lastResult.petBonusGold || 0) > 0 ? ` +${lastResult.petBonusGold} Gold` : ''}
-                      {(lastResult.petBonusDmg || 0) > 0 ? ` +${lastResult.petBonusDmg} DMG` : ''}
-                      {(lastResult.petHealHp || 0) > 0 ? ` +${lastResult.petHealHp} HP` : ''}
-                    </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-[#67e8f9]">
+                      <span>{lastResult.petName}:</span>
+                      <RewardList
+                        iconClassName="h-3.5 w-3.5"
+                        items={[
+                          ...((lastResult.petBonusGold || 0) > 0
+                            ? [{ kind: 'gold' as const, value: `+${lastResult.petBonusGold}` }]
+                            : []),
+                          ...((lastResult.petBonusDmg || 0) > 0
+                            ? [{ kind: 'dmg' as const, value: `+${lastResult.petBonusDmg}` }]
+                            : []),
+                          ...((lastResult.petHealHp || 0) > 0
+                            ? [{ kind: 'hp' as const, value: `+${lastResult.petHealHp}` }]
+                            : []),
+                        ]}
+                      />
+                    </div>
                   )}
                 {lastResult.questCompleted && (
                   <p className="mt-1 text-[11px] font-semibold text-[#30d158]">
@@ -1754,19 +1767,38 @@ export function FocusDungeonView({
                                   height="2"
                                   fill="#67e8f9"
                                 />
-                                <text
-                                  x={petDrawX + 9}
-                                  y={Math.round(petDrawY - 4 - pt * 16)}
-                                  textAnchor="middle"
-                                  fill={pp.color}
-                                  stroke="#09090d"
-                                  strokeWidth="1.4"
-                                  paintOrder="stroke"
-                                  fontSize="7"
-                                  fontWeight="800"
-                                >
-                                  {pp.label}
-                                </text>
+                                <g transform={`translate(${petDrawX + 9}, ${Math.round(petDrawY - 6 - pt * 16)})`}>
+                                  <text
+                                    x="-3.5"
+                                    y="2.5"
+                                    textAnchor="middle"
+                                    fill={pp.color}
+                                    stroke="#09090d"
+                                    strokeWidth="1.4"
+                                    paintOrder="stroke"
+                                    fontSize="7"
+                                    fontWeight="800"
+                                  >
+                                    {pp.label}
+                                  </text>
+                                  {pp.kind === 'gold' ? (
+                                    <circle cx="5.5" cy="0" r="2.7" fill="#fde047" stroke="#6b3e07" strokeWidth="0.7" />
+                                  ) : pp.kind === 'dmg' ? (
+                                    <path
+                                      d="M3.2 2.4L7.8 -2.2M4.4 0.8L6.2 2.6"
+                                      stroke="#fb923c"
+                                      strokeWidth="1.4"
+                                      strokeLinecap="round"
+                                    />
+                                  ) : (
+                                    <path
+                                      d="M5.5 2.7L3.1 0.3C2.5 -0.3 2.5 -1.3 3.2 -1.9C3.8 -2.5 4.8 -2.3 5.5 -1.5C6.2 -2.3 7.2 -2.5 7.8 -1.9C8.5 -1.3 8.5 -0.3 7.9 0.3L5.5 2.7Z"
+                                      fill="#5ce09e"
+                                      stroke="#09090d"
+                                      strokeWidth="0.6"
+                                    />
+                                  )}
+                                </g>
                               </g>
                             );
                           })}
@@ -2179,10 +2211,19 @@ export function FocusDungeonView({
                 {de ? 'Truhen-Belohnung:' : 'Chest Reward:'}
               </span>
               <span className="font-mono-num font-semibold text-[#f5f5f7]">
-                +{previewRewards.xp} XP · +{previewRewards.gold} Gold · +{previewRewards.dmg} DMG
-                {previewRewards.treats > 0
-                  ? ` · +${previewRewards.treats} ${de ? 'Leckerli' : 'Treats'}`
-                  : ''}
+                <RewardList
+                  iconClassName="h-3.5 w-3.5"
+                  items={
+                    [
+                      { kind: 'xp', value: `+${previewRewards.xp}` },
+                      { kind: 'gold', value: `+${previewRewards.gold}` },
+                      { kind: 'dmg', value: `+${previewRewards.dmg}` },
+                      ...(previewRewards.treats > 0
+                        ? [{ kind: 'treats' as const, value: `+${previewRewards.treats}` }]
+                        : []),
+                    ] as RewardChipItem[]
+                  }
+                />
               </span>
             </div>
           </div>

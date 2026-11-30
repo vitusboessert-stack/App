@@ -5,6 +5,7 @@ import {
   CalendarCheck2,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Compass,
   Flame,
@@ -132,6 +133,13 @@ import { BossSprite, HeroAvatar, MerlinAvatar, QuestBoardIcon } from './componen
 import { OfflineIndicator, PWAInstallButton } from './components/PwaControls';
 import { RankEmblem } from './components/RankBadgeArt';
 import { RealmViews } from './components/RealmViews';
+import {
+  DomainBadgeIcon,
+  FormattedRewardText,
+  RewardIcon,
+  RewardList,
+  RewardValue,
+} from './components/RewardIcons';
 
 type AppScreen = 'splash' | 'start' | 'onboarding' | 'game';
 
@@ -172,7 +180,6 @@ export default function App() {
   const [undoSnapshot, setUndoSnapshot] = useState<HeroSave | null>(null);
   const [focusNowMs, setFocusNowMs] = useState(() => Date.now());
   const [lastFocusResult, setLastFocusResult] = useState<FocusClaimResult | null>(null);
-  const [currentHour, setCurrentHour] = useState(() => new Date().getHours());
   const [dragState, setDragState] = useState<DragItemState | null>(null);
   const toastTimer = useRef<number | null>(null);
   const pendingDragRef = useRef<{
@@ -182,10 +189,26 @@ export default function App() {
     sourceSlot: TimeOfDay;
     startX: number;
     startY: number;
+    pointerId: number;
     timerId: number;
   } | null>(null);
+  const dragPointerIdRef = useRef<number | null>(null);
+  const dragPointerPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const dragLatestRef = useRef<DragItemState | null>(null);
   const justDraggedRef = useRef(false);
+  const [autoCollapseDone, setAutoCollapseDone] = useState<boolean>(() => {
+    try {
+      const savedPref = window.localStorage.getItem('arcana_auto_collapse_done');
+      return savedPref === null ? true : savedPref === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [slotOpenOverrides, setSlotOpenOverrides] = useState<Record<string, boolean>>({});
+  const [shimmerSlots, setShimmerSlots] = useState<Record<string, boolean>>({});
+  const [holdingOpenSlots, setHoldingOpenSlots] = useState<Record<string, boolean>>({});
+  const prevSlotCompleteRef = useRef<Record<string, boolean> | null>(null);
+  const slotTimersRef = useRef<Record<string, number>>({});
 
   const atmos = useAtmosphere(save?.atmosphereMode || 'auto');
 
@@ -205,9 +228,106 @@ export default function App() {
   useEffect(() => {
     return () => {
       if (toastTimer.current) window.clearTimeout(toastTimer.current);
+      Object.values(slotTimersRef.current).forEach((tid) => window.clearTimeout(tid));
       stopAmbientSoundscape();
     };
   }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('arcana_auto_collapse_done', String(autoCollapseDone));
+    } catch {
+      // ignore storage errors
+    }
+  }, [autoCollapseDone]);
+
+  useEffect(() => {
+    if (!save) return;
+    const todayKey = today();
+    const dueList = save.habits.filter((h) => isHabitDue(h));
+    const nextStatus: Record<string, boolean> = {};
+
+    for (const slot of TIME_SLOT_ORDER) {
+      const slotGood = dueList.filter((h) => (h.timeOfDay || 'any') === slot && h.kind === 'good');
+      nextStatus[`habit:${slot}`] =
+        slotGood.length > 0 && slotGood.every((h) => h.doneDates.includes(todayKey));
+
+      const slotTodos = save.todos.filter((td) => (td.timeOfDay || 'any') === slot);
+      nextStatus[`todo:${slot}`] =
+        slotTodos.length > 0 && slotTodos.every((td) => td.done);
+    }
+
+    const prev = prevSlotCompleteRef.current;
+    if (prev !== null) {
+      const newlyDone: string[] = [];
+      const reopened: string[] = [];
+
+      for (const key of Object.keys(nextStatus)) {
+        if (nextStatus[key] && !prev[key]) newlyDone.push(key);
+        else if (!nextStatus[key] && prev[key]) reopened.push(key);
+      }
+
+      if (newlyDone.length > 0) {
+        setShimmerSlots((curr) => {
+          const copy = { ...curr };
+          newlyDone.forEach((k) => {
+            copy[k] = true;
+          });
+          return copy;
+        });
+        setHoldingOpenSlots((curr) => {
+          const copy = { ...curr };
+          newlyDone.forEach((k) => {
+            copy[k] = true;
+          });
+          return copy;
+        });
+        setSlotOpenOverrides((curr) => {
+          const copy = { ...curr };
+          newlyDone.forEach((k) => {
+            delete copy[k];
+          });
+          return copy;
+        });
+
+        newlyDone.forEach((k) => {
+          const sTimerKey = `shimmer:${k}`;
+          if (slotTimersRef.current[sTimerKey]) window.clearTimeout(slotTimersRef.current[sTimerKey]);
+          slotTimersRef.current[sTimerKey] = window.setTimeout(() => {
+            setShimmerSlots((curr) => {
+              if (!curr[k]) return curr;
+              const copy = { ...curr };
+              delete copy[k];
+              return copy;
+            });
+          }, 1450);
+
+          const hTimerKey = `hold:${k}`;
+          if (slotTimersRef.current[hTimerKey]) window.clearTimeout(slotTimersRef.current[hTimerKey]);
+          slotTimersRef.current[hTimerKey] = window.setTimeout(() => {
+            setHoldingOpenSlots((curr) => {
+              if (!curr[k]) return curr;
+              const copy = { ...curr };
+              delete copy[k];
+              return copy;
+            });
+          }, 780);
+        });
+      }
+
+      if (reopened.length > 0) {
+        setSlotOpenOverrides((curr) => {
+          const copy = { ...curr };
+          reopened.forEach((k) => {
+            delete copy[k];
+          });
+          return copy;
+        });
+      }
+    }
+
+    prevSlotCompleteRef.current = nextStatus;
+  }, [save]);
 
   useEffect(() => {
     if (!save || screen !== 'game') {
@@ -237,16 +357,6 @@ export default function App() {
     const id = window.setInterval(() => setFocusNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, [screen, Boolean(save?.focus?.active)]);
-
-  useEffect(() => {
-    const refreshHour = () => setCurrentHour(new Date().getHours());
-    const id = window.setInterval(refreshHour, 60000);
-    window.addEventListener('focus', refreshHour);
-    return () => {
-      window.clearInterval(id);
-      window.removeEventListener('focus', refreshHour);
-    };
-  }, []);
 
   // Auto-rollover check when app regains focus or midnight passes while open
   useEffect(() => {
@@ -287,40 +397,95 @@ export default function App() {
 
   useEffect(() => {
     if (!dragState) return;
-    const handleMove = (e: PointerEvent) => {
-      e.preventDefault();
-      const els = document.elementsFromPoint(e.clientX, e.clientY);
+    const activeKind = dragState.kind;
+    const prevBodyTouchAction = document.body.style.touchAction;
+    const prevBodyUserSelect = document.body.style.userSelect;
+    document.body.style.touchAction = 'none';
+    document.body.style.userSelect = 'none';
+
+    let rafId = 0;
+    const stepAutoScroll = () => {
+      const y = dragPointerPosRef.current.y;
+      const vh = window.innerHeight;
+      const edge = 76;
+      if (y > 0 && y < edge) {
+        const strength = (edge - y) / edge;
+        window.scrollBy(0, -Math.max(1, Math.round(strength * 4.5)));
+      } else if (y > vh - edge) {
+        const strength = (y - (vh - edge)) / edge;
+        window.scrollBy(0, Math.max(1, Math.round(strength * 4.5)));
+      }
+      rafId = window.requestAnimationFrame(stepAutoScroll);
+    };
+    rafId = window.requestAnimationFrame(stepAutoScroll);
+
+    const resolveTargetAtPoint = (clientX: number, clientY: number) => {
+      const els = document.elementsFromPoint(clientX, clientY);
       let foundId: string | null = null;
       let foundSlot: TimeOfDay | null = null;
       for (const el of els) {
         const dndKind = el.getAttribute('data-dnd-kind');
         if (!foundId) {
           const itemId = el.getAttribute('data-dnd-item-id');
-          if (itemId && dndKind === dragState.kind) {
-            foundId = itemId;
+          if (itemId && dndKind === activeKind) {
+            const rect = el.getBoundingClientRect();
+            const inset = Math.min(10, rect.height * 0.16);
+            if (clientY >= rect.top + inset && clientY <= rect.bottom - inset) {
+              foundId = itemId;
+            }
           }
         }
         if (!foundSlot) {
           const slotAttr = el.getAttribute('data-dnd-slot') as TimeOfDay | null;
-          if (slotAttr && dndKind === dragState.kind) {
+          if (slotAttr && dndKind === activeKind) {
             foundSlot = slotAttr;
           }
         }
         if (foundId && foundSlot) break;
       }
+      return { foundId, foundSlot };
+    };
+
+    const handleMove = (e: PointerEvent) => {
+      if (dragPointerIdRef.current !== null && e.pointerId !== dragPointerIdRef.current) return;
+      if (e.cancelable) e.preventDefault();
+      dragPointerPosRef.current = { x: e.clientX, y: e.clientY };
+      const { foundId, foundSlot } = resolveTargetAtPoint(e.clientX, e.clientY);
       setDragState((prev) => {
         if (!prev) return null;
         return {
           ...prev,
           x: e.clientX,
           y: e.clientY,
-          overId: foundId,
+          overId: foundId ?? (foundSlot && foundSlot !== prev.overSlot ? null : prev.overId),
           overSlot: foundSlot || prev.overSlot,
         };
       });
     };
 
-    const finishDrag = () => {
+    const preventTouchScroll = (e: TouchEvent) => {
+      if (e.cancelable) e.preventDefault();
+      const t0 = e.touches[0];
+      if (!t0) return;
+      dragPointerPosRef.current = { x: t0.clientX, y: t0.clientY };
+      const { foundId, foundSlot } = resolveTargetAtPoint(t0.clientX, t0.clientY);
+      setDragState((prev) => {
+        if (!prev) return null;
+        return {
+          ...prev,
+          x: t0.clientX,
+          y: t0.clientY,
+          overId: foundId ?? (foundSlot && foundSlot !== prev.overSlot ? null : prev.overId),
+          overSlot: foundSlot || prev.overSlot,
+        };
+      });
+    };
+
+    const finishDrag = (e?: PointerEvent | TouchEvent) => {
+      if (e && 'pointerId' in e && dragPointerIdRef.current !== null && e.pointerId !== dragPointerIdRef.current) {
+        return;
+      }
+      dragPointerIdRef.current = null;
       const latest = dragLatestRef.current;
       clearPendingDrag();
       setDragState(null);
@@ -344,11 +509,18 @@ export default function App() {
     };
 
     window.addEventListener('pointermove', handleMove, { passive: false });
+    window.addEventListener('touchmove', preventTouchScroll, { passive: false });
     window.addEventListener('pointerup', finishDrag);
+    window.addEventListener('touchend', finishDrag);
     window.addEventListener('pointercancel', finishDrag);
     return () => {
+      window.cancelAnimationFrame(rafId);
+      document.body.style.touchAction = prevBodyTouchAction;
+      document.body.style.userSelect = prevBodyUserSelect;
       window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('touchmove', preventTouchScroll);
       window.removeEventListener('pointerup', finishDrag);
+      window.removeEventListener('touchend', finishDrag);
       window.removeEventListener('pointercancel', finishDrag);
     };
   }, [Boolean(dragState)]);
@@ -583,10 +755,6 @@ export default function App() {
     todoTimeFilter === 'all'
       ? save.todos
       : save.todos.filter((td) => (td.timeOfDay || 'any') === todoTimeFilter);
-  const isEveningHour = currentHour >= 20 || currentHour < 5;
-  const isSleepingMerlinEnabled = save.sleepingMerlinEnabled !== false;
-  const isSleepingMerlinActive = isEveningHour && isSleepingMerlinEnabled;
-
   const beginCardDrag = (
     kind: 'habit' | 'todo',
     id: string,
@@ -594,10 +762,21 @@ export default function App() {
     sourceSlot: TimeOfDay,
     x: number,
     y: number,
-    immediate: boolean
+    immediate: boolean,
+    pointerId = -1,
+    captureEl?: HTMLElement | null
   ) => {
     clearPendingDrag();
+    dragPointerPosRef.current = { x, y };
     if (immediate) {
+      dragPointerIdRef.current = pointerId >= 0 ? pointerId : null;
+      if (captureEl && pointerId >= 0) {
+        try {
+          captureEl.setPointerCapture(pointerId);
+        } catch {
+          // ignore
+        }
+      }
       if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
         try {
           navigator.vibrate(10);
@@ -610,6 +789,7 @@ export default function App() {
     }
     const timerId = window.setTimeout(() => {
       pendingDragRef.current = null;
+      dragPointerIdRef.current = pointerId >= 0 ? pointerId : null;
       if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
         try {
           navigator.vibrate(12);
@@ -618,14 +798,14 @@ export default function App() {
         }
       }
       setDragState({ kind, id, title, sourceSlot, overId: id, overSlot: sourceSlot, x, y });
-    }, 220);
-    pendingDragRef.current = { kind, id, title, sourceSlot, startX: x, startY: y, timerId };
+    }, 260);
+    pendingDragRef.current = { kind, id, title, sourceSlot, startX: x, startY: y, pointerId, timerId };
   };
 
   const trackCardHoldMove = (x: number, y: number) => {
     const p = pendingDragRef.current;
     if (!p) return;
-    if (Math.hypot(x - p.startX, y - p.startY) > 8) {
+    if (Math.hypot(x - p.startX, y - p.startY) > 16) {
       clearPendingDrag();
     }
   };
@@ -682,17 +862,7 @@ export default function App() {
   };
 
   return (
-    <div
-      className={`min-h-dvh w-full max-w-full overflow-x-clip pb-[calc(env(safe-area-inset-bottom)+6.5rem)] lg:pb-14 ${
-        isSleepingMerlinActive ? 'sleeping-merlin-root' : ''
-      }`}
-    >
-      {isSleepingMerlinActive && (
-        <div
-          aria-hidden="true"
-          className="sleeping-merlin-veil pointer-events-none fixed inset-0 z-40"
-        />
-      )}
+    <div className="min-h-dvh w-full max-w-full overflow-x-clip pb-[calc(env(safe-area-inset-bottom)+6.5rem)] lg:pb-14">
       <OfflineIndicator lang={lang} />
 
       {/* Desktop Top Navigation — Apple Dark Glass */}
@@ -833,55 +1003,12 @@ export default function App() {
                 <span className="font-mono-num hidden text-[#8e8e93] sm:inline">
                   STR {heroStats.str} · DEF {heroStats.def} · INT {heroStats.int} · AGI {heroStats.agi}
                 </span>
-                <span className="font-mono-num rounded-full border border-[#eab949]/25 bg-[#202024] px-3 py-0.5 font-semibold text-[#eab949]">
-                  ● {save.gold}
+                <span className="font-mono-num inline-flex items-center gap-1 rounded-full border border-[#eab949]/25 bg-[#202024] px-3 py-0.5 font-semibold text-[#eab949]">
+                  <RewardIcon kind="gold" className="h-3.5 w-3.5" />
+                  <span>{save.gold}</span>
                 </span>
               </div>
             </div>
-
-            {isEveningHour && (
-              <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-[#eab949]/20 bg-[#141218] px-3 py-2">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <div className="grid h-8 w-6 shrink-0 place-items-center overflow-hidden rounded-lg border border-white/[0.08] bg-[#100e14]">
-                    <MerlinAvatar
-                      sleeping={isSleepingMerlinActive}
-                      includeBackground={false}
-                      classNameWrapper="h-8 w-6"
-                    />
-                  </div>
-                  <p className="truncate text-xs text-[#d4d4d8]">
-                    {isSleepingMerlinActive
-                      ? lang === 'de'
-                        ? 'Schlafender Merlin · Warmlicht ab 20 Uhr aktiv'
-                        : 'Sleeping Merlin · Warm night light active'
-                      : lang === 'de'
-                        ? 'Abendlicht pausiert'
-                        : 'Evening dim light paused'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    mutate((d) => {
-                      d.sleepingMerlinEnabled = !isSleepingMerlinEnabled;
-                    })
-                  }
-                  className={`min-h-[30px] shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
-                    isSleepingMerlinActive
-                      ? 'border border-[#eab949]/35 bg-[#eab949]/15 text-[#fde68a] hover:bg-[#eab949]/25'
-                      : 'border border-white/[0.08] bg-[#202024] text-[#8e8e93] hover:text-[#f5f5f7]'
-                  }`}
-                >
-                  {isSleepingMerlinActive
-                    ? lang === 'de'
-                      ? 'Aus'
-                      : 'Off'
-                    : lang === 'de'
-                      ? 'Warmlicht An'
-                      : 'Enable'}
-                </button>
-              </div>
-            )}
           </section>
         )}
 
@@ -1032,7 +1159,13 @@ export default function App() {
 
                             <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#7a6448]/20 pt-2.5">
                               <span className="font-mono-num text-[11px] font-bold text-[#111113]">
-                                +{q.xpReward} XP · +{q.goldReward}G
+                                <RewardList
+                                  iconClassName="h-3.5 w-3.5"
+                                  items={[
+                                    { kind: 'xp', value: `+${q.xpReward}` },
+                                    { kind: 'gold', value: `+${q.goldReward}` },
+                                  ]}
+                                />
                               </span>
 
                               <button
@@ -1084,7 +1217,7 @@ export default function App() {
                             : 'bg-gradient-to-r from-[#e0ab43] to-[#f4c763] text-[#241606] shadow-md hover:brightness-105'
                         }`}
                       >
-                        {dailyBoard.bonusClaimed ? t.dailyBoardClaimed : t.dailyBoardClaimBtn}
+                        {dailyBoard.bonusClaimed ? t.dailyBoardClaimed : <FormattedRewardText text={t.dailyBoardClaimBtn} />}
                       </button>
                     )}
                   </div>
@@ -1095,9 +1228,9 @@ export default function App() {
                 )}
               </div>
 
-              {/* Time-of-Day Filter */}
+              {/* Time-of-Day Filter + Auto-Collapse Toggle */}
               {dueHabits.length > 0 && (
-                <div className="w-full">
+                <div className="flex w-full flex-wrap items-center justify-between gap-2">
                   <div className="grid w-full grid-cols-5 gap-1 rounded-2xl border border-white/[0.07] bg-[#18181b] p-1 sm:inline-flex sm:w-auto">
                     {(['all', 'morning', 'day', 'evening', 'any'] as const).map((slot) => {
                       const active = timeFilter === slot;
@@ -1117,6 +1250,26 @@ export default function App() {
                       );
                     })}
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAutoCollapseDone((v) => !v);
+                      setSlotOpenOverrides({});
+                    }}
+                    title={
+                      lang === 'de'
+                        ? 'Erledigte Tageszeiten automatisch einklappen'
+                        : 'Automatically collapse finished time sections'
+                    }
+                    className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                      autoCollapseDone
+                        ? 'border-[#eab949]/35 bg-[#eab949]/10 text-[#eab949]'
+                        : 'border-white/[0.07] bg-[#18181b] text-[#8e8e93] hover:text-[#f5f5f7]'
+                    }`}
+                  >
+                    <ChevronDown className={`h-3.5 w-3.5 transition-transform ${autoCollapseDone ? '' : '-rotate-90'}`} />
+                    <span>{lang === 'de' ? 'Auto-Einklappen' : 'Auto-Collapse'}</span>
+                  </button>
                 </div>
               )}
 
@@ -1251,6 +1404,17 @@ export default function App() {
                     const slotHabits = filteredDueHabits.filter((h) => (h.timeOfDay || 'any') === slot);
                     const slotGood = slotHabits.filter((h) => h.kind === 'good');
                     const slotDoneCount = slotGood.filter((h) => h.doneDates.includes(today())).length;
+                    const isSlotComplete = slotGood.length > 0 && slotDoneCount === slotGood.length;
+                    const slotKey = `habit:${slot}`;
+                    const isShimmering = Boolean(shimmerSlots[slotKey]);
+                    const isHoldingOpen = Boolean(holdingOpenSlots[slotKey]);
+                    const defaultCollapsed = isSlotComplete && autoCollapseDone && !isHoldingOpen;
+                    const isCollapsed =
+                      dragState?.kind === 'habit'
+                        ? false
+                        : slotKey in slotOpenOverrides
+                          ? !slotOpenOverrides[slotKey]
+                          : defaultCollapsed;
                     const isSlotDropTarget = dragState?.kind === 'habit' && dragState.overSlot === slot;
 
                     return (
@@ -1258,43 +1422,91 @@ export default function App() {
                         key={slot}
                         data-dnd-kind="habit"
                         data-dnd-slot={slot}
-                        className={`rounded-2xl transition-colors ${
+                        className={`relative overflow-hidden rounded-2xl transition-all duration-500 ${
                           isSlotDropTarget
                             ? 'bg-[#eab949]/[0.05] p-2 ring-1 ring-[#eab949]/50'
                             : dragState?.kind === 'habit'
                               ? 'border border-dashed border-white/[0.1] p-2'
-                              : ''
+                              : isSlotComplete
+                                ? 'border border-[#eab949]/30 bg-gradient-to-br from-[#eab949]/[0.07] via-[#18181b]/70 to-[#eab949]/[0.02] p-2.5 shadow-[0_0_24px_rgba(234,185,73,0.06)]'
+                                : ''
                         }`}
                       >
-                        <div className="mb-2 flex items-center justify-between px-1">
-                          <div className="flex items-center gap-2">
-                            {renderSlotIcon(slot)}
-                            <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#a1a1aa]">
-                              {getTimeOfDayLabel(slot, lang)}
-                            </h3>
-                          </div>
-                          <span className="font-mono-num text-[11px] font-semibold text-[#636369]">
-                            {slotGood.length > 0 ? `${slotDoneCount}/${slotGood.length}` : slotHabits.length}
-                          </span>
+                        {isShimmering && (
+                          <div
+                            aria-hidden="true"
+                            className="animate-section-gold-shimmer pointer-events-none absolute inset-0 z-10"
+                          />
+                        )}
+                        <div className={`flex items-center justify-between px-1 ${isCollapsed ? 'py-0.5' : 'mb-2'}`}>
+                          {isSlotComplete ? (
+                            <button
+                              type="button"
+                              aria-expanded={!isCollapsed}
+                              onClick={() =>
+                                setSlotOpenOverrides((curr) => ({
+                                  ...curr,
+                                  [slotKey]: isCollapsed,
+                                }))
+                              }
+                              className="flex w-full items-center justify-between gap-2 text-left"
+                            >
+                              <div className="flex min-w-0 items-center gap-2">
+                                {renderSlotIcon(slot)}
+                                <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#f4d786]">
+                                  {getTimeOfDayLabel(slot, lang)}
+                                </h3>
+                                <span className="inline-flex items-center gap-1 rounded-full border border-[#eab949]/30 bg-[#eab949]/10 px-2 py-0.5 text-[10px] font-semibold text-[#eab949]">
+                                  <Check className="h-2.5 w-2.5 stroke-[2.8]" />
+                                  {lang === 'de' ? 'Fertig für heute' : 'Done for today'}
+                                </span>
+                              </div>
+                              <span className="flex shrink-0 items-center gap-1.5 font-mono-num text-[11px] font-semibold text-[#eab949]">
+                                <span>{`${slotDoneCount}/${slotGood.length}`}</span>
+                                <ChevronDown
+                                  className={`h-3.5 w-3.5 transition-transform duration-300 ${
+                                    isCollapsed ? '-rotate-90' : 'rotate-0'
+                                  }`}
+                                />
+                              </span>
+                            </button>
+                          ) : (
+                            <>
+                              <div className="flex items-center gap-2">
+                                {renderSlotIcon(slot)}
+                                <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#a1a1aa]">
+                                  {getTimeOfDayLabel(slot, lang)}
+                                </h3>
+                              </div>
+                              <span className="font-mono-num text-[11px] font-semibold text-[#636369]">
+                                {slotGood.length > 0 ? `${slotDoneCount}/${slotGood.length}` : slotHabits.length}
+                              </span>
+                            </>
+                          )}
                         </div>
 
                         {slotHabits.length > 0 ? (
-                          <div className="space-y-2">
-                            {slotHabits.map((h) => {
-                              const isGood = h.kind === 'good';
-                              const done = h.doneDates.includes(today());
-                              const slipped = h.slips.includes(today());
-                              const priority = h.priority || 'B';
-                              const pCfg = PRIORITY_CONFIG[priority];
-                              const domain = h.domain || inferDomain(h.title);
-                              const dMeta = DOMAIN_META[domain];
-                              const isBossWeakness = isGood && domain === bossAffinity;
-                              const scaledReward = getHabitRewardPreview(save, priority);
-                              const isDraggingThis = dragState?.kind === 'habit' && dragState.id === h.id;
-                              const isDropHover =
-                                dragState?.kind === 'habit' &&
-                                dragState.id !== h.id &&
-                                dragState.overId === h.id;
+                          <div
+                            className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
+                              isCollapsed ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'
+                            }`}
+                          >
+                            <div className="overflow-hidden">
+                              <div className="space-y-2">
+                                {slotHabits.map((h) => {
+                                  const isGood = h.kind === 'good';
+                                  const done = h.doneDates.includes(today());
+                                  const slipped = h.slips.includes(today());
+                                  const priority = h.priority || 'B';
+                                  const pCfg = PRIORITY_CONFIG[priority];
+                                  const domain = h.domain || inferDomain(h.title);
+                                  const isBossWeakness = isGood && domain === bossAffinity;
+                                  const scaledReward = getHabitRewardPreview(save, priority);
+                                  const isDraggingThis = dragState?.kind === 'habit' && dragState.id === h.id;
+                                  const isDropHover =
+                                    dragState?.kind === 'habit' &&
+                                    dragState.id !== h.id &&
+                                    dragState.overId === h.id;
 
                               return (
                                 <div
@@ -1306,7 +1518,7 @@ export default function App() {
                                     if (e.button !== 0 && e.pointerType === 'mouse') return;
                                     const targetEl = e.target as HTMLElement;
                                     if (targetEl.closest('[data-no-hold-drag]')) return;
-                                    beginCardDrag('habit', h.id, h.title, slot, e.clientX, e.clientY, false);
+                                    beginCardDrag('habit', h.id, h.title, slot, e.clientX, e.clientY, false, e.pointerId);
                                   }}
                                   onPointerMove={(e) => trackCardHoldMove(e.clientX, e.clientY)}
                                   onPointerUp={clearPendingDrag}
@@ -1427,13 +1639,11 @@ export default function App() {
                                       <div className="flex min-w-0 items-center gap-2 truncate">
                                         {isGood ? (
                                           <>
-                                            <span className="font-semibold" style={{ color: dMeta.color }}>
-                                              {getDomainLabel(domain, lang)}
-                                            </span>
+                                            <DomainBadgeIcon domain={domain} label={getDomainLabel(domain, lang)} />
                                             {isBossWeakness && (
                                               <span className="inline-flex items-center gap-0.5 rounded bg-[#fb923c]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#fb923c]">
                                                 <Flame className="h-2.5 w-2.5" />
-                                                {t.bossWeaknessBonus}
+                                                <FormattedRewardText text={t.bossWeaknessBonus} iconClassName="h-3 w-3" />
                                               </span>
                                             )}
                                             {!done && (h.consecutiveMisses || 0) >= 1 && (
@@ -1445,9 +1655,14 @@ export default function App() {
                                           </>
                                         ) : (
                                           <span className="truncate">
-                                            {slipped
-                                              ? 'Slip logged today · −5 HP'
-                                              : "Don't tap · rewards next login"}
+                                            {slipped ? (
+                                              <span className="inline-flex items-center gap-1">
+                                                <span>{lang === 'de' ? 'Heute ausgerutscht ·' : 'Slip logged today ·'}</span>
+                                                <RewardValue kind="hp" value="−5" iconClassName="h-3 w-3" />
+                                              </span>
+                                            ) : (
+                                              "Don't tap · rewards next login"
+                                            )}
                                           </span>
                                         )}
                                       </div>
@@ -1464,7 +1679,20 @@ export default function App() {
                                                 : 'text-[#e8b84b]'
                                           }`}
                                         >
-                                          {isGood ? `+${scaledReward.xp} XP · +${scaledReward.gold} Gold` : '+12 XP · +3 Gold'}
+                                          <RewardList
+                                            iconClassName="h-3.5 w-3.5"
+                                            items={
+                                              isGood
+                                                ? [
+                                                    { kind: 'xp', value: `+${scaledReward.xp}` },
+                                                    { kind: 'gold', value: `+${scaledReward.gold}` },
+                                                  ]
+                                                : [
+                                                    { kind: 'xp', value: '+12' },
+                                                    { kind: 'gold', value: '+3' },
+                                                  ]
+                                            }
+                                          />
                                         </span>
                                       </div>
                                     </div>
@@ -1476,12 +1704,12 @@ export default function App() {
                                     onPointerDown={(e) => {
                                       e.stopPropagation();
                                       if (e.button !== 0 && e.pointerType === 'mouse') return;
-                                      beginCardDrag('habit', h.id, h.title, slot, e.clientX, e.clientY, true);
+                                      beginCardDrag('habit', h.id, h.title, slot, e.clientX, e.clientY, true, e.pointerId, e.currentTarget);
                                     }}
                                     style={{ touchAction: 'none' }}
                                     aria-label={t.dragReorderHint}
                                     title={t.dragReorderHint}
-                                    className="grid w-9 shrink-0 cursor-grab place-items-center text-[#52525b] transition-colors hover:text-[#a1a1aa] active:cursor-grabbing"
+                                    className="grid w-11 shrink-0 cursor-grab place-items-center text-[#71717a] transition-colors hover:text-[#f5f5f7] active:cursor-grabbing"
                                   >
                                     <GripVertical className="h-4 w-4" strokeWidth={1.75} />
                                   </button>
@@ -1537,6 +1765,8 @@ export default function App() {
                                 </div>
                               );
                             })}
+                              </div>
+                            </div>
                           </div>
                         ) : (
                           <div className="rounded-xl border border-dashed border-white/[0.12] px-4 py-3 text-center text-xs text-[#8e8e93]">
@@ -1597,7 +1827,7 @@ export default function App() {
                           {getBossMechanicInfo(currentBoss.mechanic, currentBoss.mechanicDomain, lang).shortHint}
                         </span>
                         {' · '}
-                        {save.damageQueued} DMG
+                        <RewardValue kind="dmg" value={save.damageQueued} iconClassName="h-3 w-3" />
                         {(save.bossBonusMaxHp || 0) > 0 ? ` · +${save.bossBonusMaxHp} Fortified` : ''}
                       </p>
                       <p className="truncate text-sm font-semibold text-[#f5f5f7]">
@@ -1703,8 +1933,9 @@ export default function App() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8e8e93]">Onboarding Quests</p>
-                      <h2 className="text-base font-semibold text-[#f5f5f7]">
-                        Complete 5 tasks for a Wish Pet + 100 XP
+                      <h2 className="flex flex-wrap items-center gap-1.5 text-base font-semibold text-[#f5f5f7]">
+                        <span>Complete 5 tasks for a Wish Pet</span>
+                        <RewardValue kind="xp" value="+100" iconClassName="h-4 w-4" />
                       </h2>
                     </div>
                     <span className="font-mono-num rounded-full border border-white/[0.08] bg-[#202024] px-3 py-1 text-xs font-semibold text-[#e8b84b]">
@@ -1751,15 +1982,28 @@ export default function App() {
                       onClick={() => setModal({ type: 'wish-pet' })}
                       className="mt-4 min-h-[42px] w-full rounded-full bg-[#f5f5f7] px-5 py-2 text-sm font-semibold text-[#111113] hover:bg-white"
                     >
-                      Claim Your Wish Pet (+100 XP · +75 Gold)
+                      <span className="inline-flex items-center justify-center gap-1.5">
+                        <span>Claim Your Wish Pet</span>
+                        <span className="opacity-85">
+                          (
+                          <RewardList
+                            iconClassName="h-3.5 w-3.5"
+                            items={[
+                              { kind: 'xp', value: '+100' },
+                              { kind: 'gold', value: '+75' },
+                            ]}
+                          />
+                          )
+                        </span>
+                      </span>
                     </button>
                   )}
                 </div>
               )}
 
-              {/* Time-of-Day Filter for To-Dos */}
+              {/* Time-of-Day Filter for To-Dos + Auto-Collapse Toggle */}
               {save.todos.length > 0 && (
-                <div className="w-full">
+                <div className="flex w-full flex-wrap items-center justify-between gap-2">
                   <div className="grid w-full grid-cols-5 gap-1 rounded-2xl border border-white/[0.07] bg-[#18181b] p-1 sm:inline-flex sm:w-auto">
                     {(['all', 'morning', 'day', 'evening', 'any'] as const).map((slot) => {
                       const active = todoTimeFilter === slot;
@@ -1779,6 +2023,26 @@ export default function App() {
                       );
                     })}
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAutoCollapseDone((v) => !v);
+                      setSlotOpenOverrides({});
+                    }}
+                    title={
+                      lang === 'de'
+                        ? 'Erledigte Tageszeiten automatisch einklappen'
+                        : 'Automatically collapse finished time sections'
+                    }
+                    className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                      autoCollapseDone
+                        ? 'border-[#eab949]/35 bg-[#eab949]/10 text-[#eab949]'
+                        : 'border-white/[0.07] bg-[#18181b] text-[#8e8e93] hover:text-[#f5f5f7]'
+                    }`}
+                  >
+                    <ChevronDown className={`h-3.5 w-3.5 transition-transform ${autoCollapseDone ? '' : '-rotate-90'}`} />
+                    <span>{lang === 'de' ? 'Auto-Einklappen' : 'Auto-Collapse'}</span>
+                  </button>
                 </div>
               )}
 
@@ -1792,6 +2056,17 @@ export default function App() {
                   }).map((slot) => {
                     const slotTodos = filteredTodos.filter((td) => (td.timeOfDay || 'any') === slot);
                     const slotDone = slotTodos.filter((td) => td.done).length;
+                    const isSlotComplete = slotTodos.length > 0 && slotDone === slotTodos.length;
+                    const slotKey = `todo:${slot}`;
+                    const isShimmering = Boolean(shimmerSlots[slotKey]);
+                    const isHoldingOpen = Boolean(holdingOpenSlots[slotKey]);
+                    const defaultCollapsed = isSlotComplete && autoCollapseDone && !isHoldingOpen;
+                    const isCollapsed =
+                      dragState?.kind === 'todo'
+                        ? false
+                        : slotKey in slotOpenOverrides
+                          ? !slotOpenOverrides[slotKey]
+                          : defaultCollapsed;
                     const isSlotDropTarget = dragState?.kind === 'todo' && dragState.overSlot === slot;
 
                     return (
@@ -1799,40 +2074,88 @@ export default function App() {
                         key={slot}
                         data-dnd-kind="todo"
                         data-dnd-slot={slot}
-                        className={`rounded-2xl transition-colors ${
+                        className={`relative overflow-hidden rounded-2xl transition-all duration-500 ${
                           isSlotDropTarget
                             ? 'bg-[#eab949]/[0.05] p-2 ring-1 ring-[#eab949]/50'
                             : dragState?.kind === 'todo'
                               ? 'border border-dashed border-white/[0.1] p-2'
-                              : ''
+                              : isSlotComplete
+                                ? 'border border-[#eab949]/30 bg-gradient-to-br from-[#eab949]/[0.07] via-[#18181b]/70 to-[#eab949]/[0.02] p-2.5 shadow-[0_0_24px_rgba(234,185,73,0.06)]'
+                                : ''
                         }`}
                       >
-                        <div className="mb-2 flex items-center justify-between px-1">
-                          <div className="flex items-center gap-2">
-                            {renderSlotIcon(slot)}
-                            <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#a1a1aa]">
-                              {getTimeOfDayLabel(slot, lang)}
-                            </h3>
-                          </div>
-                          <span className="font-mono-num text-[11px] font-semibold text-[#636369]">
-                            {slotTodos.length > 0 ? `${slotDone}/${slotTodos.length}` : '0'}
-                          </span>
+                        {isShimmering && (
+                          <div
+                            aria-hidden="true"
+                            className="animate-section-gold-shimmer pointer-events-none absolute inset-0 z-10"
+                          />
+                        )}
+                        <div className={`flex items-center justify-between px-1 ${isCollapsed ? 'py-0.5' : 'mb-2'}`}>
+                          {isSlotComplete ? (
+                            <button
+                              type="button"
+                              aria-expanded={!isCollapsed}
+                              onClick={() =>
+                                setSlotOpenOverrides((curr) => ({
+                                  ...curr,
+                                  [slotKey]: isCollapsed,
+                                }))
+                              }
+                              className="flex w-full items-center justify-between gap-2 text-left"
+                            >
+                              <div className="flex min-w-0 items-center gap-2">
+                                {renderSlotIcon(slot)}
+                                <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#f4d786]">
+                                  {getTimeOfDayLabel(slot, lang)}
+                                </h3>
+                                <span className="inline-flex items-center gap-1 rounded-full border border-[#eab949]/30 bg-[#eab949]/10 px-2 py-0.5 text-[10px] font-semibold text-[#eab949]">
+                                  <Check className="h-2.5 w-2.5 stroke-[2.8]" />
+                                  {lang === 'de' ? 'Fertig für heute' : 'Done for today'}
+                                </span>
+                              </div>
+                              <span className="flex shrink-0 items-center gap-1.5 font-mono-num text-[11px] font-semibold text-[#eab949]">
+                                <span>{`${slotDone}/${slotTodos.length}`}</span>
+                                <ChevronDown
+                                  className={`h-3.5 w-3.5 transition-transform duration-300 ${
+                                    isCollapsed ? '-rotate-90' : 'rotate-0'
+                                  }`}
+                                />
+                              </span>
+                            </button>
+                          ) : (
+                            <>
+                              <div className="flex items-center gap-2">
+                                {renderSlotIcon(slot)}
+                                <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#a1a1aa]">
+                                  {getTimeOfDayLabel(slot, lang)}
+                                </h3>
+                              </div>
+                              <span className="font-mono-num text-[11px] font-semibold text-[#636369]">
+                                {slotTodos.length > 0 ? `${slotDone}/${slotTodos.length}` : '0'}
+                              </span>
+                            </>
+                          )}
                         </div>
 
                         {slotTodos.length > 0 ? (
-                          <div className="space-y-2">
-                            {slotTodos.map((todo) => {
-                              const priority = todo.priority || 'B';
-                              const pCfg = PRIORITY_CONFIG[priority];
-                              const domain = todo.domain || inferDomain(todo.title);
-                              const dMeta = DOMAIN_META[domain];
-                              const todoReward = getTodoRewardPreview(save, priority);
-                              const isBossWeakness = !todo.done && domain === bossAffinity;
-                              const isDraggingThis = dragState?.kind === 'todo' && dragState.id === todo.id;
-                              const isDropHover =
-                                dragState?.kind === 'todo' &&
-                                dragState.id !== todo.id &&
-                                dragState.overId === todo.id;
+                          <div
+                            className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
+                              isCollapsed ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'
+                            }`}
+                          >
+                            <div className="overflow-hidden">
+                              <div className="space-y-2">
+                                {slotTodos.map((todo) => {
+                                  const priority = todo.priority || 'B';
+                                  const pCfg = PRIORITY_CONFIG[priority];
+                                  const domain = todo.domain || inferDomain(todo.title);
+                                  const todoReward = getTodoRewardPreview(save, priority);
+                                  const isBossWeakness = !todo.done && domain === bossAffinity;
+                                  const isDraggingThis = dragState?.kind === 'todo' && dragState.id === todo.id;
+                                  const isDropHover =
+                                    dragState?.kind === 'todo' &&
+                                    dragState.id !== todo.id &&
+                                    dragState.overId === todo.id;
 
                               return (
                                 <div
@@ -1844,7 +2167,7 @@ export default function App() {
                                     if (e.button !== 0 && e.pointerType === 'mouse') return;
                                     const targetEl = e.target as HTMLElement;
                                     if (targetEl.closest('[data-no-hold-drag]')) return;
-                                    beginCardDrag('todo', todo.id, todo.title, slot, e.clientX, e.clientY, false);
+                                    beginCardDrag('todo', todo.id, todo.title, slot, e.clientX, e.clientY, false, e.pointerId);
                                   }}
                                   onPointerMove={(e) => trackCardHoldMove(e.clientX, e.clientY)}
                                   onPointerUp={clearPendingDrag}
@@ -1951,19 +2274,27 @@ export default function App() {
                                     </div>
                                     <div className="mt-1 flex items-center justify-between gap-2 text-xs text-[#8e8e93]">
                                       <span className="flex items-center gap-1.5 truncate">
-                                        <span className="font-semibold" style={{ color: dMeta.color }}>
-                                          {getDomainLabel(domain, lang)}
-                                        </span>
+                                        <DomainBadgeIcon domain={domain} label={getDomainLabel(domain, lang)} />
                                         {isBossWeakness && (
                                           <span className="inline-flex items-center gap-0.5 rounded bg-[#fb923c]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#fb923c]">
                                             <Flame className="h-2.5 w-2.5" />
-                                            {t.bossWeaknessBonus}
+                                            <FormattedRewardText text={t.bossWeaknessBonus} iconClassName="h-3 w-3" />
                                           </span>
                                         )}
                                         {todo.dueDate ? ` · Due ${todo.dueDate}` : ''}
                                       </span>
                                       <span className={`font-mono-num shrink-0 font-semibold ${todo.done ? 'text-[#30d158]' : 'text-[#e8b84b]'}`}>
-                                        {todo.done ? t.completed : `+${todoReward.xp} XP · +${todoReward.gold} Gold`}
+                                        {todo.done ? (
+                                          t.completed
+                                        ) : (
+                                          <RewardList
+                                            iconClassName="h-3.5 w-3.5"
+                                            items={[
+                                              { kind: 'xp', value: `+${todoReward.xp}` },
+                                              { kind: 'gold', value: `+${todoReward.gold}` },
+                                            ]}
+                                          />
+                                        )}
                                       </span>
                                     </div>
                                   </div>
@@ -1974,12 +2305,12 @@ export default function App() {
                                     onPointerDown={(e) => {
                                       e.stopPropagation();
                                       if (e.button !== 0 && e.pointerType === 'mouse') return;
-                                      beginCardDrag('todo', todo.id, todo.title, slot, e.clientX, e.clientY, true);
+                                      beginCardDrag('todo', todo.id, todo.title, slot, e.clientX, e.clientY, true, e.pointerId, e.currentTarget);
                                     }}
                                     style={{ touchAction: 'none' }}
                                     aria-label={t.dragReorderHint}
                                     title={t.dragReorderHint}
-                                    className="grid w-8 shrink-0 cursor-grab place-items-center text-[#52525b] transition-colors hover:text-[#a1a1aa] active:cursor-grabbing"
+                                    className="grid w-11 shrink-0 cursor-grab place-items-center text-[#71717a] transition-colors hover:text-[#f5f5f7] active:cursor-grabbing"
                                   >
                                     <GripVertical className="h-4 w-4" strokeWidth={1.75} />
                                   </button>
@@ -2012,6 +2343,8 @@ export default function App() {
                                 </div>
                               );
                             })}
+                              </div>
+                            </div>
                           </div>
                         ) : (
                           <div className="rounded-xl border border-dashed border-white/[0.12] px-4 py-3 text-center text-xs text-[#8e8e93]">
@@ -2189,9 +2522,9 @@ export default function App() {
               onBuyPetTreats={() => {
                 if (mutate((d) => buyPetTreats(d))) {
                   playSfx('equip', save.soundEnabled);
-                  notify('Bought 3x Pet Treats!');
+                  notify(lang === 'de' ? '+3 Leckerli gekauft!' : 'Bought +3 Treats!');
                 } else {
-                  notify('Not enough Gold (15 Gold needed)');
+                  notify(lang === 'de' ? 'Nicht genug Gold (15 Gold nötig)' : 'Not enough Gold (15 Gold needed)');
                 }
               }}
               onSetActivePet={(petId) => {
@@ -2447,20 +2780,6 @@ export default function App() {
                   d.atmosphereMode = mode;
                 });
               }}
-              onToggleSleepingMerlin={(enabled) => {
-                mutate((d) => {
-                  d.sleepingMerlinEnabled = enabled;
-                });
-                notify(
-                  enabled
-                    ? lang === 'de'
-                      ? 'Schlafender Merlin ab 20 Uhr aktiviert'
-                      : 'Sleeping Merlin enabled after 20:00'
-                    : lang === 'de'
-                      ? 'Schlafender Merlin deaktiviert'
-                      : 'Sleeping Merlin disabled'
-                );
-              }}
             />
           )}
         </main>
@@ -2602,16 +2921,49 @@ export default function App() {
       />
 
       {dragState && (
-        <div
-          className="pointer-events-none fixed z-50 flex max-w-[260px] -translate-x-1/2 -translate-y-full items-center gap-2 rounded-xl border border-[#eab949]/70 bg-[#1c1b22]/95 px-3.5 py-2 shadow-2xl backdrop-blur-md"
-          style={{ left: dragState.x, top: Math.max(48, dragState.y - 16) }}
-        >
-          <GripVertical className="h-3.5 w-3.5 shrink-0 text-[#eab949]" />
-          <span className="truncate text-xs font-semibold text-[#f5f5f7]">{dragState.title}</span>
-          <span className="shrink-0 rounded bg-[#eab949]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#fde047]">
-            {getTimeOfDayLabel(dragState.overSlot, lang)}
-          </span>
-        </div>
+        <>
+          {/* Sticky Time-of-Day Drop Dock while dragging so moving across slots is calm & effortless */}
+          <div className="fixed inset-x-0 top-[calc(env(safe-area-inset-top)+0.5rem)] z-50 mx-auto max-w-xl px-3">
+            <div className="rounded-2xl border border-[#eab949]/35 bg-[#131318]/95 p-2 shadow-2xl backdrop-blur-xl">
+              <p className="mb-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-[#a1a1aa]">
+                {lang === 'de' ? 'In Zeitraum ziehen' : 'Slide onto a time of day'}
+              </p>
+              <div className="grid grid-cols-4 gap-1.5">
+                {TIME_SLOT_ORDER.map((slot) => {
+                  const activeSlot = dragState.overSlot === slot;
+                  return (
+                    <div
+                      key={`dock-${slot}`}
+                      data-dnd-kind={dragState.kind}
+                      data-dnd-slot={slot}
+                      className={`flex min-h-[42px] items-center justify-center gap-1 rounded-xl border px-1.5 py-1.5 text-[11px] font-bold transition-colors ${
+                        activeSlot
+                          ? 'border-[#eab949] bg-[#eab949]/20 text-[#fde047]'
+                          : 'border-white/[0.08] bg-[#1b1b22] text-[#a1a1aa]'
+                      }`}
+                    >
+                      {renderSlotIcon(slot)}
+                      <span className="truncate">{getTimeOfDayLabel(slot, lang)}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          <div
+            className="pointer-events-none fixed top-0 left-0 z-50 flex max-w-[260px] items-center gap-2 rounded-xl border border-[#eab949]/80 bg-[#1c1b22]/95 px-3.5 py-2 shadow-2xl backdrop-blur-md will-change-transform"
+            style={{
+              transform: `translate3d(${Math.round(dragState.x)}px, ${Math.round(Math.max(76, dragState.y - 28))}px, 0) translate(-50%, -100%)`,
+            }}
+          >
+            <GripVertical className="h-3.5 w-3.5 shrink-0 text-[#eab949]" />
+            <span className="truncate text-xs font-semibold text-[#f5f5f7]">{dragState.title}</span>
+            <span className="shrink-0 rounded bg-[#eab949]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#fde047]">
+              {getTimeOfDayLabel(dragState.overSlot, lang)}
+            </span>
+          </div>
+        </>
       )}
 
       <ToastBanner
@@ -2732,7 +3084,9 @@ function ToastBanner({
       aria-live="polite"
       className="pointer-events-none fixed bottom-20 left-1/2 z-[70] flex max-w-[92vw] -translate-x-1/2 items-center gap-2.5 rounded-full border border-white/[0.12] bg-[#18181b]/95 px-4 py-2 text-xs font-semibold text-[#f5f5f7] shadow-2xl backdrop-blur-xl lg:bottom-8"
     >
-      <span className="truncate">{message}</span>
+      <span className="truncate">
+        <FormattedRewardText text={message} iconClassName="h-3.5 w-3.5" />
+      </span>
       {onUndo && (
         <button
           type="button"

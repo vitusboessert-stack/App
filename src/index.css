@@ -363,6 +363,35 @@
   animation: mapBeaconBob 1.6s ease-in-out infinite;
 }
 
+@keyframes sectionGoldShimmer {
+  0% {
+    opacity: 0;
+    transform: translateX(-115%) skewX(-18deg);
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(135%) skewX(-18deg);
+  }
+}
+
+.animate-section-gold-shimmer {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(234, 185, 73, 0.08) 32%,
+    rgba(254, 240, 138, 0.22) 50%,
+    rgba(234, 185, 73, 0.08) 68%,
+    transparent 100%
+  );
+  animation: sectionGoldShimmer 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 .pixel-panel-bg {
   background-color: #131520;
   background-image:
@@ -390,7 +419,8 @@
   .animate-dungeon-bob,
   .animate-chest-shake,
   .animate-relic-in,
-  .animate-map-beacon {
+  .animate-map-beacon,
+  .animate-section-gold-shimmer {
     animation: none !important;
   }
 }
@@ -416,20 +446,3 @@
   background: #4a4959;
   border-radius: 999px;
 }
-
-.sleeping-merlin-root {
-  filter: brightness(0.9) sepia(0.16) saturate(0.86);
-  transition: filter 0.6s ease;
-}
-
-.sleeping-merlin-veil {
-  background: radial-gradient(
-    ellipse at 50% 0%,
-    rgba(255, 198, 120, 0.08) 0%,
-    rgba(24, 16, 12, 0.14) 70%,
-    rgba(12, 8, 6, 0.22) 100%
-  );
-  mix-blend-mode: soft-light;
-  transition: opacity 0.6s ease;
-}
-

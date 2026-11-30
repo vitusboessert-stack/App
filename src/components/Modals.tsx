@@ -51,6 +51,7 @@ import {
 import { getDomainLabel, getT, getTimeOfDayLabel } from '../i18n/translations';
 import { AvatarAttributeIcon, BossSprite, GearIcon, HeroAvatar, MerlinAvatar, PetSprite } from './PixelSprite';
 import { RankEmblem } from './RankBadgeArt';
+import { FormattedRewardText, RewardList, RewardValue } from './RewardIcons';
 
 export type ActiveModal =
   | { type: 'habit-add' }
@@ -1075,7 +1076,17 @@ function WishPetModal({
     <div>
       <ModalHeader title="Choose Your Wish Pet" onClose={onClose} />
       <p className="text-sm text-[#8e8e93]">
-        You completed all 5 Onboarding Quests! Pick any companion below to join your hero immediately, plus <span className="font-semibold text-[#e8b84b]">+100 XP &amp; +75 Gold</span>.
+        You completed all 5 Onboarding Quests! Pick any companion below to join your hero immediately, plus{' '}
+        <span className="font-semibold text-[#e8b84b]">
+          <RewardList
+            iconClassName="h-3.5 w-3.5"
+            items={[
+              { kind: 'xp', value: '+100' },
+              { kind: 'gold', value: '+75' },
+            ]}
+          />
+        </span>
+        .
       </p>
 
       <div className="mt-3 flex flex-wrap gap-1.5">
@@ -1138,9 +1149,20 @@ function WishPetModal({
       <button
         type="button"
         onClick={() => onClaim(selected)}
-        className="mt-4 min-h-[44px] w-full rounded-full bg-[#f5f5f7] px-5 py-2.5 text-sm font-semibold text-[#111113] hover:bg-white"
+        className="mt-4 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full bg-[#f5f5f7] px-5 py-2.5 text-sm font-semibold text-[#111113] hover:bg-white"
       >
-        Claim {PETS[selected].name} (+100 XP · +75 Gold)
+        <span>Claim {PETS[selected].name}</span>
+        <span className="opacity-85">
+          (
+          <RewardList
+            iconClassName="h-3.5 w-3.5"
+            items={[
+              { kind: 'xp', value: '+100' },
+              { kind: 'gold', value: '+75' },
+            ]}
+          />
+          )
+        </span>
       </button>
     </div>
   );
@@ -1196,15 +1218,21 @@ function ResolvePreviewModal({
         )}
         <div className="flex justify-between">
           <span className="text-[#8e8e93]">{lang === 'de' ? 'Boss-Schaden bereit' : 'Queued Boss Damage'}</span>
-          <span className="font-mono-num font-semibold text-[#e8b84b]">
-            {save.damageQueued + cleanOathBonus} DMG
-            {cleanOathBonus > 0 ? ` (+${cleanOathBonus} Oath)` : ''}
+          <span className="font-mono-num inline-flex items-center gap-1 font-semibold text-[#e8b84b]">
+            <RewardValue kind="dmg" value={save.damageQueued + cleanOathBonus} iconClassName="h-3.5 w-3.5" />
+            {cleanOathBonus > 0 ? <span>(+{cleanOathBonus} Oath)</span> : null}
           </span>
         </div>
         <div className="flex justify-between">
           <span className="text-[#8e8e93]">{lang === 'de' ? 'Standhaft geblieben' : 'Resisted Bad Habits'} ({cleanBad.length})</span>
           <span className="font-mono-num font-semibold text-[#30d158]">
-            +{cleanBad.length * 12} XP · +{cleanBad.length * 3} Gold
+            <RewardList
+              iconClassName="h-3.5 w-3.5"
+              items={[
+                { kind: 'xp', value: `+${cleanBad.length * 12}` },
+                { kind: 'gold', value: `+${cleanBad.length * 3}` },
+              ]}
+            />
           </span>
         </div>
         {forgivenMisses.length > 0 && (
@@ -1212,7 +1240,9 @@ function ResolvePreviewModal({
             <span className="text-[#8e8e93]">
               {lang === 'de' ? '1× verpasst (Never Miss Twice)' : '1st Miss Forgiven (Never Miss Twice)'} ({forgivenMisses.length})
             </span>
-            <span className="font-mono-num font-semibold text-[#30d158]">0 HP · 0 Boss</span>
+            <span className="font-mono-num font-semibold text-[#30d158]">
+              <RewardValue kind="hp" value={0} iconClassName="h-3.5 w-3.5" /> · 0 Boss
+            </span>
           </div>
         )}
         <div className="flex justify-between">
@@ -1220,9 +1250,16 @@ function ResolvePreviewModal({
             {lang === 'de' ? '2× in Folge verpasst' : 'Missed 2+ Days in a Row'} ({doubleMisses.length})
           </span>
           <span className={`font-mono-num font-semibold ${incomingDmg > 0 || rankXpPenalty > 0 ? 'text-[#ff6961]' : 'text-[#30d158]'}`}>
-            {doubleMisses.length > 0
-              ? `-${incomingDmg} HP · -${rankXpPenalty} Rank XP · +${doubleMisses.length * 18} Boss${totalBlock > 0 ? ` (${totalBlock} blocked)` : ''}`
-              : '0 HP'}
+            {doubleMisses.length > 0 ? (
+              <span className="inline-flex flex-wrap items-center gap-1.5">
+                <RewardValue kind="hp" value={`-${incomingDmg}`} iconClassName="h-3.5 w-3.5" />
+                <span>·</span>
+                <RewardValue kind="rankxp" value={`-${rankXpPenalty}`} iconClassName="h-3.5 w-3.5" />
+                <span>· +{doubleMisses.length * 18} Boss{totalBlock > 0 ? ` (${totalBlock} blocked)` : ''}</span>
+              </span>
+            ) : (
+              <RewardValue kind="hp" value={0} iconClassName="h-3.5 w-3.5" />
+            )}
           </span>
         </div>
       </div>
@@ -1314,8 +1351,12 @@ function ResolutionSummaryModal({
                   <p className="text-xs font-bold tracking-wide text-[#f5f5f7]">
                     {summary.bossNameBefore}
                   </p>
-                  <span className="font-mono-num text-xs font-semibold text-[#e8b84b]">
-                    {animatedHp} / {summary.bossMaxHpBefore} HP
+                  <span className="font-mono-num inline-flex items-center gap-1 text-xs font-semibold text-[#e8b84b]">
+                    <RewardValue
+                      kind="hp"
+                      value={`${animatedHp} / ${summary.bossMaxHpBefore}`}
+                      iconClassName="h-3.5 w-3.5"
+                    />
                   </span>
                 </div>
                 <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-[#202024]">
@@ -1343,10 +1384,16 @@ function ResolutionSummaryModal({
             <p className="text-base font-semibold text-[#e8b84b]">
               {lang === 'de' ? `Sieg! ${summary.bossDefeated} besiegt` : `Victory! ${summary.bossDefeated} Vanquished`}
             </p>
-            <p className="mt-1 text-xs">
-              {lang === 'de'
-                ? 'Erhalten: +65 XP, +55 Gold und +1 Pet-Ei.'
-                : 'Earned +65 XP, +55 Gold, and +1 Pet Egg.'}
+            <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+              <span>{lang === 'de' ? 'Erhalten:' : 'Earned'}</span>
+              <RewardList
+                iconClassName="h-3.5 w-3.5"
+                items={[
+                  { kind: 'xp', value: '+65' },
+                  { kind: 'gold', value: '+55' },
+                  { kind: 'egg', value: '+1' },
+                ]}
+              />
             </p>
           </div>
         )}
@@ -1393,17 +1440,27 @@ function ResolutionSummaryModal({
             <p className="mt-1 text-xs">
               {summary.bossHealedAmount > 0 && (
                 <span>
-                  {lang === 'de'
-                    ? `+${summary.bossHealedAmount} HP geheilt`
-                    : `Regenerated +${summary.bossHealedAmount} HP`}
+                  <FormattedRewardText
+                    text={
+                      lang === 'de'
+                        ? `+${summary.bossHealedAmount} HP geheilt`
+                        : `Regenerated +${summary.bossHealedAmount} HP`
+                    }
+                    iconClassName="h-3.5 w-3.5"
+                  />
                 </span>
               )}
               {summary.bossHealedAmount > 0 && summary.bossFortifiedAmount > 0 ? ' · ' : ''}
               {summary.bossFortifiedAmount > 0 && (
                 <span>
-                  {lang === 'de'
-                    ? `+${summary.bossFortifiedAmount} Bonus Max-HP erhalten`
-                    : `Fortified +${summary.bossFortifiedAmount} Bonus Max HP`}
+                  <FormattedRewardText
+                    text={
+                      lang === 'de'
+                        ? `+${summary.bossFortifiedAmount} HP Max-Bonus`
+                        : `Fortified +${summary.bossFortifiedAmount} HP Max`
+                    }
+                    iconClassName="h-3.5 w-3.5"
+                  />
                 </span>
               )}
               {' '}
@@ -1435,7 +1492,7 @@ function ResolutionSummaryModal({
               {lang === 'de' ? 'Boss-Meilenstein-Truhe!' : 'Boss Milestone Chest!'}
             </p>
             <p className="mt-1 text-sm font-semibold text-white">
-              {summary.milestoneChestLoot}
+              <FormattedRewardText text={summary.milestoneChestLoot} iconClassName="h-3.5 w-3.5" />
             </p>
           </div>
         )}
@@ -1444,9 +1501,14 @@ function ResolutionSummaryModal({
           <div className="rounded-xl border border-[#ff453a]/45 bg-[#2b1719] p-4 text-[#ffe3e8]">
             <p className="font-semibold">{lang === 'de' ? 'Vor Erschöpfung zusammengebrochen' : 'Collapsed from Exhaustion'}</p>
             <p className="mt-1 text-xs">
-              {lang === 'de'
-                ? 'Du wurdest im Lager mit vollen HP wiederbelebt (bis zu 15 Gold verloren).'
-                : 'You were revived at camp with full HP (lost up to 15 Gold). Tomorrow is a fresh start.'}
+              <FormattedRewardText
+                text={
+                  lang === 'de'
+                    ? 'Du wurdest im Lager mit vollen HP wiederbelebt (bis zu 15 Gold verloren).'
+                    : 'You were revived at camp with full HP (lost up to 15 Gold). Tomorrow is a fresh start.'
+                }
+                iconClassName="h-3.5 w-3.5"
+              />
             </p>
           </div>
         )}
@@ -1458,11 +1520,15 @@ function ResolutionSummaryModal({
           </div>
           <div className="flex justify-between">
             <span className="text-[#8e8e93]">{lang === 'de' ? 'Boss-Schaden' : 'Boss Damage Dealt'}</span>
-            <span className="font-mono-num font-semibold text-[#e8b84b]">{summary.damageDealt} DMG</span>
+            <span className="font-mono-num font-semibold text-[#e8b84b]">
+              <RewardValue kind="dmg" value={summary.damageDealt} iconClassName="h-3.5 w-3.5" />
+            </span>
           </div>
           <div className="flex justify-between">
             <span className="text-[#8e8e93]">{lang === 'de' ? 'HP-Verlust' : 'HP Lost to Missed Quests'}</span>
-            <span className="font-mono-num font-semibold text-[#ff6961]">{summary.damageTaken} HP</span>
+            <span className="font-mono-num font-semibold text-[#ff6961]">
+              <RewardValue kind="hp" value={summary.damageTaken} iconClassName="h-3.5 w-3.5" />
+            </span>
           </div>
           {summary.firstMissForgivenCount > 0 && (
             <div className="flex justify-between">
@@ -1470,32 +1536,40 @@ function ResolutionSummaryModal({
                 {lang === 'de' ? 'Never Miss Twice (1. Aussetzen)' : 'Never Miss Twice (1st Miss)'}
               </span>
               <span className="font-mono-num font-semibold text-[#30d158]">
-                {summary.firstMissForgivenCount} · 0 HP
+                {summary.firstMissForgivenCount} · <RewardValue kind="hp" value={0} iconClassName="h-3.5 w-3.5" />
               </span>
             </div>
           )}
           {summary.cleanXpEarned > 0 && (
             <div className="flex justify-between">
-              <span className="text-[#8e8e93]">{lang === 'de' ? 'XP (Standhaftigkeit)' : 'Resisted Bad Habits XP'}</span>
-              <span className="font-mono-num font-semibold text-[#30d158]">+{summary.cleanXpEarned} XP</span>
+              <span className="text-[#8e8e93]">{lang === 'de' ? 'Standhaftigkeit' : 'Resisted Bad Habits'}</span>
+              <span className="font-mono-num font-semibold text-[#30d158]">
+                <RewardValue kind="xp" value={`+${summary.cleanXpEarned}`} iconClassName="h-3.5 w-3.5" />
+              </span>
             </div>
           )}
           {summary.cleanBonusGold > 0 && (
             <div className="flex justify-between">
-              <span className="text-[#8e8e93]">{lang === 'de' ? 'Gold (Standhaftigkeit)' : 'Resisted Bad Habits Gold'}</span>
-              <span className="font-mono-num font-semibold text-[#e8b84b]">+{summary.cleanBonusGold} Gold</span>
+              <span className="text-[#8e8e93]">{lang === 'de' ? 'Bonus (Standhaftigkeit)' : 'Resisted Bonus'}</span>
+              <span className="font-mono-num font-semibold text-[#e8b84b]">
+                <RewardValue kind="gold" value={`+${summary.cleanBonusGold}`} iconClassName="h-3.5 w-3.5" />
+              </span>
             </div>
           )}
           {summary.healed > 0 && (
             <div className="flex justify-between">
               <span className="text-[#8e8e93]">{lang === 'de' ? 'Heilgarten-Regeneration' : 'Healing Garden Regen'}</span>
-              <span className="font-mono-num font-semibold text-[#30d158]">+{summary.healed} HP</span>
+              <span className="font-mono-num font-semibold text-[#30d158]">
+                <RewardValue kind="hp" value={`+${summary.healed}`} iconClassName="h-3.5 w-3.5" />
+              </span>
             </div>
           )}
           {summary.rankXpLost > 0 && (
             <div className="flex justify-between">
-              <span className="text-[#8e8e93]">{lang === 'de' ? 'Rang-XP verloren (2× verpasst)' : 'Rank XP Lost (2+ Misses)'}</span>
-              <span className="font-mono-num font-semibold text-[#ff6961]">−{summary.rankXpLost} XP</span>
+              <span className="text-[#8e8e93]">{lang === 'de' ? 'Rang verloren (2× verpasst)' : 'Rank Lost (2+ Misses)'}</span>
+              <span className="font-mono-num font-semibold text-[#ff6961]">
+                <RewardValue kind="rankxp" value={`−${summary.rankXpLost}`} iconClassName="h-3.5 w-3.5" />
+              </span>
             </div>
           )}
           {summary.todosResetCount > 0 && (
@@ -1654,7 +1728,7 @@ function RankDetailModal({ save, onClose }: { save: HeroSave; onClose: () => voi
               ? lang === 'de'
                 ? ' · Erreicht'
                 : ' · Cleared'
-              : ` · ${previewRank.minXp.toLocaleString()} XP`}
+              : ` · ${previewRank.minXp.toLocaleString()}`}
         </p>
         <h3 className="mt-1 text-2xl font-bold tracking-[-0.02em] text-[#f5f5f7]">{previewName}</h3>
         <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-[#9c9cb0]">{previewDesc}</p>
@@ -1665,10 +1739,10 @@ function RankDetailModal({ save, onClose }: { save: HeroSave; onClose: () => voi
         <div className="flex items-baseline justify-between gap-3">
           <div>
             <p className="text-[11px] font-semibold tracking-[0.14em] text-[#8e8e93] uppercase">
-              CURRENT XP
+              RANK SCORE
             </p>
             <p className="font-mono-num mt-0.5 text-3xl font-bold tracking-tight text-[#f5f5f7]">
-              {prog.currentXp.toLocaleString()}
+              <RewardValue kind="rankxp" value={prog.currentXp.toLocaleString()} iconClassName="h-5 w-5" />
             </p>
           </div>
           <p className="font-mono-num text-right text-xs font-semibold text-[#8e8e93]">
@@ -1691,20 +1765,35 @@ function RankDetailModal({ save, onClose }: { save: HeroSave; onClose: () => voi
           />
         </div>
 
-        <p className="font-mono-num mt-2 text-xs text-[#8e8e93]">
-          {prog.isMax
-            ? lang === 'de'
-              ? 'Du hast den höchsten Rang des Ordens gemeistert.'
-              : 'You have mastered the highest rank of the Order.'
-            : lang === 'de'
-              ? `${prog.xpToGo.toLocaleString()} XP bis ${nextName}`
-              : `${prog.xpToGo.toLocaleString()} XP to ${nextName}`}
+        <p className="font-mono-num mt-2 flex items-center gap-1 text-xs text-[#8e8e93]">
+          {prog.isMax ? (
+            lang === 'de' ? (
+              'Du hast den höchsten Rang des Ordens gemeistert.'
+            ) : (
+              'You have mastered the highest rank of the Order.'
+            )
+          ) : (
+            <>
+              <RewardValue kind="rankxp" value={prog.xpToGo.toLocaleString()} iconClassName="h-3.5 w-3.5" />
+              <span>{lang === 'de' ? `bis ${nextName}` : `to ${nextName}`}</span>
+            </>
+          )}
         </p>
 
-        <p className="mt-2.5 border-t border-white/[0.06] pt-2 text-[11px] leading-relaxed text-[#6e6e7a]">
-          {lang === 'de'
-            ? `Schlechte Gewohnheiten oder 2× verpasste Aufgaben in Folge ziehen deinen Rang um −${slipLoss} XP zurück.`
-            : `Bad habit slips or 2+ missed days in a row pull your rank bar down by −${slipLoss} XP.`}
+        <p className="mt-2.5 flex flex-wrap items-center gap-1 border-t border-white/[0.06] pt-2 text-[11px] leading-relaxed text-[#6e6e7a]">
+          {lang === 'de' ? (
+            <>
+              <span>Schlechte Gewohnheiten oder 2× verpasste Aufgaben ziehen deinen Rang um</span>
+              <RewardValue kind="rankxp" value={`−${slipLoss}`} iconClassName="h-3 w-3" />
+              <span>zurück.</span>
+            </>
+          ) : (
+            <>
+              <span>Bad habit slips or 2+ missed days pull your rank bar down by</span>
+              <RewardValue kind="rankxp" value={`−${slipLoss}`} iconClassName="h-3 w-3" />
+              <span>.</span>
+            </>
+          )}
         </p>
       </div>
 
@@ -1721,7 +1810,7 @@ function RankDetailModal({ save, onClose }: { save: HeroSave; onClose: () => voi
                 : `Perks: ${previewName}`}
           </h4>
           <span className="font-mono-num text-[11px] font-semibold" style={{ color: previewRank.accentHex }}>
-            {previewRank.minXp.toLocaleString()} XP
+            <RewardValue kind="rankxp" value={previewRank.minXp.toLocaleString()} iconClassName="h-3.5 w-3.5" />
           </span>
         </div>
 
@@ -1740,8 +1829,8 @@ function RankDetailModal({ save, onClose }: { save: HeroSave; onClose: () => voi
         ) : (
           <p className="text-xs text-[#8e8e93]">
             {lang === 'de'
-              ? 'Erreiche 300 XP für Novize, um erste dauerhafte Boni und Stats freizuschalten.'
-              : 'Reach 300 XP for Novice to unlock your first permanent bonuses and stat gains.'}
+              ? 'Erreiche 300 für Novize, um erste dauerhafte Boni und Stats freizuschalten.'
+              : 'Reach 300 for Novice to unlock your first permanent bonuses and stat gains.'}
           </p>
         )}
 
@@ -1757,7 +1846,7 @@ function RankDetailModal({ save, onClose }: { save: HeroSave; onClose: () => voi
                   : 'Promotion Reward'}
             </span>
             <span className="font-mono-num font-semibold text-[#eab949]">
-              {promoParts.join(' · ')}
+              <FormattedRewardText text={promoParts.join(' · ')} iconClassName="h-3.5 w-3.5" />
             </span>
           </div>
         )}
@@ -1805,9 +1894,9 @@ function RankDetailModal({ save, onClose }: { save: HeroSave; onClose: () => voi
                       {r.tierNumeral}
                     </span>
                   </div>
-                  <p className="font-mono-num mt-0.5 text-[10px] text-[#8e8e93]">
-                    {r.minXp.toLocaleString()} XP
-                    {isCurrent ? (lang === 'de' ? ' · Aktiv' : ' · Active') : ''}
+                  <p className="font-mono-num mt-0.5 flex items-center gap-1 text-[10px] text-[#8e8e93]">
+                    <RewardValue kind="rankxp" value={r.minXp.toLocaleString()} iconClassName="h-3 w-3" />
+                    {isCurrent ? <span>{lang === 'de' ? '· Aktiv' : '· Active'}</span> : null}
                   </p>
                 </div>
               </button>
@@ -1861,7 +1950,7 @@ function RankUpModal({
             {lang === 'de' ? 'Aufstiegs-Belohnung erhalten' : 'Promotion Rewards Claimed'}
           </p>
           <p className="font-mono-num mt-1.5 text-sm font-bold text-[#f5f5f7]">
-            {promoParts.join(' · ')}
+            <FormattedRewardText text={promoParts.join(' · ')} iconClassName="h-4 w-4" />
           </p>
         </div>
       )}
@@ -1970,7 +2059,14 @@ function MerlinCutsceneModal({
               {de ? trophy.descDe || trophy.desc : trophy.desc}
             </p>
             <p className="font-mono-num mt-2 text-xs font-semibold text-[#5ce09e]">
-              +{arc.rewardXp} XP · +{arc.rewardGold} Gold · +{arc.rewardEggs} {de ? 'Pet-Ei' : 'Pet Egg'}
+              <RewardList
+                iconClassName="h-3.5 w-3.5"
+                items={[
+                  { kind: 'xp', value: `+${arc.rewardXp}` },
+                  { kind: 'gold', value: `+${arc.rewardGold}` },
+                  { kind: 'egg', value: `+${arc.rewardEggs}` },
+                ]}
+              />
             </p>
           </div>
         )}
@@ -2016,7 +2112,10 @@ function MerlinCutsceneModal({
         </div>
         <p className="mt-2 text-sm font-extrabold tracking-wide text-[#f5f5f7]">{stage.bossName}</p>
         <p className="text-xs text-[#9c9cb0]">
-          {de ? stage.bossSubtitleDe : stage.bossSubtitleEn} · <span className="font-mono-num font-semibold text-[#f5f5f7]">{stage.hp} HP</span>
+          {de ? stage.bossSubtitleDe : stage.bossSubtitleEn} ·{' '}
+          <span className="font-mono-num font-semibold text-[#f5f5f7]">
+            <RewardValue kind="hp" value={stage.hp} iconClassName="h-3.5 w-3.5" />
+          </span>
         </p>
       </div>
 
