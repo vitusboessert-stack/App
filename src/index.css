@@ -384,12 +384,41 @@
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(234, 185, 73, 0.08) 32%,
-    rgba(254, 240, 138, 0.22) 50%,
-    rgba(234, 185, 73, 0.08) 68%,
+    rgba(48, 209, 88, 0.06) 32%,
+    rgba(134, 239, 172, 0.16) 50%,
+    rgba(48, 209, 88, 0.06) 68%,
     transparent 100%
   );
   animation: sectionGoldShimmer 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes merlinBubbleIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes merlinTimerShrink {
+  0% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(0);
+  }
+}
+
+.animate-merlin-in {
+  animation: merlinBubbleIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-merlin-timer {
+  transform-origin: left center;
+  animation: merlinTimerShrink 10s linear forwards;
 }
 
 .pixel-panel-bg {
@@ -420,7 +449,9 @@
   .animate-chest-shake,
   .animate-relic-in,
   .animate-map-beacon,
-  .animate-section-gold-shimmer {
+  .animate-section-gold-shimmer,
+  .animate-merlin-in,
+  .animate-merlin-timer {
     animation: none !important;
   }
 }

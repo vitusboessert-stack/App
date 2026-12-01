@@ -8,7 +8,6 @@ import {
   SkipBack,
   SkipForward,
   Sparkles,
-  Swords,
   X,
 } from 'lucide-react';
 import {
@@ -38,30 +37,37 @@ import { buildHeroSpriteLayers } from '../sprites/heroSprite';
 import { buildPetSprite } from '../sprites/worldSprites';
 import { SoundscapeCoverArt } from './RealmViews';
 
-function PixelDungeonGateIcon({ accent }: { accent: string }) {
+/** Unique Arcane Scrying Orb / Dungeon Compass Relic icon for Preview & Active Stage header. */
+function PixelDungeonPreviewIcon({ accent }: { accent: string }) {
   return (
     <svg
-      viewBox="0 0 16 16"
-      className="pixel-svg h-4.5 w-4.5 shrink-0"
+      viewBox="0 0 18 18"
+      className="pixel-svg h-5 w-5 shrink-0"
       shapeRendering="crispEdges"
       aria-hidden="true"
     >
-      {/* Stone dungeon archway */}
-      <rect x="2" y="2" width="12" height="13" fill="#181524" />
-      <rect x="1" y="3" width="3" height="12" fill="#47425c" />
-      <rect x="12" y="3" width="3" height="12" fill="#353147" />
-      <rect x="2" y="1" width="12" height="3" fill="#595373" />
-      <rect x="4" y="1" width="8" height="1" fill="#766f96" />
-      {/* Inner dark void + iron gate bars */}
-      <rect x="4" y="4" width="8" height="11" fill="#0b0912" />
-      <rect x="5" y="4" width="1" height="11" fill="#2b263d" />
-      <rect x="10" y="4" width="1" height="11" fill="#2b263d" />
-      {/* Biome glowing crystal/flame in the archway */}
-      <rect x="6" y="7" width="4" height="5" fill={accent} opacity="0.32" />
-      <rect x="7" y="8" width="2" height="4" fill={accent} />
-      <rect x="7" y="7" width="2" height="2" fill="#ffffff" opacity="0.85" />
-      {/* Floor step */}
-      <rect x="1" y="14" width="14" height="2" fill="#2e2a40" />
+      {/* Ornate Obsidian & Brass Relic Frame */}
+      <rect x="6" y="1" width="6" height="2" fill="#eab949" />
+      <rect x="6" y="15" width="6" height="2" fill="#eab949" />
+      <rect x="1" y="6" width="2" height="6" fill="#eab949" />
+      <rect x="15" y="6" width="2" height="6" fill="#eab949" />
+      <rect x="3" y="3" width="12" height="12" fill="#181524" />
+      <rect x="4" y="2" width="10" height="1" fill="#47425c" />
+      <rect x="4" y="15" width="10" height="1" fill="#2e2a40" />
+      <rect x="2" y="4" width="1" height="10" fill="#47425c" />
+      <rect x="15" y="4" width="1" height="10" fill="#2e2a40" />
+      {/* Dark Void Lens */}
+      <rect x="4" y="4" width="10" height="10" fill="#0b0912" />
+      {/* Faceted Scrying Crystal Core */}
+      <rect x="5" y="5" width="8" height="8" fill={accent} opacity="0.28" />
+      <rect x="6" y="6" width="6" height="6" fill={accent} opacity="0.72" />
+      <rect x="7" y="5" width="4" height="8" fill={accent} />
+      <rect x="5" y="7" width="8" height="4" fill={accent} />
+      <rect x="7" y="7" width="4" height="4" fill="#e0f2fe" />
+      <rect x="6" y="6" width="2" height="2" fill="#ffffff" />
+      {/* Compass Sparks */}
+      <rect x="8" y="0" width="2" height="1" fill="#fef08a" />
+      <rect x="8" y="17" width="2" height="1" fill="#fef08a" />
     </svg>
   );
 }
@@ -137,8 +143,18 @@ const POMODORO_OPTIONS = [30, 60, 90, 120] as const;
 
 /** Exact baseline of stone floor tiles in the 420x162 SVG stage. */
 const FLOOR_Y = 116;
-/** Combat exchange period (ms). */
-const COMBAT_CYCLE_MS = 2500;
+/** Combat exchange period (ms) for crisp, fluid rhythm. */
+const COMBAT_CYCLE_MS = 2200;
+
+function easeOutCubic(t: number): number {
+  const u = Math.max(0, Math.min(1, t));
+  return 1 - Math.pow(1 - u, 3);
+}
+
+function easeInOutCubic(t: number): number {
+  const u = Math.max(0, Math.min(1, t));
+  return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+}
 
 interface ManualStrike {
   id: number;
@@ -213,10 +229,10 @@ function PixelDungeonMonster({
 
   const variant = kind % 4;
   const topY = variant === 0 ? floorY - 15 : variant === 2 ? floorY - 24 : floorY - 21;
-  const knockX = recoilT > 0 ? Math.round(Math.sin(recoilT * Math.PI) * 5) : 0;
-  const tiltDeg = recoilT > 0 ? Math.round(Math.sin(recoilT * Math.PI) * 9) : attackWindup ? -4 : 0;
-  const drawX = Math.round(x + lungeX + knockX);
-  const drawY = Math.round(topY + bobY);
+  const knockX = recoilT > 0 ? Math.sin(recoilT * Math.PI) * 5.5 : 0;
+  const tiltDeg = recoilT > 0 ? Math.sin(recoilT * Math.PI) * 10 : attackWindup ? -5 : 0;
+  const drawX = x + lungeX + knockX;
+  const drawY = topY + bobY;
 
   return (
     <g>
@@ -306,6 +322,7 @@ function PixelHeroWeapon({
   handY,
   attacking,
   attackPhase,
+  idleSway = 0,
 }: {
   heroClass: ClassName;
   weaponId?: string;
@@ -314,26 +331,24 @@ function PixelHeroWeapon({
   attacking: boolean;
   /** 0..1 across attack cycle */
   attackPhase: number;
+  idleSway?: number;
 }) {
-  // Compute swing / cast / draw angle in degrees around hero hand pivot
-  let angleDeg = 18;
+  // Smooth eased swing / cast / draw angles around hero hand pivot
+  let angleDeg = 18 + idleSway;
   let thrustX = 0;
 
   if (heroClass === 'Knight') {
     if (attacking) {
       if (attackPhase < 0.28) {
-        // Raise sword behind head
-        const p = attackPhase / 0.28;
-        angleDeg = 18 - p * 82; // -> -64deg
-      } else if (attackPhase < 0.62) {
-        // Fast downward cleave
-        const p = (attackPhase - 0.28) / 0.34;
-        angleDeg = -64 + p * 144; // -> +80deg
-        thrustX = Math.round(Math.sin(p * Math.PI) * 3);
+        const p = easeOutCubic(attackPhase / 0.28);
+        angleDeg = 18 - p * 86; // raise smoothly -> -68deg
+      } else if (attackPhase < 0.60) {
+        const p = easeInOutCubic((attackPhase - 0.28) / 0.32);
+        angleDeg = -68 + p * 152; // brisk cleave -> +84deg
+        thrustX = Math.sin(p * Math.PI) * 3.8;
       } else {
-        // Follow-through settle
-        const p = (attackPhase - 0.62) / 0.38;
-        angleDeg = 80 - p * 62;
+        const p = easeOutCubic((attackPhase - 0.60) / 0.40);
+        angleDeg = 84 - p * 66;
       }
     }
     const isGold = weaponId === 'sunsteel-greatsword' || weaponId === 'moonblade';
@@ -356,20 +371,20 @@ function PixelHeroWeapon({
 
   if (heroClass === 'Mage' || heroClass === 'Healer') {
     const isHealer = heroClass === 'Healer';
-    const isCastFlare = attacking && attackPhase >= 0.16 && attackPhase <= 0.65;
+    const isCastFlare = attacking && attackPhase >= 0.16 && attackPhase <= 0.66;
     if (attacking) {
       if (attackPhase < 0.26) {
-        angleDeg = 8 - (attackPhase / 0.26) * 24; // tilt back -16deg
-      } else if (attackPhase < 0.65) {
-        const p = (attackPhase - 0.26) / 0.39;
-        angleDeg = -16 + Math.min(1, p * 1.4) * 52; // thrust wand forward to +36deg
-        thrustX = Math.round(Math.min(1, p * 1.5) * 3);
+        angleDeg = 8 - easeOutCubic(attackPhase / 0.26) * 26; // tilt back -18deg
+      } else if (attackPhase < 0.64) {
+        const p = easeInOutCubic((attackPhase - 0.26) / 0.38);
+        angleDeg = -18 + p * 56; // thrust wand forward -> +38deg
+        thrustX = Math.sin(p * Math.PI * 0.6) * 3.5;
       } else {
-        const p = (attackPhase - 0.65) / 0.35;
-        angleDeg = 36 - p * 28;
+        const p = easeOutCubic((attackPhase - 0.64) / 0.36);
+        angleDeg = 38 - p * 30;
       }
     } else {
-      angleDeg = 8;
+      angleDeg = 8 + idleSway * 0.7;
     }
 
     const orbOuter = isHealer ? '#10b981' : weaponId === 'ember-rod' ? '#ea580c' : '#7c3aed';
@@ -399,17 +414,17 @@ function PixelHeroWeapon({
   if (heroClass === 'Rogue') {
     if (attacking) {
       if (attackPhase < 0.24) {
-        angleDeg = 25 - (attackPhase / 0.24) * 70;
-      } else if (attackPhase < 0.6) {
-        const p = (attackPhase - 0.24) / 0.36;
-        angleDeg = -45 + p * 125;
-        thrustX = Math.round(Math.sin(p * Math.PI) * 5);
+        angleDeg = 25 - easeOutCubic(attackPhase / 0.24) * 74;
+      } else if (attackPhase < 0.60) {
+        const p = easeInOutCubic((attackPhase - 0.24) / 0.36);
+        angleDeg = -49 + p * 132;
+        thrustX = Math.sin(p * Math.PI) * 5.5;
       } else {
-        const p = (attackPhase - 0.6) / 0.4;
-        angleDeg = 80 - p * 55;
+        const p = easeOutCubic((attackPhase - 0.60) / 0.40);
+        angleDeg = 83 - p * 58;
       }
     } else {
-      angleDeg = 25;
+      angleDeg = 25 + idleSway;
     }
 
     return (
@@ -422,11 +437,11 @@ function PixelHeroWeapon({
     );
   }
 
-  // Bowman: Longbow drawn & released
-  const isDrawing = attacking && attackPhase < 0.34;
-  const pullPx = isDrawing ? Math.round((attackPhase / 0.34) * 4) : 0;
+  // Bowman: Smooth elastic Longbow draw & release
+  const isDrawing = attacking && attackPhase < 0.36;
+  const pullPx = isDrawing ? easeOutCubic(attackPhase / 0.36) * 4.5 : 0;
   return (
-    <g transform={`translate(${handX + 2}, ${handY - 4})`}>
+    <g transform={`translate(${handX + 2}, ${handY - 4}) rotate(${idleSway * 0.35})`}>
       {/* Curved Bow Limbs */}
       <path
         d="M -1,-12 Q 7,-5 7,2 Q 7,9 -1,14"
@@ -477,11 +492,11 @@ function PixelClassAttackFx({
 }) {
   const t = Math.max(0, Math.min(1, phase));
 
-  // Projectile flight happens 0.25..0.58; Impact Frames happen 0.50..1.00!
-  const travelT = Math.max(0, Math.min(1, (t - 0.25) / 0.33));
+  // Projectile flight happens 0.25..0.58; Impact Frames happen 0.48..1.00
+  const travelT = easeOutCubic((t - 0.25) / 0.33);
   const impactT = t >= 0.48 ? Math.min(1, (t - 0.48) / 0.52) : null;
-  const px = Math.round(originX + (targetX - originX) * travelT);
-  const py = Math.round(originY + (targetY - originY) * travelT);
+  const px = originX + (targetX - originX) * travelT;
+  const py = originY + (targetY - originY) * travelT;
 
   if (heroClass === 'Knight') {
     return (
@@ -717,9 +732,10 @@ function PixelEnemyCounterFx({
   phase: number;
 }) {
   const t = Math.max(0, Math.min(1, phase));
-  const px = Math.round(originX + (targetX - originX) * Math.min(1, t * 1.15));
+  const flightT = easeOutCubic(Math.min(1, t * 1.15));
+  const px = originX + (targetX - originX) * flightT;
   const arcLift = Math.sin(t * Math.PI) * -6;
-  const py = Math.round(originY + (targetY - originY) * Math.min(1, t * 1.15) + arcLift);
+  const py = originY + (targetY - originY) * flightT + arcLift;
   const v = kind % 4;
 
   const projectileColor =
@@ -1102,15 +1118,32 @@ export function FocusDungeonView({
     const reduced =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const intervalMs = reduced ? 400 : 55;
-    const id = window.setInterval(() => {
-      const t = Date.now();
-      setAnimNowMs(t);
-      setManualStrikes((prev) => (prev.length ? prev.filter((s) => t - s.startedAt < 900) : prev));
-      setDyingFlashes((prev) => (prev.length ? prev.filter((f) => t - f.startedAt < 1700) : prev));
-      setPetBonusPopups((prev) => (prev.length ? prev.filter((p) => t - p.startedAt < 2600) : prev));
-    }, intervalMs);
-    return () => window.clearInterval(id);
+    if (reduced) {
+      const id = window.setInterval(() => {
+        const t = Date.now();
+        setAnimNowMs(t);
+        setManualStrikes((prev) => (prev.length ? prev.filter((s) => t - s.startedAt < 900) : prev));
+        setDyingFlashes((prev) => (prev.length ? prev.filter((f) => t - f.startedAt < 1700) : prev));
+        setPetBonusPopups((prev) => (prev.length ? prev.filter((p) => t - p.startedAt < 2600) : prev));
+      }, 400);
+      return () => window.clearInterval(id);
+    }
+
+    let rafId = 0;
+    let lastTick = 0;
+    const step = (ts: number) => {
+      if (ts - lastTick >= 24) {
+        lastTick = ts;
+        const t = Date.now();
+        setAnimNowMs(t);
+        setManualStrikes((prev) => (prev.length ? prev.filter((s) => t - s.startedAt < 900) : prev));
+        setDyingFlashes((prev) => (prev.length ? prev.filter((f) => t - f.startedAt < 1700) : prev));
+        setPetBonusPopups((prev) => (prev.length ? prev.filter((p) => t - p.startedAt < 2600) : prev));
+      }
+      rafId = window.requestAnimationFrame(step);
+    };
+    rafId = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(rafId);
   }, [active, chestAnimStartMs]);
 
   useEffect(() => {
@@ -1232,9 +1265,10 @@ export function FocusDungeonView({
       ? 1
       : Math.min(1, chamberElapsedMs / 300000)
     : 0;
-  const walkInProgress =
-    isActiveRun && !isComplete && !isCampfireRest ? Math.min(1, chamberElapsedMs / 3200) : 1;
-  const isWalkingIntoRoom = isActiveRun && !isComplete && !isCampfireRest && walkInProgress < 1;
+  const rawWalkIn =
+    isActiveRun && !isComplete && !isCampfireRest ? Math.min(1, chamberElapsedMs / 2200) : 1;
+  const walkInProgress = easeOutCubic(rawWalkIn);
+  const isWalkingIntoRoom = isActiveRun && !isComplete && !isCampfireRest && rawWalkIn < 1;
 
   // Periodic combat exchange every 2.5s
   const combatPhase =
@@ -1416,7 +1450,7 @@ export function FocusDungeonView({
       <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141418] p-4 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <PixelDungeonGateIcon accent={dungeonBiome.accent} />
+            <PixelDungeonPreviewIcon accent={dungeonBiome.accent} />
             <span className="font-semibold text-[#f5f5f7]">
               {active ? active.questTitle : de ? 'Vorschau' : 'Preview'}
             </span>
@@ -1584,44 +1618,46 @@ export function FocusDungeonView({
                 ? Math.min(1, (liveNow - dyingFlash.startedAt) / 1400)
                 : null;
 
-              const baseHeroX = Math.round(rx + 12);
-              const battleHeroX = Math.round(cx - 34);
+              const baseHeroX = rx + 12;
+              const battleHeroX = cx - 34;
               const walkStepOffset = isWalkingIntoRoom
-                ? Math.round(baseHeroX + (battleHeroX - baseHeroX) * walkInProgress)
+                ? baseHeroX + (battleHeroX - baseHeroX) * walkInProgress
                 : battleHeroX;
 
-              // Rogue dashes closer when attacking; melee Knight lunges forward
+              // Smooth subpixel attack lunges and idle breathing
               const heroAttackLunge =
                 isCurrent && combinedAttacking
                   ? save.className === 'Rogue'
-                    ? Math.round(Math.sin(combinedAttackPhase * Math.PI) * 11)
+                    ? Math.sin(combinedAttackPhase * Math.PI) * 12
                     : save.className === 'Knight'
-                      ? Math.round(Math.sin(combinedAttackPhase * Math.PI) * 7)
-                      : Math.round(Math.sin(combinedAttackPhase * Math.PI) * 3)
+                      ? Math.sin(combinedAttackPhase * Math.PI) * 7.5
+                      : Math.sin(combinedAttackPhase * Math.PI) * 3.5
                   : 0;
               const heroWalkBob =
                 active && !isComplete && isWalkingIntoRoom
-                  ? Math.round(Math.abs(Math.sin(liveNow / 110)) * -3)
+                  ? Math.abs(Math.sin(liveNow / 115)) * -2.8
                   : active && !isComplete
-                    ? Math.round(Math.sin(liveNow / 240) * -1)
+                    ? Math.sin(liveNow / 340) * -0.9
                     : 0;
+              const weaponIdleSway =
+                active && !isComplete ? Math.sin(liveNow / 420) * 3 : 0;
 
               const heroDrawX =
                 isCampfireRest
-                  ? Math.round(cx - 28)
+                  ? cx - 28
                   : isFinalVault && isComplete
-                    ? Math.round(cx - 36)
+                    ? cx - 36
                     : walkStepOffset + heroAttackLunge;
               const heroDrawY = FLOOR_Y - 43 + heroWalkBob;
 
-              // Active Pet companion trailing beside/behind hero
+              // Active Pet companion trailing smoothly beside/behind hero
               const petDrawX = heroDrawX - 18;
               const petHop =
                 active && !isComplete && !isCampfireRest && isWalkingIntoRoom
-                  ? Math.round(Math.abs(Math.sin((liveNow + 140) / 110)) * -3)
+                  ? Math.abs(Math.sin((liveNow + 150) / 115)) * -2.8
                   : active && !isComplete && !isCampfireRest && combinedAttacking
-                    ? Math.round(Math.sin(combinedAttackPhase * Math.PI) * -2)
-                    : Math.round(Math.sin(liveNow / 290) * -0.7);
+                    ? Math.sin(combinedAttackPhase * Math.PI) * -2.2
+                    : Math.sin(liveNow / 310) * -0.8;
               const petDrawY = FLOOR_Y - 19 + petHop;
 
               // Hand & weapon tip anchor on front side of hero facing right toward monster
@@ -1636,25 +1672,93 @@ export function FocusDungeonView({
                   ? heroHandY - 14
                   : heroHandY - 4;
 
-              const monsterX = isCurrent || (!active && roomIdx === 0) ? Math.round(cx + 12) : Math.round(cx - 10);
+              const monsterX = isCurrent || (!active && roomIdx === 0) ? cx + 12 : cx - 10;
               const monsterLunge =
-                isCurrent && isMonsterAttacking ? Math.round(Math.sin(enemyAttackPhase * Math.PI) * -6) : 0;
+                isCurrent && isMonsterAttacking ? Math.sin(enemyAttackPhase * Math.PI) * -6.5 : 0;
               const monsterHoverBob =
                 roomIdx % 4 === 2 && !isCleared
-                  ? Math.round(Math.sin(liveNow / 180 + roomIdx) * 2)
-                  : 0;
+                  ? Math.sin(liveNow / 200 + roomIdx) * 2.2
+                  : !isCleared
+                    ? Math.sin(liveNow / 480 + roomIdx * 1.4) * 0.6
+                    : 0;
 
               const monsterCenterX = monsterX + 10;
               const monsterCenterY = FLOOR_Y - 11;
 
               return (
                 <g key={roomIdx}>
-                  {/* Stone Arch Pillar Separator */}
+                  {/* Stone Arch Pillar Separator with Capital & Base Plinth */}
                   {slotIdx > 0 && (
-                    <>
+                    <g>
                       <rect x={rx - 3} y="22" width="6" height={FLOOR_Y - 22} fill={dungeonBiome.pillarBase} />
                       <rect x={rx - 1} y="22" width="2" height={FLOOR_Y - 22} fill={dungeonBiome.pillarHighlight} />
-                    </>
+                      <rect x={rx - 5} y="22" width="10" height="4" fill={dungeonBiome.pillarHighlight} />
+                      <rect x={rx - 5} y={FLOOR_Y - 4} width="10" height="4" fill={dungeonBiome.pillarBase} />
+                      {/* Hanging Chamber Banner / Sconce Accent */}
+                      <rect x={rx - 2} y="31" width="4" height="7" fill={dungeonBiome.accent} opacity="0.55" />
+                      <rect x={rx - 1} y="38" width="2" height="2" fill={dungeonBiome.accent} opacity="0.4" />
+                    </g>
+                  )}
+
+                  {/* Recessed Stone Archway Alcove in Chamber Background */}
+                  <rect
+                    x={cx - 18}
+                    y="40"
+                    width="36"
+                    height={FLOOR_Y - 40}
+                    fill="#09080f"
+                    opacity="0.28"
+                  />
+                  <rect
+                    x={cx - 14}
+                    y="34"
+                    width="28"
+                    height="6"
+                    fill="#09080f"
+                    opacity="0.28"
+                  />
+                  <rect
+                    x={cx - 18}
+                    y="40"
+                    width="2"
+                    height={FLOOR_Y - 40}
+                    fill={dungeonBiome.pillarBase}
+                    opacity="0.35"
+                  />
+                  <rect
+                    x={cx + 16}
+                    y="40"
+                    width="2"
+                    height={FLOOR_Y - 40}
+                    fill={dungeonBiome.pillarBase}
+                    opacity="0.35"
+                  />
+
+                  {/* Subtle Floor Props per Chamber */}
+                  <g opacity="0.55">
+                    <rect x={rx + 10} y={FLOOR_Y - 2} width="3" height="2" fill={dungeonBiome.floorTrim} />
+                    <rect x={rx + chamberWidth - 18} y={FLOOR_Y - 2} width="4" height="2" fill={dungeonBiome.pillarBase} />
+                    {roomIdx % 2 === 1 && (
+                      <rect x={cx - 6} y={FLOOR_Y + 2} width="6" height="1.5" fill={dungeonBiome.accent} opacity="0.35" />
+                    )}
+                  </g>
+
+                  {/* Drifting Ambient Dust / Mana Motes */}
+                  {active && !isComplete && (
+                    <g opacity="0.45">
+                      <circle
+                        cx={cx - 16 + Math.sin(liveNow / 950 + roomIdx) * 8}
+                        cy={56 + ((liveNow / 75 + roomIdx * 19) % 42)}
+                        r="1"
+                        fill={dungeonBiome.accent}
+                      />
+                      <circle
+                        cx={cx + 18 + Math.cos(liveNow / 1100 + roomIdx) * 7}
+                        cy={48 + ((liveNow / 95 + roomIdx * 29) % 48)}
+                        r="0.9"
+                        fill="#ffffff"
+                      />
+                    </g>
                   )}
 
                   {/* Active Chamber Subtle Spotlight */}
@@ -1675,15 +1779,17 @@ export function FocusDungeonView({
                     />
                   )}
 
-                  {/* Wall Torch */}
+                  {/* Wall Torch with Iron Bracket & Dual Glow */}
+                  <rect x={cx - 3} y="37" width="6" height="2" fill="#52525b" />
                   <rect x={cx - 1} y="34" width="2" height="10" fill={dungeonBiome.torchPole} />
                   {torchLit ? (
                     <>
-                      <circle cx={cx} cy="32" r="12" fill={dungeonBiome.torchOuter} opacity="0.16" />
+                      <circle cx={cx} cy="32" r="15" fill={dungeonBiome.torchOuter} opacity="0.11" />
+                      <circle cx={cx} cy="32" r="8" fill={dungeonBiome.torchInner} opacity="0.14" />
                       <rect x={cx - 2} y="29" width="4" height="5" fill={dungeonBiome.torchOuter} />
                       <rect
                         x={cx - 1}
-                        y={Math.round(30 + Math.sin(liveNow / 150 + roomIdx) * 0.6)}
+                        y={30 + Math.sin(liveNow / 140 + roomIdx) * 0.7}
                         width="2"
                         height="3"
                         fill={dungeonBiome.torchInner}
@@ -1849,6 +1955,7 @@ export function FocusDungeonView({
                         handY={heroHandY}
                         attacking={isCurrent && combinedAttacking}
                         attackPhase={combinedAttackPhase}
+                        idleSway={weaponIdleSway}
                       />
                     </g>
                   )}
@@ -1971,13 +2078,13 @@ export function FocusDungeonView({
           </svg>
         </div>
 
-        {/* Live Countdown & Room Progress Bar */}
-        <div className="mt-4 flex flex-col items-center gap-3 sm:flex-row sm:justify-between">
-          <div>
+        {/* Left-Aligned Live Countdown, Subtitle & Clean Progress Bar */}
+        <div className="mt-4 flex flex-col items-start gap-3 text-left">
+          <div className="w-full">
             <p className="font-mono-num text-4xl font-bold tracking-tight text-[#f5f5f7]">
               {formatClock(remainingSec)}
             </p>
-            <p className="font-mono-num mt-0.5 text-xs text-[#8e8e93]">
+            <p className="font-mono-num mt-1 text-xs text-[#8e8e93]">
               {!active
                 ? isPomodoro
                   ? de
@@ -2001,14 +2108,14 @@ export function FocusDungeonView({
           </div>
 
           {active && (
-            <div className="w-full max-w-xs space-y-1.5">
-              <div className="flex justify-between text-[11px] font-semibold text-[#a1a1aa]">
+            <div className="w-full space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] font-semibold text-[#a1a1aa]">
                 <span>{de ? 'Dungeon-Fortschritt' : 'Dungeon Progress'}</span>
-                <span className="font-mono-num text-[#f5f5f7]">{overallPct}%</span>
+                <span className="font-mono-num text-[#5eead4]">{overallPct}%</span>
               </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-[#111114]">
+              <div className="h-2 w-full overflow-hidden rounded-full border border-white/[0.06] bg-[#0e1015]">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#a78bfa] via-[#f5c249] to-[#30d158] transition-all duration-500"
+                  className="h-full rounded-full bg-gradient-to-r from-[#0ea5e9] via-[#2dd4bf] to-[#34d399] shadow-[0_0_12px_rgba(45,212,191,0.32)] transition-all duration-500"
                   style={{ width: `${overallPct}%` }}
                 />
               </div>
@@ -2246,8 +2353,7 @@ export function FocusDungeonView({
       ) : (
         <div className="space-y-3 rounded-2xl border border-white/[0.07] bg-[#18181b] p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="flex items-center gap-1.5 text-[#a1a1aa]">
-              <Swords className="h-3.5 w-3.5 text-[#a78bfa]" />
+            <span className="text-[#a1a1aa]">
               {de ? 'Ziel:' : 'Target:'}{' '}
               <strong className="text-[#f5f5f7]">{active.questTitle}</strong>
             </span>

@@ -6,10 +6,9 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Clock,
   Compass,
-  Flame,
-  GripVertical,
   ListChecks,
   Menu,
   Minus,
@@ -23,7 +22,6 @@ import {
   Sun,
   Sunrise,
   Sword,
-  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -75,13 +73,10 @@ import {
   getBossRemainingDays,
   getCurrentBossDef,
   getCurrentBossMaxHp,
-  getHabitRewardPreview,
   getIsoWeekKey,
   getMerlinWeeklyInsight,
   getOnboardingTasks,
   getRankProgress,
-  getTodoRewardPreview,
-  getWeeklyBossAffinity,
   hatchEgg,
   hydrate,
   inferDomain,
@@ -98,8 +93,6 @@ import {
   recordSlip,
   renameHome,
   renamePet,
-  reorderOrMoveHabit,
-  reorderOrMoveTodo,
   resolveDays,
   selectClassSpecialization,
   selectStoryArc,
@@ -143,17 +136,6 @@ import {
 
 type AppScreen = 'splash' | 'start' | 'onboarding' | 'game';
 
-interface DragItemState {
-  kind: 'habit' | 'todo';
-  id: string;
-  title: string;
-  sourceSlot: TimeOfDay;
-  overId: string | null;
-  overSlot: TimeOfDay;
-  x: number;
-  y: number;
-}
-
 const TIME_SLOT_ORDER: TimeOfDay[] = ['morning', 'day', 'evening', 'any'];
 
 export default function App() {
@@ -176,37 +158,23 @@ export default function App() {
   const [todoTimeFilter, setTodoTimeFilter] = useState<'all' | TimeOfDay>('all');
   const [modal, setModal] = useState<ActiveModal>(null);
   const [merlinSpeech, setMerlinSpeech] = useState<MerlinSpeech | null>(null);
+  const [merlinSpeechKey, setMerlinSpeechKey] = useState(0);
+  const [merlinCollapsing, setMerlinCollapsing] = useState(false);
+  const merlinManualTimerRef = useRef<number | null>(null);
+  const [dailyBoardOpen, setDailyBoardOpen] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('arcana_daily_board_open') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [toast, setToast] = useState<string>('');
   const [undoSnapshot, setUndoSnapshot] = useState<HeroSave | null>(null);
   const [focusNowMs, setFocusNowMs] = useState(() => Date.now());
   const [lastFocusResult, setLastFocusResult] = useState<FocusClaimResult | null>(null);
-  const [dragState, setDragState] = useState<DragItemState | null>(null);
   const toastTimer = useRef<number | null>(null);
-  const pendingDragRef = useRef<{
-    kind: 'habit' | 'todo';
-    id: string;
-    title: string;
-    sourceSlot: TimeOfDay;
-    startX: number;
-    startY: number;
-    pointerId: number;
-    timerId: number;
-  } | null>(null);
-  const dragPointerIdRef = useRef<number | null>(null);
-  const dragPointerPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const dragLatestRef = useRef<DragItemState | null>(null);
-  const justDraggedRef = useRef(false);
-  const [autoCollapseDone, setAutoCollapseDone] = useState<boolean>(() => {
-    try {
-      const savedPref = window.localStorage.getItem('arcana_auto_collapse_done');
-      return savedPref === null ? true : savedPref === 'true';
-    } catch {
-      return true;
-    }
-  });
   const [slotOpenOverrides, setSlotOpenOverrides] = useState<Record<string, boolean>>({});
   const [shimmerSlots, setShimmerSlots] = useState<Record<string, boolean>>({});
-  const [holdingOpenSlots, setHoldingOpenSlots] = useState<Record<string, boolean>>({});
   const prevSlotCompleteRef = useRef<Record<string, boolean> | null>(null);
   const slotTimersRef = useRef<Record<string, number>>({});
 
@@ -235,11 +203,39 @@ export default function App() {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem('arcana_auto_collapse_done', String(autoCollapseDone));
+      window.localStorage.setItem('arcana_daily_board_open', String(dailyBoardOpen));
     } catch {
       // ignore storage errors
     }
-  }, [autoCollapseDone]);
+  }, [dailyBoardOpen]);
+
+  useEffect(() => {
+    if (merlinManualTimerRef.current) {
+      window.clearTimeout(merlinManualTimerRef.current);
+      merlinManualTimerRef.current = null;
+    }
+    if (!merlinSpeech) {
+      setMerlinCollapsing(false);
+      return;
+    }
+    setMerlinCollapsing(false);
+    setMerlinSpeechKey((k) => k + 1);
+    const collapseId = window.setTimeout(() => {
+      setMerlinCollapsing(true);
+    }, 9550);
+    const clearId = window.setTimeout(() => {
+      setMerlinSpeech(null);
+      setMerlinCollapsing(false);
+    }, 10000);
+    return () => {
+      window.clearTimeout(collapseId);
+      window.clearTimeout(clearId);
+      if (merlinManualTimerRef.current) {
+        window.clearTimeout(merlinManualTimerRef.current);
+        merlinManualTimerRef.current = null;
+      }
+    };
+  }, [merlinSpeech]);
 
   useEffect(() => {
     if (!save) return;
@@ -275,21 +271,6 @@ export default function App() {
           });
           return copy;
         });
-        setHoldingOpenSlots((curr) => {
-          const copy = { ...curr };
-          newlyDone.forEach((k) => {
-            copy[k] = true;
-          });
-          return copy;
-        });
-        setSlotOpenOverrides((curr) => {
-          const copy = { ...curr };
-          newlyDone.forEach((k) => {
-            delete copy[k];
-          });
-          return copy;
-        });
-
         newlyDone.forEach((k) => {
           const sTimerKey = `shimmer:${k}`;
           if (slotTimersRef.current[sTimerKey]) window.clearTimeout(slotTimersRef.current[sTimerKey]);
@@ -301,17 +282,6 @@ export default function App() {
               return copy;
             });
           }, 1450);
-
-          const hTimerKey = `hold:${k}`;
-          if (slotTimersRef.current[hTimerKey]) window.clearTimeout(slotTimersRef.current[hTimerKey]);
-          slotTimersRef.current[hTimerKey] = window.setTimeout(() => {
-            setHoldingOpenSlots((curr) => {
-              if (!curr[k]) return curr;
-              const copy = { ...curr };
-              delete copy[k];
-              return copy;
-            });
-          }, 780);
         });
       }
 
@@ -383,147 +353,6 @@ export default function App() {
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [screen]);
-
-  const clearPendingDrag = () => {
-    if (pendingDragRef.current) {
-      window.clearTimeout(pendingDragRef.current.timerId);
-      pendingDragRef.current = null;
-    }
-  };
-
-  useEffect(() => {
-    dragLatestRef.current = dragState;
-  }, [dragState]);
-
-  useEffect(() => {
-    if (!dragState) return;
-    const activeKind = dragState.kind;
-    const prevBodyTouchAction = document.body.style.touchAction;
-    const prevBodyUserSelect = document.body.style.userSelect;
-    document.body.style.touchAction = 'none';
-    document.body.style.userSelect = 'none';
-
-    let rafId = 0;
-    const stepAutoScroll = () => {
-      const y = dragPointerPosRef.current.y;
-      const vh = window.innerHeight;
-      const edge = 76;
-      if (y > 0 && y < edge) {
-        const strength = (edge - y) / edge;
-        window.scrollBy(0, -Math.max(1, Math.round(strength * 4.5)));
-      } else if (y > vh - edge) {
-        const strength = (y - (vh - edge)) / edge;
-        window.scrollBy(0, Math.max(1, Math.round(strength * 4.5)));
-      }
-      rafId = window.requestAnimationFrame(stepAutoScroll);
-    };
-    rafId = window.requestAnimationFrame(stepAutoScroll);
-
-    const resolveTargetAtPoint = (clientX: number, clientY: number) => {
-      const els = document.elementsFromPoint(clientX, clientY);
-      let foundId: string | null = null;
-      let foundSlot: TimeOfDay | null = null;
-      for (const el of els) {
-        const dndKind = el.getAttribute('data-dnd-kind');
-        if (!foundId) {
-          const itemId = el.getAttribute('data-dnd-item-id');
-          if (itemId && dndKind === activeKind) {
-            const rect = el.getBoundingClientRect();
-            const inset = Math.min(10, rect.height * 0.16);
-            if (clientY >= rect.top + inset && clientY <= rect.bottom - inset) {
-              foundId = itemId;
-            }
-          }
-        }
-        if (!foundSlot) {
-          const slotAttr = el.getAttribute('data-dnd-slot') as TimeOfDay | null;
-          if (slotAttr && dndKind === activeKind) {
-            foundSlot = slotAttr;
-          }
-        }
-        if (foundId && foundSlot) break;
-      }
-      return { foundId, foundSlot };
-    };
-
-    const handleMove = (e: PointerEvent) => {
-      if (dragPointerIdRef.current !== null && e.pointerId !== dragPointerIdRef.current) return;
-      if (e.cancelable) e.preventDefault();
-      dragPointerPosRef.current = { x: e.clientX, y: e.clientY };
-      const { foundId, foundSlot } = resolveTargetAtPoint(e.clientX, e.clientY);
-      setDragState((prev) => {
-        if (!prev) return null;
-        return {
-          ...prev,
-          x: e.clientX,
-          y: e.clientY,
-          overId: foundId ?? (foundSlot && foundSlot !== prev.overSlot ? null : prev.overId),
-          overSlot: foundSlot || prev.overSlot,
-        };
-      });
-    };
-
-    const preventTouchScroll = (e: TouchEvent) => {
-      if (e.cancelable) e.preventDefault();
-      const t0 = e.touches[0];
-      if (!t0) return;
-      dragPointerPosRef.current = { x: t0.clientX, y: t0.clientY };
-      const { foundId, foundSlot } = resolveTargetAtPoint(t0.clientX, t0.clientY);
-      setDragState((prev) => {
-        if (!prev) return null;
-        return {
-          ...prev,
-          x: t0.clientX,
-          y: t0.clientY,
-          overId: foundId ?? (foundSlot && foundSlot !== prev.overSlot ? null : prev.overId),
-          overSlot: foundSlot || prev.overSlot,
-        };
-      });
-    };
-
-    const finishDrag = (e?: PointerEvent | TouchEvent) => {
-      if (e && 'pointerId' in e && dragPointerIdRef.current !== null && e.pointerId !== dragPointerIdRef.current) {
-        return;
-      }
-      dragPointerIdRef.current = null;
-      const latest = dragLatestRef.current;
-      clearPendingDrag();
-      setDragState(null);
-      if (!latest) return;
-      justDraggedRef.current = true;
-      window.setTimeout(() => {
-        justDraggedRef.current = false;
-      }, 240);
-
-      setSave((prev) => {
-        if (!prev) return prev;
-        const draft = cloneSave(prev);
-        const res =
-          latest.kind === 'habit'
-            ? reorderOrMoveHabit(draft, latest.id, latest.overId, latest.overSlot)
-            : reorderOrMoveTodo(draft, latest.id, latest.overId, latest.overSlot);
-        if (!res.ok) return prev;
-        persistSave(draft);
-        return draft;
-      });
-    };
-
-    window.addEventListener('pointermove', handleMove, { passive: false });
-    window.addEventListener('touchmove', preventTouchScroll, { passive: false });
-    window.addEventListener('pointerup', finishDrag);
-    window.addEventListener('touchend', finishDrag);
-    window.addEventListener('pointercancel', finishDrag);
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      document.body.style.touchAction = prevBodyTouchAction;
-      document.body.style.userSelect = prevBodyUserSelect;
-      window.removeEventListener('pointermove', handleMove);
-      window.removeEventListener('touchmove', preventTouchScroll);
-      window.removeEventListener('pointerup', finishDrag);
-      window.removeEventListener('touchend', finishDrag);
-      window.removeEventListener('pointercancel', finishDrag);
-    };
-  }, [Boolean(dragState)]);
 
   const mutate = <T,>(
     fn: (draft: HeroSave) => T,
@@ -657,7 +486,7 @@ export default function App() {
             notify(lang === 'de' ? 'Dein Abenteuer beginnt!' : 'Your adventure begins!');
           }}
         />
-        <ToastBanner message={toast} />
+        <ToastBanner message={toast} lang={lang} />
       </>
     );
   }
@@ -738,7 +567,6 @@ export default function App() {
   const currentBossMax = getCurrentBossMaxHp(save);
   const bossDaysLeft = getBossRemainingDays();
   const bossRotIdx = save.bossRotationIndex ?? save.bossWins;
-  const bossAffinity = getWeeklyBossAffinity(save);
   const heroStats = calcStats(save);
   const rankProg = getRankProgress(save);
   const rankName = lang === 'de' ? rankProg.rank.nameDe : rankProg.rank.nameEn;
@@ -755,60 +583,6 @@ export default function App() {
     todoTimeFilter === 'all'
       ? save.todos
       : save.todos.filter((td) => (td.timeOfDay || 'any') === todoTimeFilter);
-  const beginCardDrag = (
-    kind: 'habit' | 'todo',
-    id: string,
-    title: string,
-    sourceSlot: TimeOfDay,
-    x: number,
-    y: number,
-    immediate: boolean,
-    pointerId = -1,
-    captureEl?: HTMLElement | null
-  ) => {
-    clearPendingDrag();
-    dragPointerPosRef.current = { x, y };
-    if (immediate) {
-      dragPointerIdRef.current = pointerId >= 0 ? pointerId : null;
-      if (captureEl && pointerId >= 0) {
-        try {
-          captureEl.setPointerCapture(pointerId);
-        } catch {
-          // ignore
-        }
-      }
-      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-        try {
-          navigator.vibrate(10);
-        } catch {
-          // ignore
-        }
-      }
-      setDragState({ kind, id, title, sourceSlot, overId: id, overSlot: sourceSlot, x, y });
-      return;
-    }
-    const timerId = window.setTimeout(() => {
-      pendingDragRef.current = null;
-      dragPointerIdRef.current = pointerId >= 0 ? pointerId : null;
-      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-        try {
-          navigator.vibrate(12);
-        } catch {
-          // ignore
-        }
-      }
-      setDragState({ kind, id, title, sourceSlot, overId: id, overSlot: sourceSlot, x, y });
-    }, 260);
-    pendingDragRef.current = { kind, id, title, sourceSlot, startX: x, startY: y, pointerId, timerId };
-  };
-
-  const trackCardHoldMove = (x: number, y: number) => {
-    const p = pendingDragRef.current;
-    if (!p) return;
-    if (Math.hypot(x - p.startX, y - p.startY) > 16) {
-      clearPendingDrag();
-    }
-  };
 
   const renderSlotIcon = (slot: TimeOfDay) => {
     if (slot === 'morning') return <Sunrise className="h-3.5 w-3.5 text-[#eab949]" strokeWidth={1.8} />;
@@ -1069,168 +843,234 @@ export default function App() {
                 </div>
               )}
 
-              {/* Tactile RPG Notice Board — Intentionally elevated from the minimalist grey UI */}
-              <div className="relative overflow-hidden rounded-2xl border-2 border-[#6e4c2d] bg-gradient-to-b from-[#2b1e14] via-[#21170f] to-[#19120c] p-4 shadow-[0_14px_30px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,222,173,0.16)] sm:p-5">
-                {/* Brass Corner Rivets */}
-                <span className="pointer-events-none absolute top-2.5 left-2.5 h-2 w-2 rounded-full border border-[#5e4116] bg-gradient-to-br from-[#f6d983] to-[#b5842a]" aria-hidden="true" />
-                <span className="pointer-events-none absolute top-2.5 right-2.5 h-2 w-2 rounded-full border border-[#5e4116] bg-gradient-to-br from-[#f6d983] to-[#b5842a]" aria-hidden="true" />
-                <span className="pointer-events-none absolute bottom-2.5 left-2.5 h-2 w-2 rounded-full border border-[#5e4116] bg-gradient-to-br from-[#f6d983] to-[#b5842a]" aria-hidden="true" />
-                <span className="pointer-events-none absolute bottom-2.5 right-2.5 h-2 w-2 rounded-full border border-[#5e4116] bg-gradient-to-br from-[#f6d983] to-[#b5842a]" aria-hidden="true" />
+              {/* Collapsible Tactile RPG Notice Board */}
+              <div
+                className={`relative overflow-hidden rounded-2xl transition-all duration-300 ${
+                  dailyBoardOpen
+                    ? 'border-2 border-[#6e4c2d] bg-gradient-to-b from-[#2b1e14] via-[#21170f] to-[#19120c] p-4 shadow-[0_14px_30px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,222,173,0.16)] sm:p-5'
+                    : 'border border-[#5c462f]/75 bg-gradient-to-b from-[#2f2519] via-[#271e15] to-[#201810] shadow-[0_8px_20px_rgba(0,0,0,0.38),inset_0_1px_0_rgba(255,222,173,0.12)] hover:border-[#7a5d3e]'
+                }`}
+              >
+                {dailyBoardOpen && (
+                  <>
+                    {/* Brass Corner Rivets */}
+                    <span className="pointer-events-none absolute top-2.5 left-2.5 h-2 w-2 rounded-full border border-[#5e4116] bg-gradient-to-br from-[#f6d983] to-[#b5842a]" aria-hidden="true" />
+                    <span className="pointer-events-none absolute top-2.5 right-2.5 h-2 w-2 rounded-full border border-[#5e4116] bg-gradient-to-br from-[#f6d983] to-[#b5842a]" aria-hidden="true" />
+                    <span className="pointer-events-none absolute bottom-2.5 left-2.5 h-2 w-2 rounded-full border border-[#5e4116] bg-gradient-to-br from-[#f6d983] to-[#b5842a]" aria-hidden="true" />
+                    <span className="pointer-events-none absolute bottom-2.5 right-2.5 h-2 w-2 rounded-full border border-[#5e4116] bg-gradient-to-br from-[#f6d983] to-[#b5842a]" aria-hidden="true" />
+                  </>
+                )}
 
-                {/* Carved Wooden Header Plaque */}
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#735032]/75 bg-[#150f0a]/80 px-3.5 py-2.5">
-                  <div className="flex items-center gap-2.5">
-                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-[#8c643b]/60 bg-[#2c1f14]">
+                <button
+                  type="button"
+                  aria-expanded={dailyBoardOpen}
+                  onClick={() => setDailyBoardOpen((v) => !v)}
+                  className={`flex min-h-[58px] w-full items-center justify-between gap-3 text-left transition-all duration-300 ${
+                    dailyBoardOpen
+                      ? 'rounded-xl border border-[#735032]/75 bg-[#150f0a]/80 px-3.5 py-2.5 hover:bg-[#1b130d]'
+                      : 'px-4 py-3.5'
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div
+                      className={`grid shrink-0 place-items-center rounded-xl border transition-colors ${
+                        dailyBoardOpen
+                          ? 'h-9 w-9 border-[#8c643b]/60 bg-[#2c1f14]'
+                          : 'h-10 w-10 border-[#8c643b]/45 bg-[#231a12]/90'
+                      }`}
+                    >
                       <QuestBoardIcon className="h-6 w-6" />
                     </div>
-                    <div>
-                      <h2 className="text-xs font-extrabold uppercase tracking-[0.14em] text-[#f5deb3]">
+                    <div className="min-w-0">
+                      <h2
+                        className={`truncate font-semibold tracking-[-0.01em] transition-colors ${
+                          dailyBoardOpen
+                            ? 'text-xs font-extrabold uppercase tracking-[0.14em] text-[#f5deb3]'
+                            : 'text-[15px] text-[#f5f5f7]'
+                        }`}
+                      >
                         {t.dailyBoardTitle}
                       </h2>
-                      <p className="text-[11px] text-[#baa284]">
+                      <p
+                        className={`mt-0.5 text-[11px] leading-snug ${
+                          dailyBoardOpen ? 'text-[#baa284]' : 'text-[#9e8e7a]'
+                        }`}
+                      >
                         {t.dailyBoardSubtitle}
                       </p>
                     </div>
                   </div>
-                </div>
 
-                {dailyBoard.quests.length > 0 ? (
-                  <div className="mt-4 space-y-3">
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                      {dailyBoard.quests.map((q) => {
-                        const pCfg = PRIORITY_CONFIG[q.priority];
-                        const dMeta = DOMAIN_META[q.domain];
-                        const priorityLetterColor =
-                          q.priority === 'A'
-                            ? '#ea580c'
-                            : q.priority === 'B'
-                              ? '#2563eb'
-                              : '#52525b';
-                        return (
-                          <div
-                            key={q.id}
-                            className={`relative flex flex-col justify-between rounded-xl border p-3.5 pt-5 transition-all ${
-                              q.done
-                                ? 'border-[#6fa885] bg-gradient-to-b from-[#e1ece2] to-[#d2dfd4] text-[#111113] shadow-[0_4px_12px_rgba(0,0,0,0.3)]'
-                                : 'border-[#cbb792] bg-gradient-to-b from-[#f5edd9] to-[#e8dcc2] text-[#111113] shadow-[0_6px_14px_rgba(0,0,0,0.42)]'
-                            }`}
-                          >
-                            {/* Thumbtack / Brass Pin */}
-                            <span
-                              className={`pointer-events-none absolute -top-1.5 left-1/2 h-3.5 w-3.5 -translate-x-1/2 rounded-full border shadow-sm ${
-                                q.done
-                                  ? 'border-[#1d5e3a] bg-gradient-to-br from-[#4fd987] to-[#268c50]'
-                                  : 'border-[#691c18] bg-gradient-to-br from-[#eb574d] to-[#99231b]'
-                              }`}
-                              aria-hidden="true"
-                            />
-
-                            <div>
-                              <div className="flex items-center justify-between gap-2 text-[11px]">
-                                <span className="font-bold uppercase tracking-wide text-[#111113]">
-                                  {t.priorityShort}{' '}
-                                  <span
-                                    className="text-[12px] font-black"
-                                    style={{ color: pCfg ? priorityLetterColor : '#111113' }}
-                                  >
-                                    {q.priority}
-                                  </span>
-                                  {q.pinned ? ' · 📌' : ''}
-                                </span>
-                                <span
-                                  className="font-extrabold"
-                                  style={{
-                                    color: dMeta.color,
-                                    filter: 'brightness(0.72) saturate(1.25)',
-                                  }}
-                                >
-                                  {getDomainLabel(q.domain, lang)}
-                                </span>
-                              </div>
-
-                              <p
-                                className={`mt-2 line-clamp-2 text-[14px] leading-snug font-bold text-[#111113] ${
-                                  q.done ? 'line-through opacity-75' : ''
-                                }`}
-                              >
-                                {q.title}
-                              </p>
-                            </div>
-
-                            <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#7a6448]/20 pt-2.5">
-                              <span className="font-mono-num text-[11px] font-bold text-[#111113]">
-                                <RewardList
-                                  iconClassName="h-3.5 w-3.5"
-                                  items={[
-                                    { kind: 'xp', value: `+${q.xpReward}` },
-                                    { kind: 'gold', value: `+${q.goldReward}` },
-                                  ]}
-                                />
-                              </span>
-
-                              <button
-                                type="button"
-                                disabled={q.done}
-                                onClick={() => {
-                                  if (q.refType === 'habit') {
-                                    completeHabitWithUndo(q.refId);
-                                  } else {
-                                    completeTodoWithUndo(q.refId);
-                                  }
-                                }}
-                                aria-label={`Complete Daily Quest ${q.title}`}
-                                className={`inline-flex min-h-[30px] items-center gap-1 rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
-                                  q.done
-                                    ? 'bg-[#268c50] text-white'
-                                    : 'bg-[#2b1f14] text-[#f5deb3] hover:bg-[#3c2b1c]'
-                                }`}
-                              >
-                                {q.done ? (
-                                  <>
-                                    <Check className="h-3 w-3 stroke-[3]" />
-                                    {t.dailyBoardSealed}
-                                  </>
-                                ) : (
-                                  t.dailyBoardComplete
-                                )}
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {boardAllDone && (
-                      <button
-                        type="button"
-                        disabled={dailyBoard.bonusClaimed}
-                        onClick={() => {
-                          const res = mutate((d) => claimDailyBoardBonus(d));
-                          if (res?.ok) {
-                            playSfx('level', save.soundEnabled);
-                            notify(`${t.dailyBoardClaimed} +${res.xp} XP · +${res.gold} Gold`);
-                          }
-                        }}
-                        className={`min-h-[42px] w-full rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
-                          dailyBoard.bonusClaimed
-                            ? 'border border-[#3b6e4d] bg-[#192b20] text-[#5ce09e]'
-                            : 'bg-gradient-to-r from-[#e0ab43] to-[#f4c763] text-[#241606] shadow-md hover:brightness-105'
+                  <div className="flex shrink-0 items-center gap-2">
+                    {!dailyBoardOpen && dailyBoard.quests.length > 0 && (
+                      <span
+                        className={`font-mono-num inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                          boardAllDone && !dailyBoard.bonusClaimed
+                            ? 'border-[#eab949]/60 bg-[#eab949]/20 text-[#fde047]'
+                            : boardAllDone
+                              ? 'border-[#30d158]/40 bg-[#30d158]/15 text-[#4ade80]'
+                              : 'border-white/10 bg-black/25 text-[#d6c2a8]'
                         }`}
                       >
-                        {dailyBoard.bonusClaimed ? t.dailyBoardClaimed : <FormattedRewardText text={t.dailyBoardClaimBtn} />}
-                      </button>
+                        {boardAllDone && !dailyBoard.bonusClaimed
+                          ? 'Bonus!'
+                          : `${dailyBoard.quests.filter((q) => q.done).length}/${dailyBoard.quests.length}`}
+                      </span>
+                    )}
+                    <ChevronRight
+                      className={`h-4 w-4 text-[#cbb89e] transition-transform duration-300 ${
+                        dailyBoardOpen ? 'rotate-90' : 'rotate-0'
+                      }`}
+                      strokeWidth={1.9}
+                    />
+                  </div>
+                </button>
+
+                <div
+                  className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
+                    dailyBoardOpen ? 'grid-rows-[1fr] opacity-100' : 'pointer-events-none grid-rows-[0fr] opacity-0'
+                  }`}
+                >
+                  <div className="overflow-hidden">
+                    {dailyBoard.quests.length > 0 ? (
+                      <div className="mt-4 space-y-3">
+                        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                          {dailyBoard.quests.map((q) => {
+                            const pCfg = PRIORITY_CONFIG[q.priority];
+                            const dMeta = DOMAIN_META[q.domain];
+                            const priorityLetterColor =
+                              q.priority === 'A'
+                                ? '#ea580c'
+                                : q.priority === 'B'
+                                  ? '#2563eb'
+                                  : '#52525b';
+                            return (
+                              <div
+                                key={q.id}
+                                className={`relative flex flex-col justify-between rounded-xl border p-3.5 pt-5 transition-all ${
+                                  q.done
+                                    ? 'border-[#6fa885] bg-gradient-to-b from-[#e1ece2] to-[#d2dfd4] text-[#111113] shadow-[0_4px_12px_rgba(0,0,0,0.3)]'
+                                    : 'border-[#cbb792] bg-gradient-to-b from-[#f5edd9] to-[#e8dcc2] text-[#111113] shadow-[0_6px_14px_rgba(0,0,0,0.42)]'
+                                }`}
+                              >
+                                {/* Thumbtack / Brass Pin */}
+                                <span
+                                  className={`pointer-events-none absolute -top-1.5 left-1/2 h-3.5 w-3.5 -translate-x-1/2 rounded-full border shadow-sm ${
+                                    q.done
+                                      ? 'border-[#1d5e3a] bg-gradient-to-br from-[#4fd987] to-[#268c50]'
+                                      : 'border-[#691c18] bg-gradient-to-br from-[#eb574d] to-[#99231b]'
+                                  }`}
+                                  aria-hidden="true"
+                                />
+
+                                <div>
+                                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                                    <span className="font-bold uppercase tracking-wide text-[#111113]">
+                                      {t.priorityShort}{' '}
+                                      <span
+                                        className="text-[12px] font-black"
+                                        style={{ color: pCfg ? priorityLetterColor : '#111113' }}
+                                      >
+                                        {q.priority}
+                                      </span>
+                                      {q.pinned ? ' · 📌' : ''}
+                                    </span>
+                                    <span
+                                      className="font-extrabold"
+                                      style={{
+                                        color: dMeta.color,
+                                        filter: 'brightness(0.72) saturate(1.25)',
+                                      }}
+                                    >
+                                      {getDomainLabel(q.domain, lang)}
+                                    </span>
+                                  </div>
+
+                                  <p
+                                    className={`mt-2 line-clamp-2 text-[14px] leading-snug font-bold text-[#111113] ${
+                                      q.done ? 'line-through opacity-75' : ''
+                                    }`}
+                                  >
+                                    {q.title}
+                                  </p>
+                                </div>
+
+                                <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#7a6448]/20 pt-2.5">
+                                  <span className="font-mono-num text-[11px] font-bold text-[#111113]">
+                                    <RewardList
+                                      iconClassName="h-3.5 w-3.5"
+                                      items={[
+                                        { kind: 'xp', value: `+${q.xpReward}` },
+                                        { kind: 'gold', value: `+${q.goldReward}` },
+                                      ]}
+                                    />
+                                  </span>
+
+                                  <button
+                                    type="button"
+                                    disabled={q.done}
+                                    onClick={() => {
+                                      if (q.refType === 'habit') {
+                                        completeHabitWithUndo(q.refId);
+                                      } else {
+                                        completeTodoWithUndo(q.refId);
+                                      }
+                                    }}
+                                    aria-label={`Complete Daily Quest ${q.title}`}
+                                    className={`inline-flex min-h-[30px] items-center gap-1 rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
+                                      q.done
+                                        ? 'bg-[#268c50] text-white'
+                                        : 'bg-[#2b1f14] text-[#f5deb3] hover:bg-[#3c2b1c]'
+                                    }`}
+                                  >
+                                    {q.done ? (
+                                      <>
+                                        <Check className="h-3 w-3 stroke-[3]" />
+                                        {t.dailyBoardSealed}
+                                      </>
+                                    ) : (
+                                      t.dailyBoardComplete
+                                    )}
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {boardAllDone && (
+                          <button
+                            type="button"
+                            disabled={dailyBoard.bonusClaimed}
+                            onClick={() => {
+                              const res = mutate((d) => claimDailyBoardBonus(d));
+                              if (res?.ok) {
+                                playSfx('level', save.soundEnabled);
+                                notify(`${t.dailyBoardClaimed} +${res.xp} XP · +${res.gold} Gold`);
+                              }
+                            }}
+                            className={`min-h-[42px] w-full rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+                              dailyBoard.bonusClaimed
+                                ? 'border border-[#3b6e4d] bg-[#192b20] text-[#5ce09e]'
+                                : 'bg-gradient-to-r from-[#e0ab43] to-[#f4c763] text-[#241606] shadow-md hover:brightness-105'
+                            }`}
+                          >
+                            {dailyBoard.bonusClaimed ? t.dailyBoardClaimed : <FormattedRewardText text={t.dailyBoardClaimBtn} />}
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="mt-3 rounded-xl border border-dashed border-[#735032]/60 bg-[#150f0a]/50 px-4 py-4 text-center text-xs text-[#cbb89e]">
+                        {t.dailyBoardEmpty}
+                      </p>
                     )}
                   </div>
-                ) : (
-                  <p className="mt-3 rounded-xl border border-dashed border-[#735032]/60 bg-[#150f0a]/50 px-4 py-4 text-center text-xs text-[#cbb89e]">
-                    {t.dailyBoardEmpty}
-                  </p>
-                )}
+                </div>
               </div>
 
-              {/* Time-of-Day Filter + Auto-Collapse Toggle */}
+              {/* Time-of-Day Filter */}
               {dueHabits.length > 0 && (
-                <div className="flex w-full flex-wrap items-center justify-between gap-2">
+                <div className="w-full">
                   <div className="grid w-full grid-cols-5 gap-1 rounded-2xl border border-white/[0.07] bg-[#18181b] p-1 sm:inline-flex sm:w-auto">
                     {(['all', 'morning', 'day', 'evening', 'any'] as const).map((slot) => {
                       const active = timeFilter === slot;
@@ -1250,26 +1090,6 @@ export default function App() {
                       );
                     })}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAutoCollapseDone((v) => !v);
-                      setSlotOpenOverrides({});
-                    }}
-                    title={
-                      lang === 'de'
-                        ? 'Erledigte Tageszeiten automatisch einklappen'
-                        : 'Automatically collapse finished time sections'
-                    }
-                    className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border px-3 py-1 text-[11px] font-semibold transition-colors ${
-                      autoCollapseDone
-                        ? 'border-[#eab949]/35 bg-[#eab949]/10 text-[#eab949]'
-                        : 'border-white/[0.07] bg-[#18181b] text-[#8e8e93] hover:text-[#f5f5f7]'
-                    }`}
-                  >
-                    <ChevronDown className={`h-3.5 w-3.5 transition-transform ${autoCollapseDone ? '' : '-rotate-90'}`} />
-                    <span>{lang === 'de' ? 'Auto-Einklappen' : 'Auto-Collapse'}</span>
-                  </button>
                 </div>
               )}
 
@@ -1361,43 +1181,76 @@ export default function App() {
                   );
                 })()}
 
-              {/* Merlin Accountability & Motivation Card */}
+              {/* Merlin Accountability & Motivation Speech Bubble (Onboarding style, auto-collapses after 10s) */}
               {merlinSpeech && (
                 <div
-                  className={`flex items-start gap-3.5 rounded-2xl border p-4 shadow-lg ${
-                    merlinSpeech.kind === 'bad-habit-slip'
-                      ? 'border-[#e8b84b]/35 bg-[#1e1a14]'
-                      : 'border-[#9b7bf0]/35 bg-[#1a1822]'
+                  key={merlinSpeechKey}
+                  className={`grid transition-[grid-template-rows,opacity,transform] duration-[450ms] ease-in-out origin-top ${
+                    merlinCollapsing
+                      ? 'pointer-events-none grid-rows-[0fr] opacity-0 scale-95 -translate-y-2'
+                      : 'grid-rows-[1fr] opacity-100 scale-100 translate-y-0'
                   }`}
                 >
-                  <div className="grid h-16 w-12 shrink-0 place-items-center rounded-xl border border-white/[0.08] bg-[#111114] p-1">
-                    <MerlinAvatar speaking includeBackground={false} classNameWrapper="h-14 w-10" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-bold tracking-wide text-[#e8b84b]">
-                        Merlin · {merlinSpeech.title}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setMerlinSpeech(null)}
-                        aria-label="Dismiss Merlin"
-                        className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[#8e8e93] hover:bg-white/[0.08] hover:text-[#f5f5f7]"
+                  <div className={merlinCollapsing ? 'overflow-hidden' : 'overflow-visible pt-2'}>
+                    <div
+                      onClick={() => {
+                        if (merlinCollapsing) return;
+                        setMerlinCollapsing(true);
+                        if (merlinManualTimerRef.current) {
+                          window.clearTimeout(merlinManualTimerRef.current);
+                        }
+                        merlinManualTimerRef.current = window.setTimeout(() => {
+                          merlinManualTimerRef.current = null;
+                          setMerlinSpeech(null);
+                          setMerlinCollapsing(false);
+                        }, 380);
+                      }}
+                      className={`animate-merlin-in relative cursor-pointer rounded-2xl border p-4 shadow-xl ${
+                        merlinSpeech.kind === 'bad-habit-slip'
+                          ? 'border-[#e8b84b]/40 bg-[#1f1a15]'
+                          : 'border-[#3a3548] bg-[#1b1922]'
+                      }`}
+                    >
+                      <div className="mb-2 flex items-center justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="inline-flex shrink-0 items-center gap-1.5 rounded bg-[#c96f0e] px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                            <span className="text-[#fde047]">◆</span>
+                            Merlin
+                            <span className="text-[#fde047]">◆</span>
+                          </span>
+                          <span className="truncate text-[11px] font-semibold text-[#b8abdb]">
+                            {merlinSpeech.title}
+                          </span>
+                        </div>
+                        <MerlinAvatar
+                          speaking={!merlinCollapsing}
+                          includeBackground={false}
+                          classNameWrapper="-mt-7 h-12 w-10 shrink-0"
+                        />
+                      </div>
+                      <p className="text-sm leading-relaxed text-[#ece9f5]">{merlinSpeech.text}</p>
+                      {merlinSpeech.tip && (
+                        <p className="mt-1.5 text-xs text-[#b8abdb]">{merlinSpeech.tip}</p>
+                      )}
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden rounded-b-2xl"
                       >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
+                        <div
+                          className={`animate-merlin-timer h-full w-full ${
+                            merlinSpeech.kind === 'bad-habit-slip' ? 'bg-[#e8b84b]/60' : 'bg-[#9b7bf0]/65'
+                          }`}
+                        />
+                      </div>
                     </div>
-                    <p className="mt-1 text-sm leading-relaxed text-[#f5f5f7]">{merlinSpeech.text}</p>
-                    <p className="mt-1.5 text-xs text-[#a1a1aa]">{merlinSpeech.tip}</p>
                   </div>
                 </div>
               )}
 
-              {/* Habit Cards Grouped by Morning / Afternoon / Evening / Flexible with Drag-and-Drop */}
+              {/* Minimal Habit Cards Grouped by Time of Day */}
               {dueHabits.length > 0 ? (
                 <div className="space-y-5">
                   {TIME_SLOT_ORDER.filter((slot) => {
-                    if (dragState?.kind === 'habit') return true;
                     if (timeFilter !== 'all') return slot === timeFilter;
                     return filteredDueHabits.some((h) => (h.timeOfDay || 'any') === slot);
                   }).map((slot) => {
@@ -1407,30 +1260,12 @@ export default function App() {
                     const isSlotComplete = slotGood.length > 0 && slotDoneCount === slotGood.length;
                     const slotKey = `habit:${slot}`;
                     const isShimmering = Boolean(shimmerSlots[slotKey]);
-                    const isHoldingOpen = Boolean(holdingOpenSlots[slotKey]);
-                    const defaultCollapsed = isSlotComplete && autoCollapseDone && !isHoldingOpen;
-                    const isCollapsed =
-                      dragState?.kind === 'habit'
-                        ? false
-                        : slotKey in slotOpenOverrides
-                          ? !slotOpenOverrides[slotKey]
-                          : defaultCollapsed;
-                    const isSlotDropTarget = dragState?.kind === 'habit' && dragState.overSlot === slot;
+                    const isCollapsed = slotKey in slotOpenOverrides ? !slotOpenOverrides[slotKey] : false;
 
                     return (
                       <div
                         key={slot}
-                        data-dnd-kind="habit"
-                        data-dnd-slot={slot}
-                        className={`relative overflow-hidden rounded-2xl transition-all duration-500 ${
-                          isSlotDropTarget
-                            ? 'bg-[#eab949]/[0.05] p-2 ring-1 ring-[#eab949]/50'
-                            : dragState?.kind === 'habit'
-                              ? 'border border-dashed border-white/[0.1] p-2'
-                              : isSlotComplete
-                                ? 'border border-[#eab949]/30 bg-gradient-to-br from-[#eab949]/[0.07] via-[#18181b]/70 to-[#eab949]/[0.02] p-2.5 shadow-[0_0_24px_rgba(234,185,73,0.06)]'
-                                : ''
-                        }`}
+                        className="relative overflow-hidden rounded-2xl transition-all duration-500"
                       >
                         {isShimmering && (
                           <div
@@ -1453,15 +1288,15 @@ export default function App() {
                             >
                               <div className="flex min-w-0 items-center gap-2">
                                 {renderSlotIcon(slot)}
-                                <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#f4d786]">
+                                <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#f5f5f7]">
                                   {getTimeOfDayLabel(slot, lang)}
                                 </h3>
-                                <span className="inline-flex items-center gap-1 rounded-full border border-[#eab949]/30 bg-[#eab949]/10 px-2 py-0.5 text-[10px] font-semibold text-[#eab949]">
+                                <span className="inline-flex items-center gap-1 rounded-full border border-[#30d158]/35 bg-[#30d158]/15 px-2 py-0.5 text-[10px] font-semibold text-[#30d158]">
                                   <Check className="h-2.5 w-2.5 stroke-[2.8]" />
                                   {lang === 'de' ? 'Fertig für heute' : 'Done for today'}
                                 </span>
                               </div>
-                              <span className="flex shrink-0 items-center gap-1.5 font-mono-num text-[11px] font-semibold text-[#eab949]">
+                              <span className="flex shrink-0 items-center gap-1.5 font-mono-num text-[11px] font-semibold text-[#30d158]">
                                 <span>{`${slotDoneCount}/${slotGood.length}`}</span>
                                 <ChevronDown
                                   className={`h-3.5 w-3.5 transition-transform duration-300 ${
@@ -1474,7 +1309,7 @@ export default function App() {
                             <>
                               <div className="flex items-center gap-2">
                                 {renderSlotIcon(slot)}
-                                <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#a1a1aa]">
+                                <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#f5f5f7]">
                                   {getTimeOfDayLabel(slot, lang)}
                                 </h3>
                               </div>
@@ -1485,112 +1320,118 @@ export default function App() {
                           )}
                         </div>
 
-                        {slotHabits.length > 0 ? (
-                          <div
-                            className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
-                              isCollapsed ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'
-                            }`}
-                          >
-                            <div className="overflow-hidden">
-                              <div className="space-y-2">
-                                {slotHabits.map((h) => {
-                                  const isGood = h.kind === 'good';
-                                  const done = h.doneDates.includes(today());
-                                  const slipped = h.slips.includes(today());
-                                  const priority = h.priority || 'B';
-                                  const pCfg = PRIORITY_CONFIG[priority];
-                                  const domain = h.domain || inferDomain(h.title);
-                                  const isBossWeakness = isGood && domain === bossAffinity;
-                                  const scaledReward = getHabitRewardPreview(save, priority);
-                                  const isDraggingThis = dragState?.kind === 'habit' && dragState.id === h.id;
-                                  const isDropHover =
-                                    dragState?.kind === 'habit' &&
-                                    dragState.id !== h.id &&
-                                    dragState.overId === h.id;
+                        <div
+                          className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
+                            isCollapsed ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'
+                          }`}
+                        >
+                          <div className="overflow-hidden">
+                            <div className="space-y-2">
+                              {slotHabits.map((h) => {
+                                const isGood = h.kind === 'good';
+                                const done = h.doneDates.includes(today());
+                                const slipped = h.slips.includes(today());
+                                const priority = h.priority || 'B';
+                                const pCfg = PRIORITY_CONFIG[priority];
+                                const domain = h.domain || inferDomain(h.title);
 
-                              return (
-                                <div
-                                  key={h.id}
-                                  data-dnd-kind="habit"
-                                  data-dnd-item-id={h.id}
-                                  data-dnd-slot={slot}
-                                  onPointerDown={(e) => {
-                                    if (e.button !== 0 && e.pointerType === 'mouse') return;
-                                    const targetEl = e.target as HTMLElement;
-                                    if (targetEl.closest('[data-no-hold-drag]')) return;
-                                    beginCardDrag('habit', h.id, h.title, slot, e.clientX, e.clientY, false, e.pointerId);
-                                  }}
-                                  onPointerMove={(e) => trackCardHoldMove(e.clientX, e.clientY)}
-                                  onPointerUp={clearPendingDrag}
-                                  onPointerCancel={clearPendingDrag}
-                                  className={`flex min-h-[68px] select-none items-stretch overflow-hidden rounded-2xl border bg-[#18181b] transition-all ${
-                                    isDraggingThis
-                                      ? 'scale-[0.98] border-[#eab949]/60 opacity-45'
-                                      : isDropHover
-                                        ? 'border-[#eab949] ring-2 ring-[#eab949]/40'
-                                        : 'border-white/[0.07]'
-                                  }`}
-                                >
-                                  <button
-                                    type="button"
-                                    data-no-hold-drag="true"
-                                    disabled={!isGood || done}
-                                    onClick={() => {
-                                      if (justDraggedRef.current) return;
-                                      if (isGood) completeHabitWithUndo(h.id);
-                                    }}
-                                    aria-label={isGood ? `Complete ${h.title}` : h.title}
-                                    className={`grid w-14 shrink-0 place-items-center transition-colors ${
-                                      isGood
-                                        ? done
-                                          ? 'bg-[#30d158] text-[#092110]'
-                                          : 'bg-[#202024] text-[#8e8e93] hover:bg-[#2a2a30] hover:text-[#f5f5f7]'
-                                        : 'cursor-default bg-[#1c1c20] text-[#636369]'
-                                    }`}
+                                return (
+                                  <div
+                                    key={h.id}
+                                    onClick={() => setModal({ type: 'habit-edit', habit: h })}
+                                    className="flex min-h-[62px] cursor-pointer items-center gap-1.5 rounded-2xl border border-white/[0.07] bg-[#18181b] pr-3.5 pl-1.5 transition-colors hover:border-white/[0.14] hover:bg-[#1d1d22]"
                                   >
-                                    <span
-                                      className={`grid h-7 w-7 place-items-center rounded-lg border transition-colors ${
+                                    <button
+                                      type="button"
+                                      disabled={isGood ? done : slipped}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (isGood) {
+                                          completeHabitWithUndo(h.id);
+                                        } else {
+                                          const out = mutate((d) => {
+                                            const slipRes = recordSlip(d, h.id);
+                                            if (!slipRes.ok) return null;
+                                            const speech = generateMerlinSpeech(d, 'bad-habit-slip', {
+                                              title: h.title,
+                                              bossHpAfter: d.bossHp,
+                                              bossName: getCurrentBossDef(d).name,
+                                            });
+                                            return { slipRes, speech };
+                                          });
+                                          if (out?.slipRes.ok) {
+                                            setMerlinSpeech(out.speech);
+                                            playSfx('slip', save.soundEnabled);
+                                            notify(
+                                              lang === 'de'
+                                                ? `Ausrutscher · −${out.slipRes.rankXpLost} Rang-XP · Boss gestärkt`
+                                                : `Slip logged · −${out.slipRes.rankXpLost} Rank XP · Boss strengthened`
+                                            );
+                                          }
+                                        }
+                                      }}
+                                      aria-label={
                                         isGood
-                                          ? done
-                                            ? 'animate-check-pop border-white/40 bg-white/20 text-white'
-                                            : 'border-white/20 bg-white/[0.04]'
-                                          : 'border-white/10 bg-transparent'
-                                      }`}
+                                          ? `Complete ${h.title}`
+                                          : `Log slip on ${h.title}`
+                                      }
+                                      className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center"
                                     >
-                                      {done ? (
-                                        <Check className="h-4 w-4 stroke-[3]" />
-                                      ) : isGood ? (
-                                        <Plus className="h-4 w-4 stroke-[2.2]" />
-                                      ) : (
-                                        <Plus className="h-4 w-4 opacity-40" />
-                                      )}
-                                    </span>
-                                  </button>
-
-                                  <div className="flex min-w-0 flex-1 flex-col justify-center px-3.5 py-3">
-                                    <div className="flex items-start justify-between gap-2">
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          if (justDraggedRef.current) return;
-                                          setModal({ type: 'habit-edit', habit: h });
-                                        }}
-                                        className="min-w-0 flex-1 text-left"
-                                      >
-                                        <p
-                                          className={`text-[15px] ${
-                                            done ? 'font-bold text-[#ffffff]' : 'font-normal text-[#e8e8f2]'
+                                      {isGood ? (
+                                        <span
+                                          className={`grid h-6 w-6 place-items-center rounded-full border transition-all ${
+                                            done
+                                              ? 'animate-check-pop border-white bg-white text-[#111114] shadow-[0_0_12px_rgba(255,255,255,0.22)]'
+                                              : 'border-white/[0.16] bg-white/[0.08] text-transparent hover:border-white/35 hover:bg-white/[0.14]'
                                           }`}
                                         >
-                                          {h.title}
-                                        </p>
-                                      </button>
+                                          {done && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                                        </span>
+                                      ) : (
+                                        <span
+                                          className={`grid h-6 w-6 place-items-center rounded-full border transition-all ${
+                                            slipped
+                                              ? 'border-[#eab949]/60 bg-[#eab949]/20 text-[#eab949]'
+                                              : 'border-white/[0.14] bg-white/[0.06] text-[#8e8e93] hover:border-[#eab949]/50 hover:text-[#eab949]'
+                                          }`}
+                                        >
+                                          <Minus className="h-3 w-3 stroke-[2.5]" />
+                                        </span>
+                                      )}
+                                    </button>
 
-                                      {isGood && (
-                                        <div data-no-hold-drag="true" className="flex shrink-0 items-center gap-1.5">
+                                    <div className="min-w-0 flex-1 py-2.5">
+                                      <p
+                                        className={`truncate text-[15px] leading-snug ${
+                                          done
+                                            ? 'font-medium text-[#8e8e93]'
+                                            : 'font-semibold text-[#f5f5f7]'
+                                        }`}
+                                      >
+                                        {h.title}
+                                      </p>
+
+                                      <div className="mt-1.5 flex items-center gap-1.5">
+                                        <DomainBadgeIcon domain={domain} label={getDomainLabel(domain, lang)} />
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            const nextP = cyclePriority(priority);
+                                            mutate((d) => setHabitPriority(d, h.id, nextP));
+                                            notify(`${t.priorityShort}: ${nextP}`);
+                                          }}
+                                          title="Cycle Priority A / B / C"
+                                          style={{ color: pCfg.color, backgroundColor: pCfg.bg }}
+                                          className="inline-flex h-5 shrink-0 items-center rounded-md px-1.5 text-[10px] font-extrabold transition-opacity hover:opacity-85"
+                                        >
+                                          {priority}
+                                        </button>
+                                        {isGood && (
                                           <button
                                             type="button"
-                                            onClick={() => {
+                                            onClick={(e) => {
+                                              e.stopPropagation();
                                               const res = mutate((d) => toggleQuestPin(d, 'habit', h.id));
                                               if (res?.limitReached) {
                                                 notify(
@@ -1610,183 +1451,41 @@ export default function App() {
                                             }}
                                             title={h.pinnedToBoard ? t.pinnedOnBoard : t.pinToBoard}
                                             aria-label={h.pinnedToBoard ? t.pinnedOnBoard : t.pinToBoard}
-                                            className={`grid h-6 w-6 place-items-center rounded-md border transition-colors ${
+                                            className={`grid h-5 w-5 shrink-0 place-items-center rounded-md border transition-colors ${
                                               h.pinnedToBoard
                                                 ? 'border-[#eab949]/50 bg-[#2a2113] text-[#eab949]'
                                                 : 'border-white/[0.07] bg-[#202024] text-[#636369] hover:text-[#f5f5f7]'
                                             }`}
                                           >
-                                            {h.pinnedToBoard ? <Pin className="h-3 w-3" /> : <PinOff className="h-3 w-3" />}
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              const nextP = cyclePriority(priority);
-                                              mutate((d) => setHabitPriority(d, h.id, nextP));
-                                              notify(`${t.priorityShort}: ${nextP}`);
-                                            }}
-                                            title="Cycle Priority A / B / C"
-                                            style={{ color: pCfg.color, backgroundColor: pCfg.bg }}
-                                            className="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-extrabold transition-opacity hover:opacity-85"
-                                          >
-                                            {priority}
-                                          </button>
-                                        </div>
-                                      )}
-                                    </div>
-
-                                    <div className="mt-1 flex items-center justify-between gap-2 text-xs text-[#9c9cb0]">
-                                      <div className="flex min-w-0 items-center gap-2 truncate">
-                                        {isGood ? (
-                                          <>
-                                            <DomainBadgeIcon domain={domain} label={getDomainLabel(domain, lang)} />
-                                            {isBossWeakness && (
-                                              <span className="inline-flex items-center gap-0.5 rounded bg-[#fb923c]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#fb923c]">
-                                                <Flame className="h-2.5 w-2.5" />
-                                                <FormattedRewardText text={t.bossWeaknessBonus} iconClassName="h-3 w-3" />
-                                              </span>
-                                            )}
-                                            {!done && (h.consecutiveMisses || 0) >= 1 && (
-                                              <span className="text-[11px] font-semibold text-[#fb923c]">
-                                                {lang === 'de' ? '⚠ Nicht 2× verpassen' : '⚠ Never Miss Twice'}
-                                              </span>
-                                            )}
-                                            {done && <span>· {t.completed}</span>}
-                                          </>
-                                        ) : (
-                                          <span className="truncate">
-                                            {slipped ? (
-                                              <span className="inline-flex items-center gap-1">
-                                                <span>{lang === 'de' ? 'Heute ausgerutscht ·' : 'Slip logged today ·'}</span>
-                                                <RewardValue kind="hp" value="−5" iconClassName="h-3 w-3" />
-                                              </span>
+                                            {h.pinnedToBoard ? (
+                                              <Pin className="h-3 w-3" />
                                             ) : (
-                                              "Don't tap · rewards next login"
+                                              <PinOff className="h-3 w-3" />
                                             )}
-                                          </span>
+                                          </button>
                                         )}
                                       </div>
-                                      <div className="ml-auto flex shrink-0 items-center gap-2 font-mono-num">
-                                        <span className="font-semibold text-[#9c9cb0]">» {h.streak}</span>
-                                        <span
-                                          className={`font-semibold ${
-                                            isGood
-                                              ? done
-                                                ? 'text-[#45ba93]'
-                                                : 'text-[#e8b84b]'
-                                              : slipped
-                                                ? 'text-[#78778c] opacity-60'
-                                                : 'text-[#e8b84b]'
-                                          }`}
-                                        >
-                                          <RewardList
-                                            iconClassName="h-3.5 w-3.5"
-                                            items={
-                                              isGood
-                                                ? [
-                                                    { kind: 'xp', value: `+${scaledReward.xp}` },
-                                                    { kind: 'gold', value: `+${scaledReward.gold}` },
-                                                  ]
-                                                : [
-                                                    { kind: 'xp', value: '+12' },
-                                                    { kind: 'gold', value: '+3' },
-                                                  ]
-                                            }
-                                          />
-                                        </span>
-                                      </div>
                                     </div>
+
+                                    <ChevronRight
+                                      className="h-4 w-4 shrink-0 text-[#636369]"
+                                      strokeWidth={1.8}
+                                      aria-hidden="true"
+                                    />
                                   </div>
-
-                                  <button
-                                    type="button"
-                                    data-no-hold-drag="true"
-                                    onPointerDown={(e) => {
-                                      e.stopPropagation();
-                                      if (e.button !== 0 && e.pointerType === 'mouse') return;
-                                      beginCardDrag('habit', h.id, h.title, slot, e.clientX, e.clientY, true, e.pointerId, e.currentTarget);
-                                    }}
-                                    style={{ touchAction: 'none' }}
-                                    aria-label={t.dragReorderHint}
-                                    title={t.dragReorderHint}
-                                    className="grid w-11 shrink-0 cursor-grab place-items-center text-[#71717a] transition-colors hover:text-[#f5f5f7] active:cursor-grabbing"
-                                  >
-                                    <GripVertical className="h-4 w-4" strokeWidth={1.75} />
-                                  </button>
-
-                                  {isGood ? (
-                                    <button
-                                      type="button"
-                                      data-no-hold-drag="true"
-                                      onClick={() => setModal({ type: 'habit-edit', habit: h })}
-                                      aria-label={`Edit ${h.title}`}
-                                      className="grid w-12 shrink-0 place-items-center bg-[#1c1c20] text-[#8e8e93] transition-colors hover:bg-[#27272c] hover:text-[#f5f5f7]"
-                                    >
-                                      <Pencil className="h-4 w-4" strokeWidth={1.75} />
-                                    </button>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      data-no-hold-drag="true"
-                                      disabled={slipped}
-                                      onClick={() => {
-                                        const out = mutate((d) => {
-                                          const slipRes = recordSlip(d, h.id);
-                                          if (!slipRes.ok) return null;
-                                          const speech = generateMerlinSpeech(d, 'bad-habit-slip', {
-                                            title: h.title,
-                                            bossHpAfter: d.bossHp,
-                                            bossName: getCurrentBossDef(d).name,
-                                          });
-                                          return { slipRes, speech };
-                                        });
-                                        if (out?.slipRes.ok) {
-                                          setMerlinSpeech(out.speech);
-                                          playSfx('slip', save.soundEnabled);
-                                          notify(
-                                            lang === 'de'
-                                              ? `Ausrutscher · −${out.slipRes.rankXpLost} Rang-XP · Boss gestärkt`
-                                              : `Slip logged · −${out.slipRes.rankXpLost} Rank XP · Boss strengthened`
-                                          );
-                                        }
-                                      }}
-                                      aria-label={`Log slip on ${h.title}`}
-                                      className={`grid w-12 shrink-0 place-items-center transition-colors ${
-                                        slipped
-                                          ? 'bg-[#7d5e24] text-[#fce8be]'
-                                          : 'bg-[#cc962e] text-[#ffffff] hover:bg-[#dba335]'
-                                      }`}
-                                    >
-                                      <span className="grid h-7 w-7 place-items-center rounded-lg bg-white/20">
-                                        <Minus className="h-4 w-4 stroke-[3]" />
-                                      </span>
-                                    </button>
-                                  )}
-                                </div>
-                              );
-                            })}
-                              </div>
+                                );
+                              })}
                             </div>
                           </div>
-                        ) : (
-                          <div className="rounded-xl border border-dashed border-white/[0.12] px-4 py-3 text-center text-xs text-[#8e8e93]">
-                            {lang === 'de'
-                              ? `Hier ablegen → ${getTimeOfDayLabel(slot, lang)}`
-                              : `Drop here → ${getTimeOfDayLabel(slot, lang)}`}
-                          </div>
-                        )}
+                        </div>
                       </div>
                     );
                   })}
 
-                  {filteredDueHabits.length === 0 && dragState?.kind !== 'habit' && (
+                  {filteredDueHabits.length === 0 && (
                     <div className="rounded-2xl border border-dashed border-white/[0.1] bg-[#18181b] p-6 text-center text-xs text-[#8e8e93]">
                       {t.noHabitsTitle}
                     </div>
-                  )}
-
-                  {filteredDueHabits.length > 1 && (
-                    <p className="text-center text-[11px] text-[#636369]">{t.dragReorderHint}</p>
                   )}
                 </div>
               ) : (
@@ -2001,9 +1700,9 @@ export default function App() {
                 </div>
               )}
 
-              {/* Time-of-Day Filter for To-Dos + Auto-Collapse Toggle */}
+              {/* Time-of-Day Filter for To-Dos */}
               {save.todos.length > 0 && (
-                <div className="flex w-full flex-wrap items-center justify-between gap-2">
+                <div className="w-full">
                   <div className="grid w-full grid-cols-5 gap-1 rounded-2xl border border-white/[0.07] bg-[#18181b] p-1 sm:inline-flex sm:w-auto">
                     {(['all', 'morning', 'day', 'evening', 'any'] as const).map((slot) => {
                       const active = todoTimeFilter === slot;
@@ -2023,34 +1722,13 @@ export default function App() {
                       );
                     })}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAutoCollapseDone((v) => !v);
-                      setSlotOpenOverrides({});
-                    }}
-                    title={
-                      lang === 'de'
-                        ? 'Erledigte Tageszeiten automatisch einklappen'
-                        : 'Automatically collapse finished time sections'
-                    }
-                    className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border px-3 py-1 text-[11px] font-semibold transition-colors ${
-                      autoCollapseDone
-                        ? 'border-[#eab949]/35 bg-[#eab949]/10 text-[#eab949]'
-                        : 'border-white/[0.07] bg-[#18181b] text-[#8e8e93] hover:text-[#f5f5f7]'
-                    }`}
-                  >
-                    <ChevronDown className={`h-3.5 w-3.5 transition-transform ${autoCollapseDone ? '' : '-rotate-90'}`} />
-                    <span>{lang === 'de' ? 'Auto-Einklappen' : 'Auto-Collapse'}</span>
-                  </button>
                 </div>
               )}
 
-              {/* To-Dos Grouped by Morning / Afternoon / Evening / Flexible with Drag-and-Drop */}
+              {/* Minimal To-Dos Grouped by Time of Day */}
               {save.todos.length > 0 ? (
                 <div className="space-y-5">
                   {TIME_SLOT_ORDER.filter((slot) => {
-                    if (dragState?.kind === 'todo') return true;
                     if (todoTimeFilter !== 'all') return slot === todoTimeFilter;
                     return filteredTodos.some((td) => (td.timeOfDay || 'any') === slot);
                   }).map((slot) => {
@@ -2059,30 +1737,12 @@ export default function App() {
                     const isSlotComplete = slotTodos.length > 0 && slotDone === slotTodos.length;
                     const slotKey = `todo:${slot}`;
                     const isShimmering = Boolean(shimmerSlots[slotKey]);
-                    const isHoldingOpen = Boolean(holdingOpenSlots[slotKey]);
-                    const defaultCollapsed = isSlotComplete && autoCollapseDone && !isHoldingOpen;
-                    const isCollapsed =
-                      dragState?.kind === 'todo'
-                        ? false
-                        : slotKey in slotOpenOverrides
-                          ? !slotOpenOverrides[slotKey]
-                          : defaultCollapsed;
-                    const isSlotDropTarget = dragState?.kind === 'todo' && dragState.overSlot === slot;
+                    const isCollapsed = slotKey in slotOpenOverrides ? !slotOpenOverrides[slotKey] : false;
 
                     return (
                       <div
                         key={slot}
-                        data-dnd-kind="todo"
-                        data-dnd-slot={slot}
-                        className={`relative overflow-hidden rounded-2xl transition-all duration-500 ${
-                          isSlotDropTarget
-                            ? 'bg-[#eab949]/[0.05] p-2 ring-1 ring-[#eab949]/50'
-                            : dragState?.kind === 'todo'
-                              ? 'border border-dashed border-white/[0.1] p-2'
-                              : isSlotComplete
-                                ? 'border border-[#eab949]/30 bg-gradient-to-br from-[#eab949]/[0.07] via-[#18181b]/70 to-[#eab949]/[0.02] p-2.5 shadow-[0_0_24px_rgba(234,185,73,0.06)]'
-                                : ''
-                        }`}
+                        className="relative overflow-hidden rounded-2xl transition-all duration-500"
                       >
                         {isShimmering && (
                           <div
@@ -2105,15 +1765,15 @@ export default function App() {
                             >
                               <div className="flex min-w-0 items-center gap-2">
                                 {renderSlotIcon(slot)}
-                                <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#f4d786]">
+                                <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#f5f5f7]">
                                   {getTimeOfDayLabel(slot, lang)}
                                 </h3>
-                                <span className="inline-flex items-center gap-1 rounded-full border border-[#eab949]/30 bg-[#eab949]/10 px-2 py-0.5 text-[10px] font-semibold text-[#eab949]">
+                                <span className="inline-flex items-center gap-1 rounded-full border border-[#30d158]/35 bg-[#30d158]/15 px-2 py-0.5 text-[10px] font-semibold text-[#30d158]">
                                   <Check className="h-2.5 w-2.5 stroke-[2.8]" />
                                   {lang === 'de' ? 'Fertig für heute' : 'Done for today'}
                                 </span>
                               </div>
-                              <span className="flex shrink-0 items-center gap-1.5 font-mono-num text-[11px] font-semibold text-[#eab949]">
+                              <span className="flex shrink-0 items-center gap-1.5 font-mono-num text-[11px] font-semibold text-[#30d158]">
                                 <span>{`${slotDone}/${slotTodos.length}`}</span>
                                 <ChevronDown
                                   className={`h-3.5 w-3.5 transition-transform duration-300 ${
@@ -2126,7 +1786,7 @@ export default function App() {
                             <>
                               <div className="flex items-center gap-2">
                                 {renderSlotIcon(slot)}
-                                <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#a1a1aa]">
+                                <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#f5f5f7]">
                                   {getTimeOfDayLabel(slot, lang)}
                                 </h3>
                               </div>
@@ -2137,234 +1797,129 @@ export default function App() {
                           )}
                         </div>
 
-                        {slotTodos.length > 0 ? (
-                          <div
-                            className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
-                              isCollapsed ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'
-                            }`}
-                          >
-                            <div className="overflow-hidden">
-                              <div className="space-y-2">
-                                {slotTodos.map((todo) => {
-                                  const priority = todo.priority || 'B';
-                                  const pCfg = PRIORITY_CONFIG[priority];
-                                  const domain = todo.domain || inferDomain(todo.title);
-                                  const todoReward = getTodoRewardPreview(save, priority);
-                                  const isBossWeakness = !todo.done && domain === bossAffinity;
-                                  const isDraggingThis = dragState?.kind === 'todo' && dragState.id === todo.id;
-                                  const isDropHover =
-                                    dragState?.kind === 'todo' &&
-                                    dragState.id !== todo.id &&
-                                    dragState.overId === todo.id;
+                        <div
+                          className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
+                            isCollapsed ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'
+                          }`}
+                        >
+                          <div className="overflow-hidden">
+                            <div className="space-y-2">
+                              {slotTodos.map((todo) => {
+                                const priority = todo.priority || 'B';
+                                const pCfg = PRIORITY_CONFIG[priority];
+                                const domain = todo.domain || inferDomain(todo.title);
 
-                              return (
-                                <div
-                                  key={todo.id}
-                                  data-dnd-kind="todo"
-                                  data-dnd-item-id={todo.id}
-                                  data-dnd-slot={slot}
-                                  onPointerDown={(e) => {
-                                    if (e.button !== 0 && e.pointerType === 'mouse') return;
-                                    const targetEl = e.target as HTMLElement;
-                                    if (targetEl.closest('[data-no-hold-drag]')) return;
-                                    beginCardDrag('todo', todo.id, todo.title, slot, e.clientX, e.clientY, false, e.pointerId);
-                                  }}
-                                  onPointerMove={(e) => trackCardHoldMove(e.clientX, e.clientY)}
-                                  onPointerUp={clearPendingDrag}
-                                  onPointerCancel={clearPendingDrag}
-                                  className={`flex min-h-[68px] select-none items-stretch overflow-hidden rounded-2xl border bg-[#18181b] transition-all ${
-                                    isDraggingThis
-                                      ? 'scale-[0.98] border-[#eab949]/60 opacity-45'
-                                      : isDropHover
-                                        ? 'border-[#eab949] ring-2 ring-[#eab949]/40'
-                                        : 'border-white/[0.07]'
-                                  }`}
-                                >
-                                  <button
-                                    type="button"
-                                    data-no-hold-drag="true"
-                                    disabled={todo.done}
-                                    onClick={() => {
-                                      if (justDraggedRef.current) return;
-                                      completeTodoWithUndo(todo.id);
-                                    }}
-                                    aria-label={todo.done ? `${todo.title} completed` : `Complete ${todo.title}`}
-                                    className={`grid w-14 shrink-0 place-items-center transition-colors ${
-                                      todo.done
-                                        ? 'bg-[#30d158] text-[#092110]'
-                                        : 'bg-[#202024] text-[#8e8e93] hover:bg-[#2a2a30] hover:text-[#f5f5f7]'
-                                    }`}
+                                return (
+                                  <div
+                                    key={todo.id}
+                                    onClick={() => setModal({ type: 'todo-edit', todo })}
+                                    className="flex min-h-[62px] cursor-pointer items-center gap-1.5 rounded-2xl border border-white/[0.07] bg-[#18181b] pr-3.5 pl-1.5 transition-colors hover:border-white/[0.14] hover:bg-[#1d1d22]"
                                   >
-                                    <span
-                                      className={`grid h-7 w-7 place-items-center rounded-lg border transition-colors ${
-                                        todo.done
-                                          ? 'animate-check-pop border-black/20 bg-black/10 text-[#092110]'
-                                          : 'border-white/20 bg-white/[0.04]'
-                                      }`}
-                                    >
-                                      {todo.done && <Check className="h-4 w-4 stroke-[3]" />}
-                                    </span>
-                                  </button>
-
-                                  <div className="flex min-w-0 flex-1 flex-col justify-center px-3.5 py-3">
-                                    <div className="flex items-start justify-between gap-2">
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          if (justDraggedRef.current || todo.done) return;
-                                          setModal({ type: 'todo-edit', todo });
-                                        }}
-                                        className="min-w-0 flex-1 text-left"
-                                      >
-                                        <p
-                                          className={`text-[15px] ${
-                                            todo.done ? 'font-semibold text-[#f5f5f7]' : 'font-normal text-[#e5e5ea]'
-                                          }`}
-                                        >
-                                          {todo.title}
-                                        </p>
-                                      </button>
-                                      {!todo.done && (
-                                        <div data-no-hold-drag="true" className="flex shrink-0 items-center gap-1.5">
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              const res = mutate((d) => toggleQuestPin(d, 'todo', todo.id));
-                                              if (res?.limitReached) {
-                                                notify(
-                                                  lang === 'de'
-                                                    ? 'Maximal 3 Quests können angepinnt werden'
-                                                    : 'Max 3 quests can be pinned to the board'
-                                                );
-                                              } else if (res?.ok) {
-                                                notify(
-                                                  res.pinned
-                                                    ? t.pinnedOnBoard
-                                                    : lang === 'de'
-                                                      ? 'Vom Tagesbrett gelöst'
-                                                      : 'Unpinned from Board'
-                                                );
-                                              }
-                                            }}
-                                            title={todo.pinnedToBoard ? t.pinnedOnBoard : t.pinToBoard}
-                                            aria-label={todo.pinnedToBoard ? t.pinnedOnBoard : t.pinToBoard}
-                                            className={`grid h-6 w-6 place-items-center rounded-md border transition-colors ${
-                                              todo.pinnedToBoard
-                                                ? 'border-[#eab949]/50 bg-[#2a2113] text-[#eab949]'
-                                                : 'border-white/[0.07] bg-[#202024] text-[#636369] hover:text-[#f5f5f7]'
-                                            }`}
-                                          >
-                                            {todo.pinnedToBoard ? <Pin className="h-3 w-3" /> : <PinOff className="h-3 w-3" />}
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              const nextP = cyclePriority(priority);
-                                              mutate((d) => setTodoPriority(d, todo.id, nextP));
-                                              notify(`${t.priorityShort}: ${nextP}`);
-                                            }}
-                                            title="Cycle Priority A / B / C"
-                                            style={{ color: pCfg.color, backgroundColor: pCfg.bg }}
-                                            className="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-bold transition-opacity hover:opacity-85"
-                                          >
-                                            {priority}
-                                          </button>
-                                        </div>
-                                      )}
-                                    </div>
-                                    <div className="mt-1 flex items-center justify-between gap-2 text-xs text-[#8e8e93]">
-                                      <span className="flex items-center gap-1.5 truncate">
-                                        <DomainBadgeIcon domain={domain} label={getDomainLabel(domain, lang)} />
-                                        {isBossWeakness && (
-                                          <span className="inline-flex items-center gap-0.5 rounded bg-[#fb923c]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#fb923c]">
-                                            <Flame className="h-2.5 w-2.5" />
-                                            <FormattedRewardText text={t.bossWeaknessBonus} iconClassName="h-3 w-3" />
-                                          </span>
-                                        )}
-                                        {todo.dueDate ? ` · Due ${todo.dueDate}` : ''}
-                                      </span>
-                                      <span className={`font-mono-num shrink-0 font-semibold ${todo.done ? 'text-[#30d158]' : 'text-[#e8b84b]'}`}>
-                                        {todo.done ? (
-                                          t.completed
-                                        ) : (
-                                          <RewardList
-                                            iconClassName="h-3.5 w-3.5"
-                                            items={[
-                                              { kind: 'xp', value: `+${todoReward.xp}` },
-                                              { kind: 'gold', value: `+${todoReward.gold}` },
-                                            ]}
-                                          />
-                                        )}
-                                      </span>
-                                    </div>
-                                  </div>
-
-                                  <button
-                                    type="button"
-                                    data-no-hold-drag="true"
-                                    onPointerDown={(e) => {
-                                      e.stopPropagation();
-                                      if (e.button !== 0 && e.pointerType === 'mouse') return;
-                                      beginCardDrag('todo', todo.id, todo.title, slot, e.clientX, e.clientY, true, e.pointerId, e.currentTarget);
-                                    }}
-                                    style={{ touchAction: 'none' }}
-                                    aria-label={t.dragReorderHint}
-                                    title={t.dragReorderHint}
-                                    className="grid w-11 shrink-0 cursor-grab place-items-center text-[#71717a] transition-colors hover:text-[#f5f5f7] active:cursor-grabbing"
-                                  >
-                                    <GripVertical className="h-4 w-4" strokeWidth={1.75} />
-                                  </button>
-
-                                  {!todo.done && (
                                     <button
                                       type="button"
-                                      data-no-hold-drag="true"
-                                      onClick={() => setModal({ type: 'todo-edit', todo })}
-                                      aria-label={`Edit ${todo.title}`}
-                                      className="grid w-10 shrink-0 place-items-center text-[#8e8e93] hover:bg-[#242429] hover:text-[#f5f5f7]"
+                                      disabled={todo.done}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        completeTodoWithUndo(todo.id);
+                                      }}
+                                      aria-label={todo.done ? `${todo.title} completed` : `Complete ${todo.title}`}
+                                      className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center"
                                     >
-                                      <Pencil className="h-4 w-4" strokeWidth={1.75} />
+                                      <span
+                                        className={`grid h-6 w-6 place-items-center rounded-full border transition-all ${
+                                          todo.done
+                                            ? 'animate-check-pop border-white bg-white text-[#111114] shadow-[0_0_12px_rgba(255,255,255,0.22)]'
+                                            : 'border-white/[0.16] bg-white/[0.08] text-transparent hover:border-white/35 hover:bg-white/[0.14]'
+                                        }`}
+                                      >
+                                        {todo.done && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                                      </span>
                                     </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    data-no-hold-drag="true"
-                                    onClick={() =>
-                                      mutate((d) => {
-                                        d.todos = d.todos.filter((x) => x.id !== todo.id);
-                                        syncDailyQuestBoard(d);
-                                      })
-                                    }
-                                    aria-label={`Delete ${todo.title}`}
-                                    className="grid w-10 shrink-0 place-items-center text-[#8e8e93] hover:bg-[#2c1c20] hover:text-[#ff6961]"
-                                  >
-                                    <Trash2 className="h-4 w-4" strokeWidth={1.75} />
-                                  </button>
-                                </div>
-                              );
-                            })}
-                              </div>
+
+                                    <div className="min-w-0 flex-1 py-2.5">
+                                      <p
+                                        className={`truncate text-[15px] leading-snug ${
+                                          todo.done
+                                            ? 'font-medium text-[#8e8e93]'
+                                            : 'font-semibold text-[#f5f5f7]'
+                                        }`}
+                                      >
+                                        {todo.title}
+                                      </p>
+
+                                      <div className="mt-1.5 flex items-center gap-1.5">
+                                        <DomainBadgeIcon domain={domain} label={getDomainLabel(domain, lang)} />
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            const nextP = cyclePriority(priority);
+                                            mutate((d) => setTodoPriority(d, todo.id, nextP));
+                                            notify(`${t.priorityShort}: ${nextP}`);
+                                          }}
+                                          title="Cycle Priority A / B / C"
+                                          style={{ color: pCfg.color, backgroundColor: pCfg.bg }}
+                                          className="inline-flex h-5 shrink-0 items-center rounded-md px-1.5 text-[10px] font-extrabold transition-opacity hover:opacity-85"
+                                        >
+                                          {priority}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            const res = mutate((d) => toggleQuestPin(d, 'todo', todo.id));
+                                            if (res?.limitReached) {
+                                              notify(
+                                                lang === 'de'
+                                                  ? 'Maximal 3 Quests können angepinnt werden'
+                                                  : 'Max 3 quests can be pinned to the board'
+                                              );
+                                            } else if (res?.ok) {
+                                              notify(
+                                                res.pinned
+                                                  ? t.pinnedOnBoard
+                                                  : lang === 'de'
+                                                    ? 'Vom Tagesbrett gelöst'
+                                                    : 'Unpinned from Board'
+                                              );
+                                            }
+                                          }}
+                                          title={todo.pinnedToBoard ? t.pinnedOnBoard : t.pinToBoard}
+                                          aria-label={todo.pinnedToBoard ? t.pinnedOnBoard : t.pinToBoard}
+                                          className={`grid h-5 w-5 shrink-0 place-items-center rounded-md border transition-colors ${
+                                            todo.pinnedToBoard
+                                              ? 'border-[#eab949]/50 bg-[#2a2113] text-[#eab949]'
+                                              : 'border-white/[0.07] bg-[#202024] text-[#636369] hover:text-[#f5f5f7]'
+                                          }`}
+                                        >
+                                          {todo.pinnedToBoard ? (
+                                            <Pin className="h-3 w-3" />
+                                          ) : (
+                                            <PinOff className="h-3 w-3" />
+                                          )}
+                                        </button>
+                                      </div>
+                                    </div>
+
+                                    <ChevronRight
+                                      className="h-4 w-4 shrink-0 text-[#636369]"
+                                      strokeWidth={1.8}
+                                      aria-hidden="true"
+                                    />
+                                  </div>
+                                );
+                              })}
                             </div>
                           </div>
-                        ) : (
-                          <div className="rounded-xl border border-dashed border-white/[0.12] px-4 py-3 text-center text-xs text-[#8e8e93]">
-                            {lang === 'de'
-                              ? `Hier ablegen → ${getTimeOfDayLabel(slot, lang)}`
-                              : `Drop here → ${getTimeOfDayLabel(slot, lang)}`}
-                          </div>
-                        )}
+                        </div>
                       </div>
                     );
                   })}
 
-                  {filteredTodos.length === 0 && dragState?.kind !== 'todo' && (
+                  {filteredTodos.length === 0 && (
                     <div className="rounded-2xl border border-dashed border-white/[0.1] bg-[#18181b] p-6 text-center text-xs text-[#8e8e93]">
                       {t.emptyTodos}
                     </div>
-                  )}
-
-                  {filteredTodos.length > 1 && (
-                    <p className="text-center text-[11px] text-[#636369]">{t.dragReorderHint}</p>
                   )}
                 </div>
               ) : (
@@ -2856,6 +2411,14 @@ export default function App() {
           setModal(null);
           notify(lang === 'de' ? 'Aufgabe aktualisiert' : 'To-Do updated');
         }}
+        onDeleteTodo={(id) => {
+          mutate((d) => {
+            d.todos = d.todos.filter((x) => x.id !== id);
+            syncDailyQuestBoard(d);
+          });
+          setModal(null);
+          notify(lang === 'de' ? 'Aufgabe gelöscht' : 'To-Do deleted');
+        }}
         onSaveAvatar={(avatar) => {
           mutate((d) => {
             d.avatar = avatar;
@@ -2920,54 +2483,9 @@ export default function App() {
         }}
       />
 
-      {dragState && (
-        <>
-          {/* Sticky Time-of-Day Drop Dock while dragging so moving across slots is calm & effortless */}
-          <div className="fixed inset-x-0 top-[calc(env(safe-area-inset-top)+0.5rem)] z-50 mx-auto max-w-xl px-3">
-            <div className="rounded-2xl border border-[#eab949]/35 bg-[#131318]/95 p-2 shadow-2xl backdrop-blur-xl">
-              <p className="mb-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-[#a1a1aa]">
-                {lang === 'de' ? 'In Zeitraum ziehen' : 'Slide onto a time of day'}
-              </p>
-              <div className="grid grid-cols-4 gap-1.5">
-                {TIME_SLOT_ORDER.map((slot) => {
-                  const activeSlot = dragState.overSlot === slot;
-                  return (
-                    <div
-                      key={`dock-${slot}`}
-                      data-dnd-kind={dragState.kind}
-                      data-dnd-slot={slot}
-                      className={`flex min-h-[42px] items-center justify-center gap-1 rounded-xl border px-1.5 py-1.5 text-[11px] font-bold transition-colors ${
-                        activeSlot
-                          ? 'border-[#eab949] bg-[#eab949]/20 text-[#fde047]'
-                          : 'border-white/[0.08] bg-[#1b1b22] text-[#a1a1aa]'
-                      }`}
-                    >
-                      {renderSlotIcon(slot)}
-                      <span className="truncate">{getTimeOfDayLabel(slot, lang)}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          <div
-            className="pointer-events-none fixed top-0 left-0 z-50 flex max-w-[260px] items-center gap-2 rounded-xl border border-[#eab949]/80 bg-[#1c1b22]/95 px-3.5 py-2 shadow-2xl backdrop-blur-md will-change-transform"
-            style={{
-              transform: `translate3d(${Math.round(dragState.x)}px, ${Math.round(Math.max(76, dragState.y - 28))}px, 0) translate(-50%, -100%)`,
-            }}
-          >
-            <GripVertical className="h-3.5 w-3.5 shrink-0 text-[#eab949]" />
-            <span className="truncate text-xs font-semibold text-[#f5f5f7]">{dragState.title}</span>
-            <span className="shrink-0 rounded bg-[#eab949]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#fde047]">
-              {getTimeOfDayLabel(dragState.overSlot, lang)}
-            </span>
-          </div>
-        </>
-      )}
-
       <ToastBanner
         message={toast}
+        lang={lang}
         onUndo={undoSnapshot ? handleUndo : undefined}
         undoLabel={t.undo}
       />
@@ -3070,10 +2588,12 @@ function StatGauge({
 
 function ToastBanner({
   message,
+  lang = 'en',
   onUndo,
   undoLabel = 'Undo',
 }: {
   message: string;
+  lang?: 'en' | 'de';
   onUndo?: () => void;
   undoLabel?: string;
 }) {
@@ -3082,21 +2602,35 @@ function ToastBanner({
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed bottom-20 left-1/2 z-[70] flex max-w-[92vw] -translate-x-1/2 items-center gap-2.5 rounded-full border border-white/[0.12] bg-[#18181b]/95 px-4 py-2 text-xs font-semibold text-[#f5f5f7] shadow-2xl backdrop-blur-xl lg:bottom-8"
+      className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+0.75rem)] z-[70] flex justify-center px-3"
     >
-      <span className="truncate">
-        <FormattedRewardText text={message} iconClassName="h-3.5 w-3.5" />
-      </span>
-      {onUndo && (
-        <button
-          type="button"
-          onClick={onUndo}
-          className="pointer-events-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-[#f5f5f7] px-2.5 py-1 text-[11px] font-bold text-[#111113] transition-colors hover:bg-white"
-        >
-          <RotateCcw className="h-3 w-3" />
-          {undoLabel}
-        </button>
-      )}
+      <div className="flex w-full max-w-md items-center gap-3 rounded-2xl border border-white/[0.1] bg-[#18181b]/95 px-3.5 py-2.5 shadow-2xl backdrop-blur-xl">
+        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[#30d158]/30 bg-[#183322]">
+          <span className="grid h-5 w-5 place-items-center rounded-full bg-white text-[#153620]">
+            <Check className="h-3 w-3 stroke-[3]" />
+          </span>
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[13px] font-bold text-[#f5f5f7]">
+            <FormattedRewardText text={message} iconClassName="h-3.5 w-3.5" />
+          </div>
+          {onUndo && (
+            <p className="text-[11px] font-medium text-[#8e8e93]">
+              {lang === 'de' ? 'Aufgabe erledigt' : 'Task Completed'}
+            </p>
+          )}
+        </div>
+        {onUndo && (
+          <button
+            type="button"
+            onClick={onUndo}
+            className="pointer-events-auto inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-full border border-white/[0.1] bg-[#242429] px-3 py-1 text-[11px] font-semibold text-[#f5f5f7] transition-colors hover:bg-[#303036]"
+          >
+            <RotateCcw className="h-3 w-3" />
+            {undoLabel}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

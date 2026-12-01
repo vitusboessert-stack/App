@@ -98,6 +98,7 @@ interface ModalsProps {
   onDeleteHabit: (id: string) => void;
   onCreateTodo: (title: string, dueDate: string, priority: TaskPriority, domain: LifeDomain, timeOfDay: TimeOfDay) => void;
   onUpdateTodo: (id: string, title: string, dueDate: string, priority: TaskPriority, domain: LifeDomain, timeOfDay: TimeOfDay) => void;
+  onDeleteTodo: (id: string) => void;
   onSaveAvatar: (avatar: AvatarConfig) => void;
   onEquipItem: (itemId: string) => void;
   onUnequipSlot: (slot: EquipSlot) => void;
@@ -178,6 +179,7 @@ export function Modals(props: ModalsProps) {
             submitLabel={t.saveChanges}
             initialTodo={modal.todo}
             onClose={onClose}
+            onDelete={() => props.onDeleteTodo(modal.todo.id)}
             onSubmit={(title, due, priority, domain, timeOfDay) =>
               props.onUpdateTodo(modal.todo.id, title, due, priority, domain, timeOfDay)
             }
@@ -565,6 +567,7 @@ function TodoFormModal({
   submitLabel,
   initialTodo,
   onClose,
+  onDelete,
   onSubmit,
 }: {
   lang: 'en' | 'de';
@@ -572,6 +575,7 @@ function TodoFormModal({
   submitLabel: string;
   initialTodo?: TodoItem;
   onClose: () => void;
+  onDelete?: () => void;
   onSubmit: (title: string, dueDate: string, priority: TaskPriority, domain: LifeDomain, timeOfDay: TimeOfDay) => void;
 }) {
   const [title, setTitle] = useState(initialTodo?.title || '');
@@ -693,12 +697,26 @@ function TodoFormModal({
             className="mt-1.5 min-h-[44px] w-full rounded-xl border border-white/[0.1] bg-[#111114] px-3.5 py-2 text-base text-[#f5f5f7] focus:border-white/30 focus:outline-none sm:text-sm"
           />
         </div>
-        <button
-          type="submit"
-          className="min-h-[44px] w-full rounded-full bg-[#f5f5f7] px-5 py-2.5 text-sm font-semibold text-[#111113] hover:bg-white"
-        >
-          {submitLabel}
-        </button>
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+          {onDelete ? (
+            <button
+              type="button"
+              onClick={onDelete}
+              className="min-h-[42px] rounded-full bg-[#ff453a]/15 px-4 py-2 text-xs font-semibold text-[#ff6961] hover:bg-[#ff453a]/25"
+            >
+              {lang === 'de' ? 'Aufgabe löschen' : 'Delete To-Do'}
+            </button>
+          ) : (
+            <span />
+          )}
+
+          <button
+            type="submit"
+            className="min-h-[42px] rounded-full bg-[#f5f5f7] px-6 py-2 text-xs font-semibold text-[#111113] hover:bg-white"
+          >
+            {submitLabel}
+          </button>
+        </div>
       </form>
     </div>
   );
